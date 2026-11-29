@@ -1542,6 +1542,146 @@ export function starterDeck(root, skel) {
   return out.join('\n')
 }
 
+// `roles`: what the template can hold, read from deck.catalog.md, set against what the workspace's
+// `template/roles.md` says each page kind needs (`## 필요`: 쪽 종류 | 글 | 목록 | 그림 minimums) and which
+// archetype serves it (`## 대응`: 쪽 종류 | @sN, written by the skill from the template's original use).
+// The engine judges nothing: it counts slots, groups equal compositions, checks the table and lists
+// options for what does not fit. No page kind is named here; length is never asked.
+export const ROLES = 'template/roles.md'
+const mode = a => {
+  const n = new Map()
+  for (const x of a) n.set(x, (n.get(x) || 0) + 1)
+  return [...n].sort((p, q) => q[1] - p[1] || q[0] - p[0])[0]?.[0] ?? null
+}
+export function catalogSlots(text) {
+  const out = []
+  let cur = null
+  let fence = false
+  for (const l of String(text).split('\n')) {
+    if (/^```/.test(l)) { fence = !fence; continue }
+    if (fence) continue
+    const h = l.match(/^##\s+@(s\d+)\s*·\s*(.*?)(?:\s+\(layout:\s*([^)]*)\))?\s*$/)
+    if (h) { cur = { id: `@${h[1]}`, title: h[2], layout: h[3] || '', slots: new Map() }; out.push(cur); continue }
+    if (/^#{1,2}\s/.test(l)) { cur = null; continue }
+    if (!cur) continue
+    const row = l.match(/^\|\s*`([^`]+)`\s*\|(.*)\|\s*$/)
+    if (!row) continue
+    const cells = row[2].split('|').map(c => c.trim())
+    if (cells.length === 3 && ['text', 'list', 'picture', 'table'].includes(cells[0])) {
+      const size = cells[2].match(/(\d+(?:\.\d+)?)pt/)
+      cur.slots.set(row[1], {
+        id: row[1], type: cells[0], size: size ? Number(size[1]) : null,
+        chars: Number(cells[2].match(/~(\d+) chars\/line/)?.[1]) || null,
+        lines: Number(cells[2].match(/(\d+) lines before/)?.[1]) || 1,
+      })
+    } else if (cells.length === 2 && cur.slots.has(row[1])) {
+      // the budget table: the 서체 cell holds the size, the 예산 cell the measured characters and lines
+      const s = cur.slots.get(row[1])
+      const size = cells[0].match(/(\d+(?:\.\d+)?)pt/)
+      if (size) s.size = Number(size[1])
+      const chars = cells[1].match(/(\d+)자/)
+      if (chars) s.chars = Number(chars[1])
+      const max = cells[1].match(/최대\s*(\d+)줄/)
+      if (max) s.lines = Number(max[1])
+      else if (/1줄|한 줄/.test(cells[1])) s.lines = 1
+    }
+  }
+  return out
+}
+// A text slot below the body size (the most common list size, else the most common text size) is a
+// `small` slot: a label, a tail line, a footnote cell. Slots are counted by kind.
+export function composition(archetypes) {
+  const sizes = k => archetypes.flatMap(a => [...a.slots.values()]).filter(s => s.type === k && s.size).map(s => s.size)
+  const body = mode(sizes('list')) ?? mode(sizes('text'))
+  return archetypes.map(a => {
+    const slots = [...a.slots.values()].map(s => ({
+      id: s.id, kind: s.type === 'picture' ? 'pic' : s.type === 'text' && body && s.size && s.size < body ? 'small' : s.type,
+      size: s.size, chars: s.chars, lines: s.lines,
+    }))
+    const count = { text: 0, list: 0, small: 0, pic: 0, table: 0 }
+    for (const s of slots) count[s.kind]++
+    return { id: a.id, title: a.title, layout: a.layout, count, slots }
+  })
+}
+const shapeKey = c => `text ${c.text} · list ${c.list} · small ${c.small} · pic ${c.pic} · table ${c.table}`
+// a table under `## <name>` of roles.md: cells per row, header and rule rows dropped
+function mdTable(text, name) {
+  const rows = []
+  let on = false
+  for (const l of String(text).split('\n')) {
+    if (/^#{1,2}\s/.test(l)) { on = l.replace(/^#+\s*/, '').trim() === name; continue }
+    if (!on || !/^\|/.test(l) || /^\|[\s:|-]+\|?\s*$/.test(l)) continue
+    rows.push(l.replace(/^\||\|\s*$/g, '').split('|').map(c => c.trim()))
+  }
+  return rows.slice(1)
+}
+// what an archetype holds against a need: glyph slots (text + small), lists, pictures
+const holds = (c, n) => c.text + c.small >= n.text && c.list >= n.list && c.pic >= n.pic
+export function readRoles(text) {
+  const need = new Map(mdTable(text, '필요').map(r => [r[0], { text: Number(r[1]) || 0, list: Number(r[2]) || 0, pic: Number(r[3]) || 0 }]))
+  const map = new Map(mdTable(text, '대응').map(r => [r[0], (r[1] || '').match(/@s\d+\b/g) || []]))
+  return { need, map }
+}
+export function rolesCheck(catalogText, rolesText, skeleton = '') {
+  const arch = composition(catalogSlots(catalogText))
+  const byId = new Map(arch.map(a => [a.id, a]))
+  const groups = new Map()
+  for (const a of arch) {
+    const k = shapeKey(a.count)
+    if (!groups.has(k)) groups.set(k, { shape: a.count, archetypes: [] })
+    groups.get(k).archetypes.push({ id: a.id, title: a.title, slots: a.slots.map(s => `${s.id}:${s.kind}${s.size ? ` ${s.size}pt` : ''}${s.chars ? ` ${s.chars}자x${s.lines}` : ''}`) })
+  }
+  const out = { archetypes: arch.length, groups: [...groups.values()] }
+  if (rolesText === null || rolesText === undefined) return out
+  const { need, map } = readRoles(rolesText)
+  const kinds = [...new Set([...need.keys(), ...map.keys()])]
+  out.matched = []
+  out.unmatched = []
+  for (const kind of kinds) {
+    const n = need.get(kind) || { text: 0, list: 0, pic: 0 }
+    const ids = map.get(kind) || []
+    const missing = ids.filter(id => !byId.has(id))
+    const short = ids.filter(id => byId.has(id) && !holds(byId.get(id).count, n))
+    if (ids.length && !missing.length && !short.length) { out.matched.push({ kind, archetypes: ids }); continue }
+    const reason = !ids.length ? '대응 없음' : missing.length ? `카탈로그에 없음: ${missing.join(', ')}` : `칸이 모자람: ${short.join(', ')}`
+    // options only, never a recommendation: other compositions that hold it, and splitting the page
+    const fits = arch.filter(a => !ids.includes(a.id) && holds(a.count, n)).map(a => a.id)
+    const base = byId.get(ids.find(id => byId.has(id)))
+    const per = c => c.text + c.small
+    const split = base && (per(base.count) || base.count.list || base.count.pic)
+      ? { archetype: base.id, pages: Math.max(1, ...[[n.text, per(base.count)], [n.list, base.count.list], [n.pic, base.count.pic]].filter(p => p[0]).map(([a, b]) => b ? Math.ceil(a / b) : Infinity)) }
+      : null
+    out.unmatched.push({ kind, need: n, reason, options: { other: fits, split: split && Number.isFinite(split.pages) ? split : null } })
+  }
+  if (skeleton) {
+    const mapped = new Set([...map.values()].flat())
+    const pages = slotsOf(skeleton)
+    const used = [...pages.keys()].map(k => ({ key: k, id: `@${k.split(' ')[0]}` }))
+    const outside = used.filter(u => !mapped.has(u.id)).map(u => u.key)
+    if (outside.length) out.outside = outside
+    // the same figure on more than one page (frame pages summarise by design and are left out)
+    const frame = frameSlots(skeleton)
+    const seen = new Map()
+    for (const u of used) {
+      if (frame.has(u.id)) continue
+      const fs = new Set([...pages.get(u.key).slots.values()].flat().flatMap(figs))
+      for (const f of fs) seen.set(f, [...(seen.get(f) || []), u.key])
+    }
+    const repeated = [...seen].filter(([, p]) => p.length > 1).map(([fig, p]) => ({ fig, pages: p }))
+    if (repeated.length) out.repeated = repeated
+  }
+  return out
+}
+export function roles(root) {
+  let cat
+  try { cat = readFileSync(join(root, 'deck.catalog.md'), 'utf8') } catch { throw new Error('no deck.catalog.md: run deck-builder `deck.py catalog` on the template first') }
+  let rolesText = null
+  try { rolesText = readFileSync(join(root, ROLES), 'utf8') } catch { /* the skill writes it */ }
+  let skel = ''
+  try { skel = readFileSync(wsFile(root, SKELETON), 'utf8') } catch { /* no skeleton yet */ }
+  return rolesCheck(cat, rolesText, skel)
+}
+
 export function sync(root, { write = false } = {}) {
   const skelPath = wsFile(root, SKELETON)
   const deckPath = wsFile(root, DECK)
@@ -1973,6 +2113,8 @@ function main() {
     let input
     try { input = JSON.parse(text) } catch (e) { throw new Error(`--input ${args.input} cannot be read as JSON: ${e.message}`) }
     out = round(root, input, { skip })
+  } else if (cmd === 'roles') {
+    out = roles(root)
   } else if (cmd === 'scaffold') {
     out = scaffold(root)
   } else if (cmd === 'selection') {
@@ -1980,7 +2122,7 @@ function main() {
   } else if (cmd === 'keep-render') {
     out = keepRender(root, args.version)
   } else {
-    throw new Error('usage: manage.mjs layout | scaffold | selection | sync [--write] | verify-build | snapshot [--stable] | renumber | verify | compare | round-check --round N | questions --add|--read | claims | settle --findings <file> | intake --feedback <file> [--round N] | step --input - | round --input <file | -> | round --read | keep-render')
+    throw new Error('usage: manage.mjs layout | scaffold | selection | roles | sync [--write] | verify-build | snapshot [--stable] | renumber | verify | compare | round-check --round N | questions --add|--read | claims | settle --findings <file> | intake --feedback <file> [--round N] | step --input - | round --input <file | -> | round --read | keep-render')
   }
   process.stdout.write(`${JSON.stringify(out)}\n`)
 }

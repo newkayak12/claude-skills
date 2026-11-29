@@ -1788,3 +1788,142 @@ test('layout names each post-build script and the deck or resume line that does 
   assert.match(jobs['scripts/pdf.py'][0], /already/)
   rmSync(root, { recursive: true, force: true })
 })
+
+const CAT = `# Deck catalog
+
+## Palette
+
+| slot | hex |
+|---|---|
+| \`dk1\` | x |
+
+## @s1 · 표지  (layout: A)
+
+| slot | type | template shows | capacity |
+|---|---|---|---|
+| \`text1\` | text | "a" | 28pt · ~35 chars/line |
+| \`text2\` | list | 2 items · b | 16pt · ~56 chars/line, 20 lines before the slide edge |
+| \`text3\` | text | "c" | 12pt · ~20 chars/line |
+
+| slot | 서체 | 예산 |
+|---|---|---|
+| \`text1\` | N 28pt | 1줄 35자 (줄바꿈 없음) |
+| \`text2\` | N 16pt | 한 줄 56자 × 최대 13줄 |
+| \`text3\` | N 12pt | 한 줄 20자 × 최대 2줄 |
+
+\`\`\`markdown
+## @s1   <!-- 표지 -->
+text1: x
+\`\`\`
+
+## @s2 · 같은 구성  (layout: A)
+
+| slot | type | template shows | capacity |
+|---|---|---|---|
+| \`text1\` | text | "a" | 28pt · ~30 chars/line |
+| \`text2\` | list | 2 items · b | 16pt · ~50 chars/line, 10 lines before the slide edge |
+| \`text3\` | text | "c" | 12pt · ~20 chars/line |
+
+## @s3 · 그림 쪽  (layout: B)
+
+| slot | type | template shows | capacity |
+|---|---|---|---|
+| \`text1\` | text | "a" | 28pt · ~30 chars/line |
+| \`pic1\` | picture | P | 3:4 frame · author at 100x100 pt |
+| \`pic2\` | picture | P | 3:4 frame · author at 100x100 pt |
+`
+const ROLES_MD = `## 필요
+
+| 쪽 종류 | 글 | 목록 | 그림 |
+|---|---|---|---|
+| 표지 | 2 | 1 | 0 |
+| 도식 | 1 | 0 | 2 |
+| 풀이 | 1 | 1 | 0 |
+| 없는 칸 | 1 | 0 | 0 |
+| 모자람 | 1 | 0 | 3 |
+
+## 대응
+
+| 쪽 종류 | @sN |
+|---|---|
+| 표지 | @s1 |
+| 도식 | @s3 |
+| 풀이 | @s2 |
+| 없는 칸 | @s9 |
+| 모자람 | @s3 |
+`
+
+test('roles reads a catalog into slot kinds with capacities and ignores fenced samples', async () => {
+  const { catalogSlots, composition } = await import('./manage.mjs')
+  const a = catalogSlots(CAT)
+  assert.deepEqual(a.map(x => x.id), ['@s1', '@s2', '@s3'])
+  const c = composition(a)
+  assert.deepEqual(c[0].count, { text: 1, list: 1, small: 1, pic: 0, table: 0 })
+  assert.deepEqual(c[0].slots.find(s => s.id === 'text2'), { id: 'text2', kind: 'list', size: 16, chars: 56, lines: 13 })
+  assert.equal(c[0].slots.find(s => s.id === 'text3').kind, 'small')
+  assert.equal(c[2].count.pic, 2)
+})
+
+test('roles groups archetypes with the same slot composition', async () => {
+  const { rolesCheck } = await import('./manage.mjs')
+  const r = rolesCheck(CAT, null)
+  assert.equal(r.archetypes, 3)
+  assert.equal(r.groups.length, 2)
+  assert.deepEqual(r.groups[0].archetypes.map(a => a.id), ['@s1', '@s2'])
+  assert.equal(r.matched, undefined)
+})
+
+test('roles checks the 대응 table: matched, an @sN the catalog lacks, a need the slots cannot hold', async () => {
+  const { rolesCheck } = await import('./manage.mjs')
+  const r = rolesCheck(CAT, ROLES_MD)
+  assert.deepEqual(r.matched.map(m => m.kind), ['표지', '도식', '풀이'])
+  const missing = r.unmatched.find(u => u.kind === '없는 칸')
+  assert.match(missing.reason, /카탈로그에 없음: @s9/)
+  assert.deepEqual(missing.options.other, ['@s1', '@s2', '@s3'])
+  const short = r.unmatched.find(u => u.kind === '모자람')
+  assert.match(short.reason, /칸이 모자람: @s3/)
+  assert.deepEqual(short.options.other, [])
+  assert.deepEqual(short.options.split, { archetype: '@s3', pages: 2 })
+  assert.equal(JSON.stringify(r).includes('recommend'), false)
+})
+
+test('roles lists a skeleton archetype outside the 대응 table', async () => {
+  const { rolesCheck } = await import('./manage.mjs')
+  const skel = `## 1쪽 · @s1 · 표지
+text1: 가
+
+## 2쪽 · @s3 · 도식
+text1: 나
+
+## 3쪽 · @s7 · 밖
+text1: 다
+`
+  assert.deepEqual(rolesCheck(CAT, ROLES_MD, skel).outside, ['s7 3쪽'])
+})
+
+test('roles lists the same figure on two non-frame pages, not on a frame page', async () => {
+  const { rolesCheck } = await import('./manage.mjs')
+  const skel = `## 1쪽 · @s1 · 표지
+text1: 응답을 5초로 줄였다
+
+## 2쪽 · @s2 · 본문
+text1: 응답을 5초로 줄였다
+
+## 3쪽 · @s3 · 본문
+text1: 5초 안에 끝난다
+`
+  const r = rolesCheck(CAT, ROLES_MD, skel)
+  assert.deepEqual(r.repeated, [{ fig: '5초', pages: ['s2 2쪽', 's3 3쪽'] }])
+})
+
+test('roles command reads the workspace and refuses without a catalog', () => {
+  const root = mkdtempSync(join(tmpdir(), 'manage-roles-'))
+  const run = () => spawnSync('node', [join(dirname(fileURLToPath(import.meta.url)), 'manage.mjs'), 'roles'], { cwd: root, encoding: 'utf8' })
+  assert.match(JSON.parse(run().stdout).error, /deck\.catalog\.md/)
+  writeFileSync(join(root, 'deck.catalog.md'), CAT)
+  assert.equal(JSON.parse(run().stdout).archetypes, 3)
+  mkdirSync(join(root, 'template'))
+  writeFileSync(join(root, 'template', 'roles.md'), ROLES_MD)
+  assert.equal(JSON.parse(run().stdout).matched.length, 3)
+  rmSync(root, { recursive: true, force: true })
+})
