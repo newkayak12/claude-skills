@@ -151,8 +151,8 @@ context or in a figure either; `claims` flags it on any page citing the item), w
    page cites results but shows none: put the result the reader needs on it (claims offers them, results first) —
    a page of reasons with no number lost every such pair in a blind bench (2026-11-21). Take the
    offered result, not a count of parts; a figure 확정사실 rules out is replaced by another measured
-   one, never by a vaguer sentence; an offered figure that is no result for this reader goes on the item's 선정.md row as `안 씀: <figure>`, never swapped for a test or scale count (a run put "9건" to pass and the reviewer flagged it as scale, 2026-11-25). Every project cover uses the same cover archetype and carries period, role, and team and contribution
-   as `확정사실` sets them — except a one-person side project, which leaves team and contribution out (user: "개인이 뭐해요"); its subtitle names the concrete problem (`502 응답`, not
+   one, never by a vaguer sentence; an offered figure that is no result for this reader goes on the item's 선정.md row as `안 씀: <figure>`, never swapped for a test or scale count (a run put "9건" to pass and the reviewer flagged it as scale, 2026-11-25). Every project cover uses the same cover archetype and carries period, role and team, and a contribution only as `확정사실`
+   states it, never asserted — except a one-person side project, which leaves team and contribution out (user: "개인이 뭐해요"); its subtitle names the concrete problem (`502 응답`, not
    `일부 요청이 실패`) — a bench lost the side project's cover for dropping them (2026-11-22). A cover
    cites its chapter's items too, and its tech-stack table names only technologies those items name
    (bench17 listed AWS ECS and Datadog on an uncited cover). Structure (blocks, order, body vs appendix) is asked; wording is not. A written
@@ -168,8 +168,8 @@ context or in a figure either; `claims` flags it on any page citing the item), w
 5. **Template.** Once per template (again when it changes): `deck-builder catalog`, then
    `scaffold` copies its Palette, Type and Voice into `template/analysis.md`; add the style rules the
    pages must keep (spacing, alignment, emphasis — only what the template shows), the safe area
-   (the margins nothing crosses) and the figure colours. A figure drawn with `write:diagram` takes
-   its colours from `## 그림 색`.
+   (the margins nothing crosses) and the figure colours. Every figure is drawn with `write:diagram`, never
+   hand-written SVG, and takes its colours from `## 그림 색`.
 6. **Deck.** Carry portfolio-skeleton into portfolio-deck.mdx: `sync` lists each skeleton slot missing or
    different in the deck source and each slot it dropped (`deck_only`: `!drop` or delete it), `sync --write` carries them (never a slide; with no deck source yet it starts one from `deck.catalog.md`'s front matter and the skeleton's `@sN` headings); against `deck.catalog.md` budgets and
    `template/analysis.md`, then `deck-builder` `check` (an untouched chart slot is warned: its numbers are the template's

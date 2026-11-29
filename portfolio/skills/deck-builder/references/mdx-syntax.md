@@ -9,7 +9,7 @@ The deck source. Compiled, not read — the extension is enforced.
 template: template.pptx        # required; no built-in template exists
 template_hash: 5f84440a3521    # from `catalog`; pins the deck to the template's structure
 output: deck.pptx
-captions: into-picture         # optional — see "Layout in the deck" below
+captions: into-picture         # the default for a portfolio deck (figures carry their own title) — see "Layout in the deck" below
 panel_margin: 18               # optional, pt
 ---
 ```

@@ -142,7 +142,7 @@ prints none, or report why a listed word was no fact (blind bench 2026-11-20: a 
 "콜백·재시도" though the redraw's own list called it kept).
 `notes:` never reach the page. A fact a reader of the PDF needs — a step's sub-line, a metric to
 watch, a state the figure shows ("송신·수신 모두 운영 중") — stays on the slide: in the figure at a
-smaller weight, a caption line, or the panel's text. `notes:` take only what a presenter would say
+smaller weight, its own title inside the figure (caption slots are dropped, except an attachment's `[ 내용 ]` and the template's own pictures), or the panel's text. `notes:` take only what a presenter would say
 aloud on top (blind bench 2026-11-20: page 7's step sub-lines and metric line moved to notes read
 as dropped to both judges).
 Then look at the rendered page: no label may touch or cross its box's edge (`check` warns on one
