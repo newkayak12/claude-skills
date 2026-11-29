@@ -1598,7 +1598,7 @@ export function catalogSlots(text) {
   return out
 }
 // A text slot below the body size is a `small` slot: a label, a tail line, a footnote cell. The body
-// size is the most common size over all text and list slots of the catalog (ties: the larger), so it
+// size is the most common size over all text and list slots of the catalog, title slots left out (ties: the smaller), so it
 // is read from the template itself and does not lean on one kind of slot.
 export function composition(archetypes) {
   // each archetype's title slot (its largest single text slot) is left out of the count: a title size
@@ -1640,8 +1640,8 @@ export function rolesCheck(catalogText, rolesText, skeleton = '') {
   const arch = composition(catalogSlots(catalogText))
   const byId = new Map(arch.map(a => [a.id, a]))
   // Grouping rule: two archetypes share a group when the same slot kinds are present in both (a kind
-  // present or absent, not its count) and no kind's count differs by more than one from the group's
-  // first archetype (its `shape`; `range` is the min and max seen). Nothing here names a template.
+  // present or absent, not its count) and, for every kind, the group's running min and max with it
+  // span at most one (`shape` is the first member, `range` the min and max). Nothing here names a template.
   const groups = []
   for (const a of arch) {
     const kindsOf = c => Object.keys(c).filter(k => c[k] > 0).join()
