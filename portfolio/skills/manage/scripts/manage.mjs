@@ -1551,7 +1551,7 @@ export const ROLES = 'template/roles.md'
 const mode = a => {
   const n = new Map()
   for (const x of a) n.set(x, (n.get(x) || 0) + 1)
-  return [...n].sort((p, q) => q[1] - p[1] || q[0] - p[0])[0]?.[0] ?? null
+  return [...n].sort((p, q) => q[1] - p[1] || p[0] - q[0])[0]?.[0] ?? null   // a tie: the smaller
 }
 export function catalogSlots(text) {
   const out = []
@@ -1601,7 +1601,13 @@ export function catalogSlots(text) {
 // size is the most common size over all text and list slots of the catalog (ties: the larger), so it
 // is read from the template itself and does not lean on one kind of slot.
 export function composition(archetypes) {
-  const body = mode(archetypes.flatMap(a => [...a.slots.values()]).filter(s => (s.type === 'text' || s.type === 'list') && s.size).map(s => s.size))
+  // each archetype's title slot (its largest single text slot) is left out of the count: a title size
+  // is not the body, and one big title per archetype would otherwise win a tie against the body size
+  const title = new Map(archetypes.map(a => {
+    const t = [...a.slots.values()].filter(s => s.type === 'text' && s.size).sort((p, q) => q.size - p.size)[0]
+    return [a, t]
+  }))
+  const body = mode(archetypes.flatMap(a => [...a.slots.values()].filter(s => s !== title.get(a))).filter(s => (s.type === 'text' || s.type === 'list') && s.size).map(s => s.size))
   return archetypes.map(a => {
     const slots = [...a.slots.values()].map(s => ({
       id: s.id, kind: s.type === 'picture' ? 'pic' : s.type === 'text' && body && s.size && s.size < body ? 'small' : s.type,
@@ -1639,7 +1645,8 @@ export function rolesCheck(catalogText, rolesText, skeleton = '') {
   const groups = []
   for (const a of arch) {
     const kindsOf = c => Object.keys(c).filter(k => c[k] > 0).join()
-    let g = groups.find(x => kindsOf(x.shape) === kindsOf(a.count) && Object.keys(a.count).every(k => Math.abs(x.shape[k] - a.count[k]) <= 1))
+    // every member within one of every other: the group's running min and max with this one span <= 1
+    let g = groups.find(x => kindsOf(x.shape) === kindsOf(a.count) && Object.keys(a.count).every(k => Math.max(x.range[k][1], a.count[k]) - Math.min(x.range[k][0], a.count[k]) <= 1))
     if (!g) { g = { shape: a.count, range: Object.fromEntries(Object.keys(a.count).map(k => [k, [a.count[k], a.count[k]]])), archetypes: [] }; groups.push(g) }
     for (const k of Object.keys(a.count)) g.range[k] = [Math.min(g.range[k][0], a.count[k]), Math.max(g.range[k][1], a.count[k])]
     g.archetypes.push({ id: a.id, title: a.title, slots: a.slots.map(s => `${s.id}:${s.kind}${s.size ? ` ${s.size}pt` : ''}${s.chars ? ` ${s.chars}자x${s.lines}` : ''}${s.estimated ? ' 추정' : ''}`) })
@@ -1653,7 +1660,8 @@ export function rolesCheck(catalogText, rolesText, skeleton = '') {
   const kinds = [...new Set([...need.keys(), ...map.keys()])]
   if (hasRoles) { out.matched = []; out.unmatched = [] }
   for (const kind of hasRoles ? kinds : []) {
-    const n = need.get(kind) || { text: 0, list: 0, pic: 0 }
+    if (!need.has(kind)) { (out.problems ||= []).push(`no need row for ${kind}: add it to ## 필요`); continue }
+    const n = need.get(kind)
     const ids = map.get(kind) || []
     const missing = ids.filter(id => !byId.has(id))
     const short = ids.filter(id => byId.has(id) && !holds(byId.get(id).count, n))

@@ -1803,13 +1803,13 @@ const CAT = `# Deck catalog
 |---|---|---|---|
 | \`text1\` | text | "a" | 28pt · ~35 chars/line |
 | \`text2\` | list | 2 items · b | 16pt · ~56 chars/line, 20 lines before the slide edge |
-| \`text3\` | text | "c" | 12pt · ~20 chars/line |
+| \`text3\` | text | "c" | 10pt · ~20 chars/line |
 
 | slot | 서체 | 예산 |
 |---|---|---|
 | \`text1\` | N 28pt | 1줄 35자 (줄바꿈 없음) |
 | \`text2\` | N 16pt | 한 줄 56자 × 최대 13줄 |
-| \`text3\` | N 12pt | 한 줄 20자 × 최대 2줄 |
+| \`text3\` | N 10pt | 한 줄 20자 × 최대 2줄 |
 
 \`\`\`markdown
 ## @s1   <!-- 표지 -->
@@ -1923,6 +1923,8 @@ test('roles small slot: below the most common size of all text and list slots, w
   // lists are 9pt (the old rule's body size), text is mostly 12pt: a 10pt lone text is small, a 9pt list is a list
   const cat = arch(1, [['text1', 'text', '12pt · ~40 chars/line'], ['text2', 'text', '12pt · ~40 chars/line'], ['text3', 'text', '10pt · ~30 chars/line'], ['text4', 'list', '9pt · ~50 chars/line, 9 lines before the slide edge']])
     + arch(2, [['text1', 'text', '12pt · ~40 chars/line'], ['text2', 'text', '9pt · ~30 chars/line'], ['text3', 'list', '9pt · ~50 chars/line, 9 lines before the slide edge']])
+    + arch(3, [['text1', 'text', '12pt · ~40 chars/line'], ['text2', 'text', '12pt · ~40 chars/line'], ['text3', 'text', '12pt · ~40 chars/line']])
+    + arch(4, [['text1', 'text', '12pt · ~40 chars/line'], ['text2', 'text', '12pt · ~40 chars/line'], ['text3', 'text', '12pt · ~40 chars/line']])
   const c = composition(catalogSlots(cat))
   assert.deepEqual(c[0].count, { text: 2, list: 1, small: 1, pic: 0, table: 0 })
   assert.equal(c[0].slots.find(s => s.id === 'text3').kind, 'small')
@@ -1949,6 +1951,40 @@ test('roles groups by kind presence and counts within one', async () => {
   const g = rolesCheck(cat, null).groups
   assert.deepEqual(g.map(x => x.archetypes.map(a => a.id)), [['@s1', '@s2'], ['@s3'], ['@s4']])
   assert.deepEqual(g[0].range.text, [6, 7])
+})
+
+test('roles body size leaves each archetype\'s title out and breaks a tie to the smaller size', async () => {
+  const { catalogSlots, composition } = await import('./manage.mjs')
+  const row = [['text1', 'text', '28pt · ~35 chars/line'], ['text2', 'text', '18pt · ~40 chars/line'], ['text3', 'text', '12pt · ~40 chars/line']]
+  // sizes 28 x3, 18 x3, 12 x2: counting titles, 28 and 18 tie and 28 would win; without them 18 is the body
+  const c = composition(catalogSlots(arch(1, row) + arch(2, row) + arch(3, row.slice(0, 2))))
+  assert.deepEqual(c.map(a => a.count.small), [1, 1, 0])
+  assert.equal(c[0].slots.find(s => s.id === 'text2').kind, 'text')
+  // 18 x1 and 12 x1 once titles are out: a tie goes to 12, so nothing is small
+  assert.equal(composition(catalogSlots(arch(1, row)))[0].count.small, 0)
+})
+
+test('roles groups split a chain: every member within one of every other', async () => {
+  const { rolesCheck } = await import('./manage.mjs')
+  const t = n => Array.from({ length: n }, (_, i) => [`text${i + 1}`, 'text', '12pt · ~40 chars/line'])
+  const g = rolesCheck(arch(1, t(6)) + arch(2, t(7)) + arch(3, t(8)), null).groups
+  assert.deepEqual(g.map(x => x.archetypes.map(a => a.id)), [['@s1', '@s2'], ['@s3']])
+})
+
+test('roles keeps apart archetypes that differ in the presence of small or pic', async () => {
+  const { rolesCheck } = await import('./manage.mjs')
+  const body = [['text1', 'text', '12pt · ~40 chars/line'], ['text2', 'text', '12pt · ~40 chars/line'], ['text3', 'text', '12pt · ~40 chars/line']]
+  const cat = arch(1, body) + arch(2, [...body, ['text4', 'text', '9pt · ~40 chars/line']]) + arch(3, [...body, ['pic1', 'picture', 'p']])
+  assert.deepEqual(rolesCheck(cat, null).groups.map(x => x.archetypes.map(a => a.id)), [['@s1'], ['@s2'], ['@s3']])
+})
+
+test('roles: a page kind in 대응 with no 필요 row is a problem, not matched against a need of zero', async () => {
+  const { rolesCheck } = await import('./manage.mjs')
+  const roles = '## 필요\n\n| 쪽 종류 | 글 | 목록 | 그림 |\n|---|---|---|---|\n| 표지 | 1 | 0 | 0 |\n\n## 대응\n\n| 쪽 종류 | @sN |\n|---|---|\n| 표지 | @s1 |\n| 덤 | @s2 |\n'
+  const r = rolesCheck(CAT, roles)
+  assert.deepEqual(r.problems, ['no need row for 덤: add it to ## 필요'])
+  assert.deepEqual(r.matched.map(m => m.kind), ['표지'])
+  assert.deepEqual(r.unmatched, [])
 })
 
 test('roles split: a need for a kind the archetype lacks lists the archetypes that have it', async () => {
