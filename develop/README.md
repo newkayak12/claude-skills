@@ -7,7 +7,7 @@ in the wrong place, a test that passes for the wrong reason, a pool sized by gue
 nobody wrote until the pager went off. Each skill takes one of those and gives it a process:
 diagnose before changing, name the trade-off, verify with evidence rather than assertion.
 
-Five of the 35 skills are **workflow entry points** — they don't do the work themselves, they drive
+Five of the 37 skills are **workflow entry points** — they don't do the work themselves, they drive
 the specialist skills in a fixed order and let you join mid-process.
 
 ## Install & Uninstall
@@ -88,6 +88,7 @@ the specialist skills in a fixed order and let you join mid-process.
 | I want to… | Skill |
 |---|---|
 | Get a review or gate verdict on a change, or implement one test-first | `clean-code` |
+| Split one branch into a chain of stacked PRs, one Issue's size each | `stacked-pr` |
 | Turn a repo's own code style into harness conventions, with sources | `like-my-code` |
 | Audit a feature or service for exploitable flaws in auth, input, secrets, payments | `security-auditor` |
 | Plan which docs should exist, for whom, and who keeps them current | `documentation-strategy` |
@@ -651,6 +652,21 @@ domain modeling (use `domain-driven-design`), or performance work (profile first
 ```
 Review this 300-line service class for readability. Give me the score, the specific
 smells, and the refactor in priority order — I only have an afternoon.
+```
+
+### `stacked-pr`
+
+Turns one branch into a chain of PRs, each one Issue's worth with one viewpoint, building on the
+one below. It proposes the units and their order, builds and tests each unit alone on its own
+branch, and leaves the original branch untouched. Nothing is pushed until you approve the plan;
+headless runs stop at the plan. In a run on a 5-commit branch it made 4 units, all 4 passed their
+tests, and the original SHA did not change. Not for reviewing what a change says (use
+`clean-code`), writing the Issues themselves (use `write:plans`), or polishing one PR body's
+prose (use `write:writer-verification`).
+
+```
+Split this feature branch into stacked PRs that reviewers can take one at a time,
+and open them with gh.
 ```
 
 ### `like-my-code`
