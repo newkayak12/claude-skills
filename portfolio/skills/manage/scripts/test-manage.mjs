@@ -1916,6 +1916,59 @@ text1: 5초 안에 끝난다
   assert.deepEqual(r.repeated, [{ fig: '5초', pages: ['s2 2쪽', 's3 3쪽'] }])
 })
 
+const arch = (n, rows) => `## @s${n} · t${n}  (layout: A)\n\n| slot | type | template shows | capacity |\n|---|---|---|---|\n${rows.map(([id, type, cap]) => `| \`${id}\` | ${type} | x | ${cap} |`).join('\n')}\n\n`
+
+test('roles small slot: below the most common size of all text and list slots, whatever the list size is', async () => {
+  const { catalogSlots, composition } = await import('./manage.mjs')
+  // lists are 9pt (the old rule's body size), text is mostly 12pt: a 10pt lone text is small, a 9pt list is a list
+  const cat = arch(1, [['text1', 'text', '12pt · ~40 chars/line'], ['text2', 'text', '12pt · ~40 chars/line'], ['text3', 'text', '10pt · ~30 chars/line'], ['text4', 'list', '9pt · ~50 chars/line, 9 lines before the slide edge']])
+    + arch(2, [['text1', 'text', '12pt · ~40 chars/line'], ['text2', 'text', '9pt · ~30 chars/line'], ['text3', 'list', '9pt · ~50 chars/line, 9 lines before the slide edge']])
+  const c = composition(catalogSlots(cat))
+  assert.deepEqual(c[0].count, { text: 2, list: 1, small: 1, pic: 0, table: 0 })
+  assert.equal(c[0].slots.find(s => s.id === 'text3').kind, 'small')
+  assert.deepEqual(c[1].count, { text: 1, list: 1, small: 1, pic: 0, table: 0 })
+})
+
+test('roles without the 서체/예산 table: size and characters from the capacity cell, deck.py defaults otherwise, marked estimated', async () => {
+  const { catalogSlots, composition, rolesCheck } = await import('./manage.mjs')
+  const bare = CAT.replace(/\| slot \| 서체 \| 예산 \|[\s\S]*?\n\n/, '')
+  assert.ok(!bare.includes('서체'))
+  const s = composition(catalogSlots(bare))[0].slots
+  assert.deepEqual(s.find(x => x.id === 'text1'), { id: 'text1', kind: 'text', size: 28, chars: 35, lines: 1 })
+  assert.deepEqual(s.find(x => x.id === 'text2'), { id: 'text2', kind: 'list', size: 16, chars: 56, lines: 20 })
+  assert.equal(s.find(x => x.id === 'text3').kind, 'small')
+  const inherit = composition(catalogSlots(arch(1, [['text1', 'text', '~8 chars/line'], ['text2', 'text', '12pt · ~40 chars/line']])))[0].slots
+  assert.deepEqual(inherit[0], { id: 'text1', kind: 'text', size: 18, chars: 8, lines: 1, estimated: true })
+  assert.match(rolesCheck(bare, null).groups[0].archetypes[0].slots.join(' '), /text1:text 28pt 35자x1/)
+})
+
+test('roles groups by kind presence and counts within one', async () => {
+  const { rolesCheck } = await import('./manage.mjs')
+  const t = n => Array.from({ length: n }, (_, i) => [`text${i + 1}`, 'text', '12pt · ~40 chars/line'])
+  const cat = arch(1, t(6)) + arch(2, t(7)) + arch(3, t(9)) + arch(4, [...t(6), ['pic1', 'picture', 'p']])
+  const g = rolesCheck(cat, null).groups
+  assert.deepEqual(g.map(x => x.archetypes.map(a => a.id)), [['@s1', '@s2'], ['@s3'], ['@s4']])
+  assert.deepEqual(g[0].range.text, [6, 7])
+})
+
+test('roles split: a need for a kind the archetype lacks lists the archetypes that have it', async () => {
+  const { rolesCheck } = await import('./manage.mjs')
+  const roles = '## 필요\n\n| 쪽 종류 | 글 | 목록 | 그림 |\n|---|---|---|---|\n| 도식 | 1 | 0 | 1 |\n\n## 대응\n\n| 쪽 종류 | @sN |\n|---|---|\n| 도식 | @s2 |\n'
+  const u = rolesCheck(CAT, roles).unmatched[0]
+  assert.equal(u.options.split, null)
+  assert.deepEqual(u.options.with, { pic: ['@s3'] })
+  assert.deepEqual(u.options.other, ['@s3'])
+})
+
+test('roles without roles.md: reported as a problem, repeated figures still checked', async () => {
+  const { rolesCheck } = await import('./manage.mjs')
+  const skel = `## 1쪽 · @s2 · 본문\ntext1: 5초로 줄였다\n\n## 2쪽 · @s3 · 본문\ntext1: 5초 안에 끝난다\n`
+  const r = rolesCheck(CAT, null, skel)
+  assert.match(r.problems[0], /no template\/roles\.md/)
+  assert.deepEqual(r.repeated, [{ fig: '5초', pages: ['s2 1쪽', 's3 2쪽'] }])
+  assert.equal(r.outside, undefined)
+})
+
 test('roles command reads the workspace and refuses without a catalog', () => {
   const root = mkdtempSync(join(tmpdir(), 'manage-roles-'))
   const run = () => spawnSync('node', [join(dirname(fileURLToPath(import.meta.url)), 'manage.mjs'), 'roles'], { cwd: root, encoding: 'utf8' })

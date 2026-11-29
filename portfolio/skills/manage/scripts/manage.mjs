@@ -1586,24 +1586,32 @@ export function catalogSlots(text) {
       else if (/1줄|한 줄/.test(cells[1])) s.lines = 1
     }
   }
+  // No 서체/예산 row for a slot (the table removed, or the slot absent from it): deck.py `slot_budget`'s
+  // own rule. The size is what the slot-table's capacity cell gave, else the inherited default
+  // (`Slot.eff_size` = 18pt); characters per line are the cell's `~N chars/line`; lines are the
+  // cell's `N lines before the slide edge` for a list, one for a text (its frame height is not in the
+  // catalog, so `slot_budget`'s row count cannot be rebuilt); the result is marked `estimated`.
+  for (const a of out) for (const s of a.slots.values()) {
+    if (s.type !== 'text' && s.type !== 'list') continue
+    if (s.size === null) { s.size = 18; s.estimated = true }
+  }
   return out
 }
-// A text slot below the body size (the most common list size, else the most common text size) is a
-// `small` slot: a label, a tail line, a footnote cell. Slots are counted by kind.
+// A text slot below the body size is a `small` slot: a label, a tail line, a footnote cell. The body
+// size is the most common size over all text and list slots of the catalog (ties: the larger), so it
+// is read from the template itself and does not lean on one kind of slot.
 export function composition(archetypes) {
-  const sizes = k => archetypes.flatMap(a => [...a.slots.values()]).filter(s => s.type === k && s.size).map(s => s.size)
-  const body = mode(sizes('list')) ?? mode(sizes('text'))
+  const body = mode(archetypes.flatMap(a => [...a.slots.values()]).filter(s => (s.type === 'text' || s.type === 'list') && s.size).map(s => s.size))
   return archetypes.map(a => {
     const slots = [...a.slots.values()].map(s => ({
       id: s.id, kind: s.type === 'picture' ? 'pic' : s.type === 'text' && body && s.size && s.size < body ? 'small' : s.type,
-      size: s.size, chars: s.chars, lines: s.lines,
+      size: s.size, chars: s.chars, lines: s.lines, ...(s.estimated ? { estimated: true } : {}),
     }))
     const count = { text: 0, list: 0, small: 0, pic: 0, table: 0 }
     for (const s of slots) count[s.kind]++
     return { id: a.id, title: a.title, layout: a.layout, count, slots }
   })
 }
-const shapeKey = c => `text ${c.text} · list ${c.list} · small ${c.small} · pic ${c.pic} · table ${c.table}`
 // a table under `## <name>` of roles.md: cells per row, header and rule rows dropped
 function mdTable(text, name) {
   const rows = []
@@ -1625,19 +1633,26 @@ export function readRoles(text) {
 export function rolesCheck(catalogText, rolesText, skeleton = '') {
   const arch = composition(catalogSlots(catalogText))
   const byId = new Map(arch.map(a => [a.id, a]))
-  const groups = new Map()
+  // Grouping rule: two archetypes share a group when the same slot kinds are present in both (a kind
+  // present or absent, not its count) and no kind's count differs by more than one from the group's
+  // first archetype (its `shape`; `range` is the min and max seen). Nothing here names a template.
+  const groups = []
   for (const a of arch) {
-    const k = shapeKey(a.count)
-    if (!groups.has(k)) groups.set(k, { shape: a.count, archetypes: [] })
-    groups.get(k).archetypes.push({ id: a.id, title: a.title, slots: a.slots.map(s => `${s.id}:${s.kind}${s.size ? ` ${s.size}pt` : ''}${s.chars ? ` ${s.chars}자x${s.lines}` : ''}`) })
+    const kindsOf = c => Object.keys(c).filter(k => c[k] > 0).join()
+    let g = groups.find(x => kindsOf(x.shape) === kindsOf(a.count) && Object.keys(a.count).every(k => Math.abs(x.shape[k] - a.count[k]) <= 1))
+    if (!g) { g = { shape: a.count, range: Object.fromEntries(Object.keys(a.count).map(k => [k, [a.count[k], a.count[k]]])), archetypes: [] }; groups.push(g) }
+    for (const k of Object.keys(a.count)) g.range[k] = [Math.min(g.range[k][0], a.count[k]), Math.max(g.range[k][1], a.count[k])]
+    g.archetypes.push({ id: a.id, title: a.title, slots: a.slots.map(s => `${s.id}:${s.kind}${s.size ? ` ${s.size}pt` : ''}${s.chars ? ` ${s.chars}자x${s.lines}` : ''}${s.estimated ? ' 추정' : ''}`) })
   }
-  const out = { archetypes: arch.length, groups: [...groups.values()] }
-  if (rolesText === null || rolesText === undefined) return out
-  const { need, map } = readRoles(rolesText)
+  const out = { archetypes: arch.length, small: arch.reduce((n, a) => n + a.count.small, 0), groups }
+  const pages = skeleton ? slotsOf(skeleton) : new Map()
+  const used = [...pages.keys()].map(k => ({ key: k, id: `@${k.split(' ')[0]}` }))
+  const hasRoles = rolesText !== null && rolesText !== undefined
+  const { need, map } = readRoles(hasRoles ? rolesText : '')
+  if (!hasRoles) out.problems = [`no ${ROLES}: the skill writes it (필요 and 대응 tables) before drafting; page kinds and skeleton @sK cannot be checked`]
   const kinds = [...new Set([...need.keys(), ...map.keys()])]
-  out.matched = []
-  out.unmatched = []
-  for (const kind of kinds) {
+  if (hasRoles) { out.matched = []; out.unmatched = [] }
+  for (const kind of hasRoles ? kinds : []) {
     const n = need.get(kind) || { text: 0, list: 0, pic: 0 }
     const ids = map.get(kind) || []
     const missing = ids.filter(id => !byId.has(id))
@@ -1647,19 +1662,25 @@ export function rolesCheck(catalogText, rolesText, skeleton = '') {
     // options only, never a recommendation: other compositions that hold it, and splitting the page
     const fits = arch.filter(a => !ids.includes(a.id) && holds(a.count, n)).map(a => a.id)
     const base = byId.get(ids.find(id => byId.has(id)))
+    // splitting divides a need by what the archetype holds, so it applies only to kinds it has; a kind
+    // it has none of is listed with the archetypes that do have it (`with`), never divided by zero
     const per = c => c.text + c.small
-    const split = base && (per(base.count) || base.count.list || base.count.pic)
-      ? { archetype: base.id, pages: Math.max(1, ...[[n.text, per(base.count)], [n.list, base.count.list], [n.pic, base.count.pic]].filter(p => p[0]).map(([a, b]) => b ? Math.ceil(a / b) : Infinity)) }
+    const have = base ? { text: per(base.count), list: base.count.list, pic: base.count.pic } : null
+    const lacking = have ? ['text', 'list', 'pic'].filter(k => n[k] && !have[k]) : []
+    const split = have && !lacking.length && (have.text || have.list || have.pic)
+      ? { archetype: base.id, pages: Math.max(1, ...['text', 'list', 'pic'].filter(k => n[k]).map(k => Math.ceil(n[k] / have[k]))) }
       : null
-    out.unmatched.push({ kind, need: n, reason, options: { other: fits, split: split && Number.isFinite(split.pages) ? split : null } })
+    const withKind = Object.fromEntries(lacking.map(k => [k, arch.filter(a => (k === 'text' ? per(a.count) : a.count[k]) > 0).map(a => a.id)]))
+    out.unmatched.push({ kind, need: n, reason, options: { other: fits, split, ...(lacking.length ? { with: withKind } : {}) } })
   }
-  if (skeleton) {
+  // outside the table: only with a 대응 table to be outside of
+  if (hasRoles) {
     const mapped = new Set([...map.values()].flat())
-    const pages = slotsOf(skeleton)
-    const used = [...pages.keys()].map(k => ({ key: k, id: `@${k.split(' ')[0]}` }))
     const outside = used.filter(u => !mapped.has(u.id)).map(u => u.key)
     if (outside.length) out.outside = outside
-    // the same figure on more than one page (frame pages summarise by design and are left out)
+  }
+  // the same figure on more than one page (frame pages summarise by design and are left out); always run
+  if (skeleton) {
     const frame = frameSlots(skeleton)
     const seen = new Map()
     for (const u of used) {
