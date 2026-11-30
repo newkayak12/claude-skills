@@ -292,11 +292,6 @@ toasts).
 
 ### session plugin
 
-183. **Installing session gives the user's current status line, with no settings edit**
-   - 2026-11-28 (E-1d712ba1, gate 93): `/session:statusline` writes (and `off` removes) a statusLine entry in the user settings pointing at a stable copy in the plugin data dir; never replaces a user's own line without asking. Done; remove at next trim.
-   - Why: user, 2026-11-26: "현재 statusline plugins session에서 설치하면 그대로 쓸 수 있게도 해주고". Today the line comes from `~/.claude/statusline-command.sh` (94 lines: model, HH:MM, 🧠 Ctx %, ⏱️ 5h / 📅 7d rate limits, git branch …), wired by hand in `~/.claude/settings.json` `statusLine` behind a phantom wrapper; session has status code (`session/hooks/status.ts`) but does not ship this line.
-   - Acceptance: a fresh profile with only session installed shows the same fields in the same order (compared against the script on the same stdin JSON); a user's own `statusLine` setting still wins; jq not required; `cd session && claude plugin test .` counts; README/KOR say how to turn it off.
-
 168. **smart-compact compacts again, keeps the handoff, saves tokens, and measures itself**
    - 2026-11-28 16d016be (E-2c20bbed, gate 91): bridge file written (ranged last-message read for the uuid), PreCompact reuses the handoff; real interactive run 172142 → 38001 tokens; the 4 band tests fixed (845/0). Left: precompute reuse never matches live (key "<n>:"), an org-policy install proper, calibrate via a scratch --settings so /smart-compact N cannot touch ~/.claude/settings.json.
    - E-c2c146f3 (2026-11-25, L, ~$39 of $50, partial, merged by hand e30a1c96): pre-write once per compaction epoch, reuse in session.compact, pending charge, engine-compaction recap, per-arm log, bare /smart-compact regression tests. Left: the bridge file is still never written (D1 rejected 72/85/88 — the package said "write no bridge until proven"), so PreCompact under the org policy still has nothing to read; the live run; 4 session tests fail on main too ("start band, retro and recap rows", all four surfaces).
@@ -484,84 +479,6 @@ ahead of the order above.
      stage and package count (`Build 3/8`); a test with 3 of 8 packages accepted reads above 17%.
      Same for a size-S task (seen 2026-11-05 on E-1140cdb9: 17% while SG1 was implemented and under
      test): progress comes from the harness run's `now.json` and subgoals (`SG1 test · 1/2`), with a test.
-
-129. **teams tells failure kinds apart instead of retrying every failure the same way** — stall check counts a node's own writes `d4b7fb53` and a usage-limit judge reply parks as capacity `5fb942e4` (both shipped 2026-11-20); the mod's notify push and band line shipped 2026-11-24 (task_blocked push replacing the run-ended push in one batch, blocked sentence and card line with the failure kind, parked running row; en/ko, four SURFACES, tests in `mod.test.ts` "card 129"; no live tmux or Remote Control look yet, the demo render of the blocked and parked lines is the approval gate); left: D2 hermetic suite only. Earlier: P1 (failure-kind contract: `recordFailureKind`, `failure_classified` ledger event) shipped `76c8b671` by E-bf0570ac (2026-11-17, L, partial: $83.82 of $80 spent in planning, P2-P9 never dispatched). Items 1-3 and 5-7 (engine side) shipped `6938ea15` by three size-S runs (E-25fcd1cc, E-5962bcf9, E-8924b6d7, 2026-11-18, gates 90-91). Item 4 shipped `6d2bd41e` by E-f20f1c65 (2026-11-18, L on installed 0.64.0, gate 90, partial: D2 skipped on budget, $63.58 of $60): a filed fix with base_branch merges every dep's branch; QA passed and fix D1 integrated with no hand merge; the Sprint report has a per-stage Cost section (`render-docs.mjs`). Left: D2, the teams suite is not hermetic (with a leaked `TEAMS_WIKI_OFF=1` and `HARNESS_NODE=1` four tests fail: two MCP tool-count tests, 24 vs 33, and two claude-adapter wiki argv tests; 2499/2498/0/1 in a clean env); `child_driver_stalled` fires on a driver waiting in a nested `team_run` that sends only heartbeats (seen 2026-11-18 on `dispatch:P1:2`, node was running tests). On 2026-11-19 it killed a working driver: E-131cef79 `dispatch:P2:1` was running the full suite twice per check, was killed at 60 idle minutes twice, and failed after 2 restarts. The task was cancelled with D2 undone ($32). Cause (code read, 2026-11-19): `serviceStalledDriver` (`teams/mcp/taskmanager-drivers.mjs:389`) measures progress only by the mtime of the child broker run json and ledger (`childProgressMtime`, `:357`). Those change only when a child node starts or ends, so one node working past 3 × `stall_minutes` (60) is killed, and the restarted driver runs that node again from the start. Acceptance: a node's own activity (its stream or worktree writes) counts as progress; a test where a node works past 60 minutes while writing is not killed, and a silent one still is (shipped `d4b7fb53`); multi-dep merge order and the base_branch conflict path have no test; a retried filed fix does not pick up a dep accepted later (both counted as shipped by `6d2bd41e`, item 4); a judge reply that is the usage-limit text is classed as invalid JSON, not capacity (E-59613d5d `integrate:2`, 2026-11-19: `judge_failed`, raw "You've hit your 5-hour limit · resets 1:40pm", `teams/mcp/daemon.mjs:306`). The node failed instead of parking and its repair package never ran. Acceptance: a judge reply carrying the limit text parks the node as capacity and resumes after the reset, with a test that is red before the fix (shipped `5fb942e4`).
-   - 2026-11-28 (E-c5a1a8d1): nothing left — D2 shipped in 60aa7751; card done, remove at next trim.
-   - Seen 2026-11-23 on E-943c979a (size S): the S driver ended on `api_error: usage_limit_reached` (429, "5-hour limit · resets 5:40pm") after committing its work (928d495d); the task ended `blocked` with `harness_driver_exhausted`, and `tm_retry reset_capacity` answered `retried:false`. Causes (checked 2026-11-24, card 129 run): (1) confirmed: the usage limit itself parked fine in the real run; `driverUsageLimitText` matched the result text, and an event with an empty result but `api_error: usage_limit_reached` (429) was not matched, now it is (shared by size-S and size-L drivers). (2) confirmed: the block came from the finished run not being read: the run's report is `80-report.md`, no `04-goal-gate`/`05-report` existed, so the dead driver's `harness-report.md` copy was ignored and the restarts were spent. (3) the earlier wording above ("read it as a dead driver, spent both restarts in seconds") was wrong; the restart count on that run is unverified. Acceptance, both shipped 2026-11-24: a usage-limit result (by text or by `usage_limit_reached`) parks the task on capacity with no restart spent, `tm_retry reset_capacity` resumes it (tests card129 T1, T2, T8); a dead size-S driver whose run report copy exists ends the task complete/partial from it, not blocked, with the report and board ticket state agreeing (tests card129 T3-T7). `--test-name-pattern=card129`: 26 pass / 0 fail; teams suite counts in the Sprint report.
-   - Why: five engine defects seen in the portfolio Sprint E-478d5e95 (cards 123/124, 2026-11-04/05), reported
-     by that session; common cause (its words): "엔진이 모든 실패를 '다시 하면 되는 것'으로만 다룬다". Causes
-     below are as reported, unverified here.
-   - Seen again 2026-11-11, E-89982ed5 (card 130, L, $15.74, partial in planning): plan-integrate rejected 3 times
-     for the same two PLAN-F2 gaps (broker spawn sites out of F2's Scope; `tasklog.mjs` named as the ledger
-     writer), each round saying only F2 must change; F2's attempts 2-3 did not close them, and the partial reason
-     names `dispatch:PLAN-F2:2` "no retry left" although attempt 3 was accepted 92%.
-   - Seen 2026-11-06, E-8faf33b9 (card 125, L, $47.29, blocked at 09:23): all five planning cards accepted
-     90–95, then plan-integrate rejected 3 times and the task blocked with "no retry route is left". Round 3
-     was an engine artefact, not a planning gap (verified): `10-prd.md` holds F4 twice (lines 637 and 792)
-     because `cardDocuments` (`teams/mcp/docs.mjs:167`) keeps `prd_paths` entries by their string, and the
-     card listed `10-prd-F4.md` and its absolute path. The judge blamed PLAN-F4 and the integrate budget ran
-     out. The report stage then failed with no reason. Acceptance: `prd_paths` deduped by resolved path,
-     a test with a relative and an absolute path to one file; an engine-made defect in the merged document
-     does not spend the planning card's integrate round; a failed report stage records its reason.
-     Dedupe and report reason shipped `899dba47` (E-beccd3c6, gate 95).
-   - Seen 2026-11-07, E-701e2856 (card 125 again, $35.82): planning accepted, then shape failed 3 times on
-     its structural check and the task ended partial. The PRD held 25+ stories and 187 ACs, and shape must copy
-     every AC verbatim into a package; each round dropped a different handful (round 1: AC-15, F4-AC-28..31;
-     round 2: F2-AC-27, F3-AC-4/5, AC-7; round 3: five stories unassigned). Some ACs carry no area prefix
-     (`AC-15`, `AC-7`), so the check matched them to the wrong story. Acceptance: shape's repair round is
-     told only the missing ids and keeps the rest of its last shape (no fresh redo); AC ids are area-prefixed
-     at plan-integrate; a test with a 150-AC PRD where round 2 fixes round 1's misses.
-     1. Usage limit: a driver hit the 5-hour limit, parked on `waiting_capacity`, and never resumed by itself
-        after the limit reset — twice, the second for hours.
-        The opposite seen 2026-11-08/09 on E-b2f3c230 (weekly limit, "resets Nov 10 at 6pm"): the daemon cleared the
-        park and respawned the driver 46 times (`reset_capacity`, about every 33 min at the end) before the reset time,
-        each re-parked within seconds. Acceptance 1 also means no respawn before the stated reset time.
-     2. QA can never pass: a QA card's done condition is a subagent writing `report.md`, which Claude Code
-        denies a subagent by default; QA failed three times on that, and the engine retried it as an
-        implementation failure.
-     3. Pass under the bar: goal gate threshold 90, P3 accepted at 87; what it left out surfaced later as 28
-        QA defects.
-     4. Defect fixes conflict: each fix package branched from the same base with no integrate between them;
-        D8, D12, D13 and D15 touched the same files and conflicted at merge.
-     5. `tm_retry` on a task that ended blocked spawned no daemon; a new Sprint had to be opened.
-        Seen again 2026-11-05 on E-258fa3e5, cause verified: the daemon (pid 21066) exited at
-        `daemon_done` but stayed a zombie (`<defunct>`, STAT Z) because its parent, a long-lived
-        `taskmanager.mjs` MCP server of another session (pid 54355), never reaped it; `driverAlive`
-        (signal 0) counts a zombie as alive, so `serviceDaemon` never respawned it and tm_status
-        reported `daemon alive`. Also seen: `tm_retry({package_id: P4})` twice in a row left two
-        dispatches (P4:4 respawned by the second call, P4:5 new) driving one worktree; and P4:4
-        started on a stale base (P3+P1 only, not P2) though the retry came after the deps changed.
-        6. Two parallel packages edited the same function of a test file (`test-defaults.mjs`, P2 and
-        P3, both after an ask answer allowed the edit) and P4's base merge failed → `dispatch_failed`
-        → `daemon_done`, task blocked for 2 h with nobody told (no push notification, band unchanged).
-     7. Seen 2026-11-13 on E-e9e7a45b (card 130 run 2): the disk filled (135 MiB free), QA-F1's
-        cases node hit ENOSPC and parked a waiting_human ask; the daemon then ended (`daemon_done`,
-        state blocked) with `daemon.restarts` 2 of 2 but `exhausted: false`. Answering the ask
-        (`tm_submit` key) resumed nothing; the QA-F1 child run file was gone (`child_state: missing`),
-        so the dispatch folded failed. `tm_retry({package_id: QA-F1})` opened `dispatch:QA-F1:2` but
-        no daemon or driver started (`serviceDaemon` returns early on a blocked task), and a bare
-        `tm_retry` would fall through to reshape because `exhausted` is false. Its QA findings
-        (D1 high: a tm_open `models` override is dropped on the broker adapter path; D2-D3 medium,
-        D4-D6 low) live only in the ask text. Cause of the vanished run file unverified.
-   - Acceptance: each failure is classified (capacity, permission/environment, below-threshold, merge
-     conflict, ended task) and recorded on the node, and each kind has its own path, with a test per path —
-     1. a `waiting_capacity` dispatch resumes on its own once the limit's reset time passes (daemon tick),
-        no `tm_retry` needed;
-     2. a QA report is written by a path the driver is allowed to write (or by the engine from the QA
-        result), and a denied write is classified as environment, not retried as implement;
-     3. no package or gate accepts with `match_pct` below `goal_threshold` (a test with 87 vs 90);
-     4. fix packages touching the same files run in series or branch from the last accepted fix, and an
-        integrate runs between waves; a test with two fixes on one file merges clean;
-     5. `tm_retry` on an ended blocked task starts its daemon and continues from the blocked node; a
-        zombie daemon pid reads as dead (check process state, or reap: spawn the daemon so the
-        server waits on it); a package retry supersedes and kills the previous dispatch's driver,
-        never respawns it, and rebases the worktree on the deps' current heads;
-     6. a blocked task notifies the person (push notification and band) the moment it stops;
-     7. answering an ask on a task whose daemon ended restarts the daemon and continues from that node;
-        a package retry on an ended task starts a daemon whatever `exhausted` says; a bare `tm_retry`
-        never reshapes a task whose graph still has pending nodes; an ENOSPC is classified environment
-        and its findings are written to the node, not only to the ask;
-     then one real L task where a fix wave and a QA pass complete with no hand merge.
 
 130. **teams spends less per task: model per stage, lean driver sessions, a default budget** — QA rerun 2026-11-22 (E-67ce8b70, gate 92): model per stage, the models override and the node-start model are all under tests (73/73); a fresh driver starts at 50,427 tokens, target 20k missed (12 plugins and 95 skills still load). Shipped `a37c7f33` by E-e9e7a45b (2026-11-13, L, $56.07 of $80; see Sprints). Left:
    - 2026-11-28 (E-a4504c64, gate 90): A1-A8 already on main, no change. Left R1 start context under 20k (33-35k), R2 real-L cost comparison ($50+, hours), R3 global CLAUDE.md and unrelated plugins still load into drivers (no flag short of --bare).
