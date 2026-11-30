@@ -86,6 +86,14 @@
 //       verdict, a step out of 1-7 order, a round already recorded. Prints { round, steps, next: { step, needs } | null }.
 //       `round` with no `steps` in its input reads steps-N.json (seven verdicts required) and records gate.order
 //       'recorded' with each step's criteria_at and verdict_at; steps given in the input record gate.order 'caller'.
+//   chapter-review --round N --chapter K [--pages A-B] --mode subagent|single-context --findings <file>
+//       records one step-3 review of chapter K (skeleton pages A-B, given with its first review) into
+//       snapshot/rounds/chapters-N.json, apart from round-N.json: engine time, the findings parsed from the
+//       reviewer's output (one per line starting with an ID such as R1, as intake reads them), the sha256 of the
+//       chapter's text, and mode (the caller's word: the engine cannot tell another agent from the same one).
+//       Closed = no findings or the 3rd review. Refused: chapter K before K-1 is closed, a review of a closed
+//       chapter (so a 4th), overlapping pages, a round already recorded. `step` refuses step 3's pass unless every
+//       skeleton page is in a closed chapter whose text still hashes as its last review saw it.
 //   round --read                   the read form: { rounds, last: { round, stop_reason, continue } | null, items: [one per
 //       round-N.json in round order: { round, n, verdict, gaps, diff, clauses, changed, stop_reason, continue,
 //       feedback, answered?: { "<step>": answered_by }, waiting_user? (older records), blocked? }] }, from the files alone; writes nothing
@@ -1361,11 +1369,97 @@ export function step(root, input) {
     if (input.id !== undefined && (typeof input.id !== 'string' || !/^[^\s/]+$/.test(input.id))) throw new Error('id must be a non-empty string without a slash or whitespace')
     list.push({ step: input.step, ...(input.id !== undefined && { id: input.id }), criteria: input.criteria.trim(), criteria_at: at })
   }
+  if (input.verdict === 'pass' && input.step === 3) chaptersClosed(root, input.round)
   mkdirSync(join(root, ROUNDS_DIR), { recursive: true })
   writeFileSync(path, `${JSON.stringify(list, null, 2)}\n`)
   const last = list.at(-1)
   const next = last.verdict === undefined ? { step: last.step, needs: 'verdict' } : last.step < 7 ? { step: last.step + 1, needs: 'criteria' } : null
   return { round: input.round, steps: list.map(s => ({ step: s.step, verdict: s.verdict ?? null })), next }
+}
+
+// Step 3's chapter reviews, apart from round-N.json: snapshot/rounds/chapters-N.json =
+// { "<k>": { pages: [a, b], reviews: [{ review, at, findings: [{ id, text }], mode, sha256, closed }] } }.
+// A chapter is the skeleton's page sections a..b; its text runs from page a's heading to the next heading after page b.
+const CHAPTER_MODES = ['subagent', 'single-context']
+const MAX_REVIEWS = 3
+const chaptersPath = (root, n) => join(root, ROUNDS_DIR, `chapters-${n}.json`)
+
+function chapterText(skel, [a, b]) {
+  const lines = skel.split('\n')
+  const code = fenced(lines)
+  const isHead = i => !code[i] && /^#{1,2}\s/.test(lines[i])
+  const pageAt = i => { const m = !code[i] && lines[i].match(HEADING); return m ? Number(m[2]) : null }
+  const start = lines.findIndex((_, i) => pageAt(i) === a)
+  const last = lines.findIndex((_, i) => pageAt(i) === b)
+  if (start < 0 || last < 0 || last < start) throw new Error(`pages ${a}-${b} are not page headings of ${SKELETON} in that order`)
+  const end = lines.findIndex((_, i) => i > last && isHead(i))
+  return lines.slice(start, end < 0 ? undefined : end).join('\n')
+}
+const sha = t => createHash('sha256').update(t).digest('hex')
+
+// Findings in a reviewer's output: one per line starting with an ID (the appendix-line shape intake reads), counted once per ID.
+export function reviewFindings(text) {
+  const seen = new Map()
+  for (const l of text.split('\n')) {
+    const m = l.match(new RegExp(`^(${FINDING_ID.source})\\s+(.+)$`))
+    if (m && !m[2].startsWith('—') && !seen.has(m[1])) seen.set(m[1], m[2].trim())
+  }
+  return [...seen].map(([id, t]) => ({ id, text: t }))
+}
+
+export function chapterReview(root, input) {
+  if (!input || typeof input !== 'object') throw new Error('chapter-review input must be an object')
+  if (!isInt(input.round)) throw new Error('round must be a positive integer')
+  if (!isInt(input.chapter)) throw new Error('chapter must be a positive integer')
+  if (!CHAPTER_MODES.includes(input.mode)) throw new Error(`mode must be ${CHAPTER_MODES.join(' or ')}: whether the reviewer was another agent is the caller's word, recorded as given`)
+  if (typeof input.findings !== 'string') throw new Error('findings must be the reviewer output text')
+  const path = chaptersPath(root, input.round)
+  assertInside(root, path)
+  if (existsSync(join(root, ROUNDS_DIR, `round-${input.round}.json`))) throw new Error(`round ${input.round} is already recorded`)
+  const rec = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : {}
+  const k = input.chapter
+  const prev = rec[k - 1]
+  if (k > 1 && !(prev && prev.reviews.at(-1).closed)) throw new Error(`chapter ${k - 1} is not closed: chapter ${k} comes after it (closed = no findings, or ${MAX_REVIEWS} reviews)`)
+  const cur = rec[k]
+  if (cur?.reviews.at(-1).closed) throw new Error(`chapter ${k} is already closed (${cur.reviews.length} review${cur.reviews.length > 1 ? 's' : ''}): a fourth review is never recorded`)
+  let pages = cur?.pages
+  if (input.pages !== undefined) {
+    const m = String(input.pages).match(/^(\d+)(?:[-~](\d+))?$/)
+    if (!m) throw new Error('pages must be N or N-M')
+    const given = [Number(m[1]), Number(m[2] ?? m[1])]
+    if (pages && (pages[0] !== given[0] || pages[1] !== given[1])) throw new Error(`chapter ${k} was recorded with pages ${pages.join('-')}`)
+    pages = given
+  }
+  if (!pages) throw new Error('pages (N-M) is required with a chapter\'s first review')
+  for (const [j, c] of Object.entries(rec)) {
+    if (Number(j) !== k && pages[0] <= c.pages[1] && c.pages[0] <= pages[1]) throw new Error(`pages ${pages.join('-')} overlap chapter ${j} (${c.pages.join('-')})`)
+  }
+  const hash = sha(chapterText(readFileSync(wsFile(root, SKELETON), 'utf8'), pages))
+  const findings = reviewFindings(input.findings)
+  const reviews = cur?.reviews ?? []
+  const closed = findings.length === 0 || reviews.length + 1 >= MAX_REVIEWS
+  const entry = { review: reviews.length + 1, at: new Date().toISOString(), findings, mode: input.mode, sha256: hash, closed }
+  rec[k] = { pages, reviews: [...reviews, entry] }
+  mkdirSync(join(root, ROUNDS_DIR), { recursive: true })
+  writeFileSync(path, `${JSON.stringify(rec, null, 2)}\n`)
+  return { round: input.round, chapter: k, pages, review: entry.review, findings: findings.length, closed, mode: input.mode, sha256: hash, at: entry.at }
+}
+
+// Step 3 passes only when every skeleton page is in a closed chapter whose text still hashes as its last review saw it.
+function chaptersClosed(root, n) {
+  let skel
+  try { skel = readFileSync(wsFile(root, SKELETON), 'utf8') } catch { return } // no skeleton, nothing to review
+  const pages = headings(skel)
+  if (pages.length === 0) return
+  const path = chaptersPath(root, n)
+  const rec = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : {}
+  if (Object.keys(rec).length === 0) throw new Error(`step 3 cannot pass: no chapter-review recorded for round ${n}`)
+  const open = Object.entries(rec).filter(([, c]) => !c.reviews.at(-1).closed).map(([k]) => k)
+  if (open.length) throw new Error(`step 3 cannot pass: chapter ${open.join(', ')} not closed`)
+  const missing = pages.filter(p => !Object.values(rec).some(c => p >= c.pages[0] && p <= c.pages[1]))
+  if (missing.length) throw new Error(`step 3 cannot pass: pages ${missing.join(', ')} are in no reviewed chapter`)
+  const stale = Object.entries(rec).filter(([, c]) => sha(chapterText(skel, c.pages)) !== c.reviews.at(-1).sha256).map(([k]) => k)
+  if (stale.length) throw new Error(`step 3 cannot pass: chapter ${stale.join(', ')} changed after its last review (hash differs)`)
 }
 
 export function round(root, input, { skip = [] } = {}) {
@@ -2123,6 +2217,16 @@ function main() {
     let input
     try { input = JSON.parse(readFileSync(0, 'utf8')) } catch (e) { throw new Error(`step input cannot be read as JSON: ${e.message}`) }
     out = step(root, input)
+  } else if (cmd === 'chapter-review') {
+    if (typeof args.findings !== 'string') throw new Error('--findings <file> is required: the reviewer\'s output for this chapter (empty file = no findings)')
+    const path = resolve(root, args.findings)
+    const rel = relative(resolve(root), path)
+    if (isAbsolute(args.findings) || rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel) || !insideRoot(root, path)) {
+      throw new Error(`--findings ${args.findings} must be a path inside the workspace root ${root}`)
+    }
+    let text
+    try { text = readFileSync(path, 'utf8') } catch (e) { throw new Error(`--findings ${args.findings} cannot be read: ${e.message}`) }
+    out = chapterReview(root, { round: Number(args.round), chapter: Number(args.chapter), pages: args.pages, mode: args.mode, findings: text })
   } else if (cmd === 'round' && args.read === true) {
     out = readRounds(root)
   } else if (cmd === 'round') {
@@ -2151,7 +2255,7 @@ function main() {
   } else if (cmd === 'keep-render') {
     out = keepRender(root, args.version)
   } else {
-    throw new Error('usage: manage.mjs layout | scaffold | selection | roles | sync [--write] | verify-build | snapshot [--stable] | renumber | verify | compare | round-check --round N | questions --add|--read | claims | settle --findings <file> | intake --feedback <file> [--round N] | step --input - | round --input <file | -> | round --read | keep-render')
+    throw new Error('usage: manage.mjs layout | scaffold | selection | roles | sync [--write] | verify-build | snapshot [--stable] | renumber | verify | compare | round-check --round N | questions --add|--read | claims | settle --findings <file> | intake --feedback <file> [--round N] | step --input - | chapter-review --round N --chapter K [--pages A-B] --mode subagent|single-context --findings <file> | round --input <file | -> | round --read | keep-render')
   }
   process.stdout.write(`${JSON.stringify(out)}\n`)
 }

@@ -29,7 +29,7 @@ that is not a portfolio (`deck-builder`).
 
 Engine, run from the workspace root: `node ${CLAUDE_PLUGIN_ROOT}/skills/manage/scripts/manage.mjs <cmd>`
 (`layout`, `scaffold`, `selection`, `snapshot` (`--stable`), `renumber`, `verify`, `sync`, `verify-build`, `compare`,
-`claims`, `settle`, `intake`, `step`, `round`, `round-check`, `questions`, `keep-render`; one JSON object each). A real run's mismatch becomes a fixture test first.
+`claims`, `settle`, `intake`, `step`, `chapter-review`, `round`, `round-check`, `questions`, `keep-render`; one JSON object each). A real run's mismatch becomes a fixture test first.
 
 ## Workspace
 
@@ -135,17 +135,17 @@ context or in a figure either; `claims` flags it on any page citing the item), w
    in `확정사실.md`. `selection` reads the table back; a 쓰임 outside the three is a problem. Its `fact_only` figures (a 확정사실 figure no item holds) that are results are carried into their item first — `material update` from the analysis note or skeleton line that gives the base, or the 확정사실 line — before drafting (three runs asked what 98.1% was; its base sat in the user's skeleton notes, 2026-11-25). Where 확정사실 lines differ, the later date wins, never asked.
 3. **Draft.** No skeleton yet, or a new project → write it from the `본문`/`부록` items only: one
    project as why → the user's role and decision → result; strengths chosen from the evidence.
-   **One chapter at a time, each reviewed before the next:** write a chapter (its cover, pages and
-   results page), run `claims` on it, then hand only that chapter, its cited items, `확정사실.md` and
-   the workspace's rubric (`판정기준.md` when it exists, else the rules below) to a separate reviewer
-   subagent that did not write it; it returns rule-numbered findings, the writer revises, and the
-   chapter is done when the reviewer has none left or after three rounds, whichever is first. The
-   first round walks every rubric rule against every page at once; later rounds check the edits only.
-   Third-round findings are not edited but listed under `## 남은 검수` at the chapter's end; `docs/확인할-것.md` holds only facts the user alone knows (a ratio's base, what "2건" names); a grade, title or placement the material settles is decided and written, never asked; page count, items and conflicts:
-   `references/principles.md` § Chapters. Assemble after the last chapter, then review the
+   **Roles first:** `roles` reads the catalog's slot kinds and checks `template/roles.md` (page kind → `@sK`; with none, write it from the template's original use; what it cannot place goes to the user once, answer in `확정사실.md`); every page heading then names its archetype, `## N쪽 · @sK · 제목` (without it `sync` and `verify-build` matched nothing, bench29a).
+   **The session only coordinates; one chapter at a time, closed before the next.** A new writing subagent gets that chapter's items, `확정사실.md` and the roles table and writes its cover, pages and results page; `claims` runs on it; a new reviewer subagent gets only that chapter, its cited items, `확정사실.md` and
+   the rubric (`판정기준.md` when it exists, else the rules below) and returns rule-numbered findings, one per line starting with an ID (R1…).
+   Each review is recorded: `chapter-review --round N --chapter K --pages A-B --mode subagent|single-context --findings <file>` (time, finding count, text hash; it refuses chapter K+1 before K closes and a fourth review; a session that reviews itself records `single-context`).
+   A fix goes to a new writing subagent with the findings, never a continued one. A chapter closes with no findings or after three reviews; the
+   first review walks every rubric rule against every page at once; later ones check the edits only.
+   Third-review findings are not edited but listed under `## 남은 검수` at the chapter's end; `docs/확인할-것.md` holds only facts the user alone knows (a ratio's base, what "2건" names); a grade, title or placement the material settles is decided and written, never asked; page count, items and conflicts:
+   `references/principles.md` § Chapters. Assemble after the last chapter, then a separate agent reviews the
    whole once for what spans chapters: contents vs titles, one cover archetype, appendix size,
-   figure forms by page role (user, 2026-11-24: "작은 단위로 작성-퇴고 나중에 모아서 진행").
-   Before drafting, `roles` reads the catalog's slot kinds and checks `template/roles.md` (page kind → `@sN`, written from the template's original use; what it cannot place goes to the user once, answer in `확정사실.md`); every page heading then names its matched template archetype, `## N쪽 · @sK · 제목` (without it `sync` and `verify-build` matched nothing, bench29a). Each page that carries a figure or a reason cites its items on one line under its heading, `글감: <id>, <id>` (a ledger item is
+   figure forms by page role (user, 2026-11-24: "작은 단위로 작성-퇴고 나중에 모아서 진행"). Step 3 passes only when
+   every chapter is closed and its text still hashes as its last review saw it (`step` refuses otherwise). Each page that carries a figure or a reason cites its items on one line under its heading, `글감: <id>, <id>` (a ledger item is
    `NN_프로젝트/A1`, never a README or index; a fact only `확정사실.md` holds needs no cite); a reason the item does not give is written `[확인 필요: …]`, never filled in. The marker stays in the skeleton only: the deck source carries the sentence without the unconfirmed part, or drops the footnote or cell (`final-check` refused two on bench29a's slides).
    The draft ends with `claims`: each problem fixed (a `제외` item's lines go) or left `[확인 필요]`. A `no_figure`
    page cites results but shows none: put the result the reader needs on it (claims offers them, results first) —
@@ -172,13 +172,13 @@ context or in a figure either; `claims` flags it on any page citing the item), w
    hand-written SVG, and takes its colours from `## 그림 색`.
 6. **Deck.** Carry portfolio-skeleton into portfolio-deck.mdx: `sync` lists each skeleton slot missing or
    different in the deck source and each slot it dropped (`deck_only`: `!drop` or delete it), `sync --write` carries them (never a slide; with no deck source yet it starts one from `deck.catalog.md`'s front matter and the skeleton's `@sN` headings); against `deck.catalog.md` budgets and
-   `template/analysis.md`, then `deck-builder` `check` (an untouched chart slot is warned: its numbers are the template's
+   `template/analysis.md` (the deck source is written by one agent, checked by another), then `deck-builder` `check` (an untouched chart slot is warned: its numbers are the template's
    sample) and `claims --file portfolio-deck.mdx` (each slide cites in its comment: `## @s3 2쪽 · 글감: <id>`). Fine style changes go through the template's run formats, never by hand in the pptx.
    `snapshot --kind deck --level … --note` only when asked (the note names its skeleton).
 7. **Build, render, review.** Every round builds, then `verify-build` (each skeleton slot's text is in
    build/deck.pptx, footnote marks and picture files exist). `render` only when the user says; a render that
    lists this deck's `overlap`, `edge` or `clip` is not a finished round — layout is fixed and rendered again. After a render run
-   `render-review` (deck and resume alike): `keep-render`, then every page against safe area,
+   `render-review` (deck and resume alike) in an agent other than the one that wrote the deck source: `keep-render`, then every page against safe area,
    readability, AI traces and the skeleton, one `검토.md` row per page. A problem seen there or in
    PowerPoint goes into `template/next-render.md` (쪽 · 칸 · 증상 · 확인 · 적용), all applied before
    the next render; fixed at once only when the user says ("고쳐", "맞춰줘"). A frame the deck cannot

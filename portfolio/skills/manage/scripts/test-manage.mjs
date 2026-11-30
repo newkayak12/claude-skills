@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
-import { svgLines, bannedFigs, heldFigs, frameSlots, addQuestion, readQuestions, roundCheck, freezeStable, enginePathWarnings, safeArea, bump, claims, compare, confirmedFacts, deckPages, figs, headings, intake, resumePages, keepRender, layout, parseMap, readMaterial, readRounds, renumber, round, scaffold, selection, settle, settled, settledNote, snapshot, step, sync, verify, verifyBuild } from './manage.mjs'
+import { chapterReview, reviewFindings, svgLines, bannedFigs, heldFigs, frameSlots, addQuestion, readQuestions, roundCheck, freezeStable, enginePathWarnings, safeArea, bump, claims, compare, confirmedFacts, deckPages, figs, headings, intake, resumePages, keepRender, layout, parseMap, readMaterial, readRounds, renumber, round, scaffold, selection, settle, settled, settledNote, snapshot, step, sync, verify, verifyBuild } from './manage.mjs'
 import { deflateRawSync } from 'node:zlib'
 
 const SKEL = `# 가상 포트폴리오
@@ -1004,9 +1004,11 @@ test('intake refuses a text with no priorities block', () => {
 })
 
 // ── step: the engine records each step as it happens, so the order is read from the record ──
+const reviewAll = (root, r) => chapterReview(root, { round: r, chapter: 1, pages: '1-9', mode: 'subagent', findings: '' })
 const stepAll = (root, r, verdicts = {}) => {
   for (let k = 1; k <= 7; k++) {
     step(root, { round: r, step: k, id: `c${k}`, criteria: `기준 ${k}` })
+    if (k === 3 && (verdicts[3] ?? 'pass') === 'pass') reviewAll(root, r)
     step(root, { round: r, step: k, verdict: verdicts[k] ?? 'pass', by: 'judge', reason: 'r' })
   }
 }
@@ -1046,6 +1048,70 @@ test('round without steps and with fewer than seven recorded verdicts is refused
   step(root, { round: 1, step: 1, criteria: 'a' })
   assert.throws(() => round(root, { round: 1, n: 3, feedback: [] }), /steps-1\.json.*seven verdicts/)
   assert.ok(!existsSync(join(root, 'snapshot/rounds/round-1.json')))
+})
+
+// ── chapter-review: step 3's per-chapter reviews, kept apart from round-N.json ──
+const REVIEW = `R1 3쪽 규칙 2: 근거 없는 수치
+R2 4쪽 규칙 5: 제목이 결과를 말하지 않음
+R1 — noah — survived
+다른 줄`
+const cr = (root, o) => chapterReview(root, { round: 1, mode: 'subagent', findings: '', ...o })
+
+test('chapter-review parses findings by ID once each, records time, sha256, mode and keeps round-N.json apart', () => {
+  const root = workspace()
+  const r = cr(root, { chapter: 1, pages: '1-4', findings: REVIEW, mode: 'single-context' })
+  assert.deepEqual([r.review, r.findings, r.closed, r.mode], [1, 2, false, 'single-context'])
+  assert.deepEqual(reviewFindings(REVIEW).map(f => f.id), ['R1', 'R2'])
+  const rec = JSON.parse(readFileSync(join(root, 'snapshot/rounds/chapters-1.json'), 'utf8'))
+  assert.equal(rec[1].reviews[0].mode, 'single-context')
+  assert.match(rec[1].reviews[0].at, /^\d{4}-\d\d-\d\dT/)
+  assert.match(rec[1].reviews[0].sha256, /^[0-9a-f]{64}$/)
+  assert.equal(existsSync(join(root, 'snapshot/rounds/round-1.json')), false)
+  assert.throws(() => cr(root, { chapter: 1, mode: 'panel' }), /mode must be/)
+})
+
+test('chapter-review refuses chapter k+1 before chapter k is closed, and a fourth review', () => {
+  const root = workspace()
+  cr(root, { chapter: 1, pages: '1-4', findings: REVIEW })
+  assert.throws(() => cr(root, { chapter: 2, pages: '5-9' }), /chapter 1 is not closed/)
+  assert.throws(() => cr(root, { chapter: 3, pages: '5-9' }), /chapter 2 is not closed/)
+  assert.equal(cr(root, { chapter: 1, findings: REVIEW }).closed, false)
+  assert.equal(cr(root, { chapter: 1, findings: REVIEW }).closed, true) // third review closes
+  assert.throws(() => cr(root, { chapter: 1, findings: '' }), /already closed/)
+  assert.equal(cr(root, { chapter: 2, pages: '5-9' }).closed, true) // no findings closes at once
+  assert.throws(() => cr(root, { chapter: 2, findings: '' }), /already closed/)
+  assert.throws(() => cr(workspace(), { chapter: 1 }), /pages \(N-M\) is required/)
+})
+
+test('step 3 cannot pass without every chapter closed, and not when a chapter changed after its last review', () => {
+  const root = workspace()
+  const s3 = verdict => { step(root, { round: 1, step: 3, id: 'c3', criteria: '기준' }); return () => step(root, { round: 1, step: 3, verdict, by: 'judge' }) }
+  for (const k of [1, 2]) { step(root, { round: 1, step: k, criteria: 'a' }); step(root, { round: 1, step: k, verdict: 'pass', by: 'judge' }) }
+  const pass = s3('pass')
+  assert.throws(pass, /no chapter-review recorded/)
+  cr(root, { chapter: 1, pages: '1-4', findings: REVIEW })
+  assert.throws(pass, /chapter 1 not closed/)
+  cr(root, { chapter: 1, findings: '' })
+  assert.throws(pass, /pages 5, 6, 7, 8, 9 are in no reviewed chapter/)
+  cr(root, { chapter: 2, pages: '5-9' })
+  writeFileSync(join(root, 'portfolio-skeleton.md'), readFileSync(join(root, 'portfolio-skeleton.md'), 'utf8').replace('## 4쪽 · `@s4` · 문제', '## 4쪽 · `@s4` · 문제\n검수 뒤에 몰래 고침'))
+  assert.throws(pass, /chapter 1 changed after its last review/)
+  const fresh = workspace()
+  for (const k of [1, 2]) { step(fresh, { round: 1, step: k, criteria: 'a' }); step(fresh, { round: 1, step: k, verdict: 'pass', by: 'judge' }) }
+  step(fresh, { round: 1, step: 3, criteria: 'a' })
+  reviewAll(fresh, 1)
+  assert.equal(step(fresh, { round: 1, step: 3, verdict: 'pass', by: 'judge' }).steps[2].verdict, 'pass')
+  assert.equal(JSON.parse(readFileSync(join(fresh, 'snapshot/rounds/chapters-1.json'), 'utf8'))[1].reviews[0].mode, 'subagent')
+})
+
+test('chapter-review CLI: records a review from a findings file and refuses a path outside the workspace', () => {
+  const root = workspace()
+  writeFileSync(join(root, 'rev.txt'), REVIEW)
+  const run = a => spawnSync(process.execPath, [MANAGE, 'chapter-review', ...a], { cwd: root, encoding: 'utf8' })
+  const ok = run(['--round', '1', '--chapter', '1', '--pages', '1-4', '--mode', 'subagent', '--findings', 'rev.txt'])
+  assert.equal(ok.status, 0, ok.stdout)
+  assert.equal(JSON.parse(ok.stdout).findings, 2)
+  assert.notEqual(run(['--round', '1', '--chapter', '1', '--mode', 'subagent', '--findings', '../x']).status, 0)
 })
 
 test('step CLI: --input - records one entry and prints the step list so far', () => {
@@ -1153,6 +1219,7 @@ test('answered_by on steps 2-4 is kept by step and round and listed by the read 
   for (let k = 1; k <= 7; k++) {
     step(root, { round: 1, step: k, id: `c${k}`, criteria: `기준 ${k}` })
     const answered = { 2: 'proposal', 3: 'noah' }[k]
+    if (k === 3) reviewAll(root, 1)
     step(root, { round: 1, step: k, verdict: 'pass', by: 'judge', ...(answered && { answered_by: answered }) })
   }
   round(root, { round: 1, n: 2, feedback: [] })
