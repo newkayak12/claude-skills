@@ -2275,6 +2275,15 @@ test('roles over: consecutive bullets repeating one label are one list, so a thi
   assert.deepEqual([...pageNeeds('## 1쪽 · @s2 · t\n- 가: a\n- 나: b\n')][0][1].need, { text: 2, list: 0, pic: 0 })
 })
 
+test('roles over: bracketed notes are not content, and a page in slot form is not counted', async () => {
+  const { pageNeeds, rolesCheck } = await import('./manage.mjs')
+  const notes = '## 1쪽 · @s2 · 본문\n- 부제: 가\n- [확인 필요: a]\n- [확인 필요: b]\n- <!-- c -->\n  - x\n'
+  assert.deepEqual([...pageNeeds(notes)][0][1].need, { text: 1, list: 0, pic: 0 })
+  const slots = '## 1쪽 · @s1 · 표지\n\n| 제목 `text1` | 가 |\n- [확인 필요: a]\n- 그림: a\n- 그림: b\n\n## 2쪽 · @s1 · 표지\ntext1: 가\n- 그림: a\n- 그림: b\n'
+  assert.equal(pageNeeds(slots).size, 0)
+  assert.equal(rolesCheck(CAT, null, slots).over, undefined)
+})
+
 const histWs = () => {
   const root = mkdtempSync(join(tmpdir(), 'manage-hist-'))
   copies.push(root)

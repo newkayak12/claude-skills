@@ -1805,11 +1805,15 @@ export function pageNeeds(text) {
     const b = l.match(/^-\s+(.*)$/)
     if (b) {
       close()
+      // a bracketed note (`[확인 필요: …]`) or an HTML comment is not page content
+      if (/^(\[|<!--)/.test(b[1])) continue
       const m = b[1].match(/^([^:：]{1,20})[:：]\s*(.*)$/)
       item = m ? { label: m[1].trim(), value: m[2].trim(), children: false } : { label: '', value: b[1].trim(), children: false }
     } else if (item && /^\s+\S/.test(l)) item.children = true
   }
   if (cur) finish()
+  // a page written in slot form names its slots itself: nothing to count
+  for (const [k, p] of slotsOf(text)) if (p.slots.size) out.delete(k)
   return out
 }
 export function readRoles(text) {
