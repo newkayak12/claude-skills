@@ -591,10 +591,6 @@ ahead of the order above.
       `node -e '[1,2].map(x => x*2)'` runs, not refused (the earlier refusal not reproduced).
     - Acceptance (left): the user approves the 190/110 captures.
 
-180. **failures-to-backlog.mjs files only plugin defects: caller errors are dropped, aws errors keep their message**
-   - Why: 2026-11-25 dry run grouped 20 failure kinds; 16 were the caller's own query or login (ER_BAD_FIELD_ERROR, ER_PARSE_ERROR, ER_QUERY_TIMEOUT, collation mix, "profile is not logged in", whitelist/hint refusals, interrupted calls). The aws ones carry only the reply's header line (`profile apn2-north · account … · region …`, `aws/mcp/readonly/contract.mjs:17`), so the real error is lost.
-   - Acceptance: a dry run on the same records lists no caller errors; an aws record shows the line after the header; `node --test _repo/scripts/test-failures-to-backlog.mjs` covers both, counts reported.
-
 181. **database:login says which 1Password read failed and what to do, not "op read failed (1)"**
    - Why: 2026-11-23 trophy record, database 0.9.2: `database login: op read failed (1)` (`database/mcp/readonly/config.mjs`). The person cannot tell a missing item or field from a signed-out `op`.
    - Acceptance: the message names the item/field it read and whether `op` is signed out, with the next step; database readonly tests pass with counts.

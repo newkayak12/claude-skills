@@ -166,7 +166,7 @@ test('scrub: a line over 120 characters is cut to 120 plus an ellipsis; 120 exac
 
 test('fixture account number never survives into a group or a card', () => {
   const a = find(groupRecords(records()), 'mcp_error')
-  assert.match(a.line, /account <id> ·/)
+  assert.equal(a.line, 'search index is missing')
   assert.doesNotMatch(renderCards(groupRecords(records())), /\d{10,}|\/tmp|\/opt|alpha|beta/)
 })
 
@@ -179,7 +179,7 @@ test('tag format, derivation, stability, independence from count/version/cc/day'
     assert.equal(tagOf(g.key), g.tag)
   }
   assert.deepEqual(groupRecords(records()).map((g) => g.tag), groups.map((g) => g.tag))
-  const extra = { kind: 'bug', reason: 'mcp_error', plugin: 'knowledge', skill: 'search', version: '9.9.9', cc: '9.9.9', day: '2030-01-01', local: { text: '<tool_use_error>profile demo-profile · account 123456789012 · region xx-test-1' } }
+  const extra = { kind: 'bug', reason: 'mcp_error', plugin: 'knowledge', skill: 'search', version: '9.9.9', cc: '9.9.9', day: '2030-01-01', local: { text: '<tool_use_error>profile demo-profile · account 123456789012 · region xx-test-1\nsearch index is missing</tool_use_error>' } }
   const more = groupRecords([...records(), extra, extra])
   assert.equal(find(more, 'mcp_error').count, 5)
   assert.equal(find(more, 'mcp_error').tag, find(groups, 'mcp_error').tag)
@@ -251,7 +251,7 @@ test('re-run with the same records is byte-identical and says "backlog unchanged
 
 function extended() {
   const { dir } = work()
-  const mk = (day) => ({ kind: 'bug', reason: 'mcp_error', plugin: 'knowledge', skill: 'search', version: '1.0.0', cc: '2.1.300', day, local: { text: '<tool_use_error>profile demo-profile · account 123456789012 · region xx-test-1' } })
+  const mk = (day) => ({ kind: 'bug', reason: 'mcp_error', plugin: 'knowledge', skill: 'search', version: '1.0.0', cc: '2.1.300', day, local: { text: '<tool_use_error>profile demo-profile · account 123456789012 · region xx-test-1\nsearch index is missing</tool_use_error>' } })
   const mk2 = { kind: 'bug', reason: 'is_error', plugin: 'trophy', tool: 'list', version: '0.5.0', cc: '2.1.300', day: '2026-12-01', local: { text: 'failed to read /var/gamma/three.txt on port 8080' } }
   return jsonFile(dir, 'more.json', [...records(), mk('2026-10-30'), mk('2026-11-09'), mk2])
 }
@@ -308,6 +308,59 @@ test('a deleted card is not recreated while its records are absent; a recurrence
   const out = read(backlog)
   assert.equal(out.split(long.tag).length - 1, 1)
   assert.match(out, new RegExp(`^18\\. \\*\\*demo long: too_long.*${long.tag.replace(/[[\]]/g, '\\$&')}\\*\\*$`, 'm'))
+})
+
+const AWS_HDR = 'profile p · account 123456789012 · region r'
+const rec = (text, extra = {}) => ({ kind: 'bug', reason: 'mcp_error', plugin: 'aws', skill: 'query', version: '1.0.0', cc: '2.1.300', day: '2026-11-30', local: { text }, ...extra })
+const wrap = (s) => `<tool_use_error>${s}</tool_use_error>`
+
+test('caller errors are dropped; plugin defects stay (card 180)', () => {
+  const callers = [
+    "error: ER_BAD_FIELD_ERROR: Unknown column 'x' in 'field list'",
+    'error: ER_PARSE_ERROR: You have an error in your SQL syntax',
+    'error: ER_QUERY_TIMEOUT: Query execution was interrupted',
+    'error: ER_CANT_AGGREGATE_2COLLATIONS: Illegal mix of collations',
+    'rejected [whitelist]: statement is not allowed',
+    'rejected [comment/literal]: optimizer hint /*+ x */',
+    'error: profile "local" is not logged in; run login',
+    `${AWS_HDR}\nprofile p is not logged in; run login`,
+    'The tool call was interrupted before a result was received. Retry.',
+  ]
+  const input = callers.flatMap((c) => [rec(c), rec(wrap(c))])
+  assert.deepEqual(groupRecords(input), [])
+  const kept = [
+    rec('unknown task undefined', { plugin: 'teams', skill: undefined, tool: 'tm_retry' }),
+    rec('error: op read failed (1)', { plugin: 'database', skill: 'login' }),
+    rec("error: ER_NO_SUCH_TABLE: Table 'x.y' doesn't exist", { plugin: 'database', skill: 'query' }),
+    rec(`${AWS_HDR}\nAn error occurred (NoSuchCORSConfiguration) when calling the GetBucketCors operation`),
+  ]
+  const groups = groupRecords([...input, ...kept])
+  assert.equal(groups.length, 4)
+  assert.deepEqual(groups.map((g) => g.line).sort(), [
+    'An error occurred (NoSuchCORSConfiguration) when calling the GetBucketCors operation',
+    "error: ER_NO_SUCH_TABLE: Table 'x.y' doesn't exist",
+    'error: op read failed (1)',
+    'unknown task undefined',
+  ])
+  const { dir, backlog } = work()
+  const p = cli(['--from', jsonFile(dir, 'mix.json', [...input, ...kept]), '--backlog', backlog])
+  assert.equal(p.status, 0)
+  for (const c of callers) assert.ok(!p.stdout.includes(c.split('\n').pop()), c)
+  assert.ok(p.stdout.includes('unknown task undefined'))
+  assert.ok(p.stdout.includes('NoSuchCORSConfiguration'))
+})
+
+test('aws header is skipped; the wrapper never reaches the line', () => {
+  assert.equal(firstLine({ text: wrap(`${AWS_HDR}\nHidden-answer dialog failed`) }), 'Hidden-answer dialog failed')
+  assert.equal(firstLine({ text: wrap(AWS_HDR) }), AWS_HDR)
+  assert.equal(firstLine({ text: wrap('x') }), 'x')
+  assert.equal(firstLine({ text: 'profile only\nnext' }), 'profile only')
+  for (const cut of ['</tool_use_erro', '</tool_use_e', '</t']) assert.equal(firstLine({ text: `msg${cut}` }), 'msg')
+  const [g] = groupRecords([rec(wrap(`${AWS_HDR}\nHidden-answer dialog failed`), { skill: 'login' })])
+  assert.match(renderCards([g]), /^1\. \*\*aws login: mcp_error — Hidden-answer dialog failed \[fail:[0-9a-f]{8}\]\*\*/)
+  const merged = groupRecords([rec('unknown task undefined'), rec(wrap('unknown task undefined'))])
+  assert.equal(merged.length, 1)
+  assert.equal(merged[0].count, 2)
 })
 
 test('applyToBacklog is pure: no groups returns the text; no ## Frozen appends the section', () => {

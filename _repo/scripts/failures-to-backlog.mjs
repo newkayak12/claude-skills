@@ -50,17 +50,32 @@ export function readRecords(file) {
   return arr ? arr.filter((e) => e && typeof e === 'object') : null
 }
 
+// Claude Code wraps an error reply in this tag pair; a stored field may end in a cut-off closing tag.
+const WRAPPER = /<tool_use_error>|<\/tool_use_error>|<\/t[a-z_]*$/g
+// aws/mcp/readonly/contract.mjs header(): the first line of every aws reply.
+const AWS_HEADER = /^profile \S+ · account \S+ · region \S+$/
+
 export function firstLine(local) {
   const l = obj(local)
   for (const field of [l.text, l.note]) {
-    const hit = str(field)
+    const lines = str(field)
+      .replace(WRAPPER, '')
       .split('\n')
       .map((s) => s.trim())
-      .find(Boolean)
-    if (hit) return hit
+      .filter(Boolean)
+    if (lines.length) return AWS_HEADER.test(lines[0]) && lines[1] ? lines[1] : lines[0]
   }
   return ''
 }
+
+// The caller's own query or login, not a plugin defect (card 180 names exactly these).
+const CALLER = [
+  /^error: ER_(BAD_FIELD_ERROR|PARSE_ERROR|QUERY_TIMEOUT|CANT_AGGREGATE_2COLLATIONS): /, // database server.mjs:220
+  /^rejected \[whitelist\]: /, // database server.mjs:201, vendors/sql.mjs:115
+  /^rejected \[comment\/literal\]: optimizer hint /, // database server.mjs:201, vendors/sql.mjs:38
+  /^(error: )?profile \S+ is not logged in/, // database profiles.mjs:217, aws query.mjs:83 / login.mjs:278
+  /^The tool call was interrupted before a result was received/, // Claude Code: call interrupted
+]
 
 // Lookarounds, not \b: ids glued to letters (`acct123456789012`) must go too.
 export function scrubLine(s) {
@@ -98,6 +113,7 @@ export function groupRecords(records) {
   for (const e of Array.isArray(records) ? records : []) {
     const r = normalize(e)
     if (r.kind !== 'bug' && r.kind !== 'report') continue
+    if (CALLER.some((re) => re.test(r.line))) continue
     const key = keyOf(r)
     let g = groups.get(key)
     if (!g) {
