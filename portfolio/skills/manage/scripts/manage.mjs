@@ -1769,25 +1769,35 @@ function optionsFor(arch, n, base, skip) {
   return { other: arch.filter(a => !skip.includes(a.id) && holds(a.count, n)).map(a => a.id), split, ...(lacking.length ? { with: withKind } : {}) }
 }
 // What each skeleton page carries, counted from its top-level bullets: a bullet with nested lines is a
-// list, a bullet labelled as a figure a picture, any other bullet with a value a text. A page written
+// list (so is a run of bullets repeating one label), a bullet labelled as a figure a picture, any other
+// bullet with a value a text. A page written
 // in slot form (`text1: …`) has no such bullets and is not counted.
 const FIGURE_LABEL = /^(그림|figure|picture)$/i
 export function pageNeeds(text) {
   const out = new Map()
   let cur = null
   let item = null
-  const close = () => {
-    if (!item) return
-    if (item.label && FIGURE_LABEL.test(item.label)) cur.need.pic++
-    else if (item.children) cur.need.list++
-    else if (item.value) cur.need.text++
-    item = null
+  const close = () => { if (item) cur.items.push(item); item = null }
+  // consecutive bullets repeating one label (`- 결과: a`, `- 결과: b`) are the items of one list
+  const finish = () => {
+    close()
+    const { items, need } = cur
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i]
+      if (it.label && FIGURE_LABEL.test(it.label)) need.pic++
+      else if (it.children) need.list++
+      else if (it.label && items[i + 1]?.label === it.label && !items[i + 1].children) {
+        while (items[i + 1]?.label === it.label && !items[i + 1].children) i++
+        need.list++
+      } else if (it.value) need.text++
+    }
+    delete cur.items
   }
   for (const l of text.replace(/^---\n[\s\S]*?\n---\n/, '').split('\n')) {
     if (/^#{1,2}\s/.test(l)) {
-      if (cur) close()
+      if (cur) finish()
       const k = slideKey(l)
-      cur = k ? { need: { text: 0, list: 0, pic: 0 } } : null
+      cur = k ? { need: { text: 0, list: 0, pic: 0 }, items: [] } : null
       if (k) out.set(k, cur)
       continue
     }
@@ -1799,7 +1809,7 @@ export function pageNeeds(text) {
       item = m ? { label: m[1].trim(), value: m[2].trim(), children: false } : { label: '', value: b[1].trim(), children: false }
     } else if (item && /^\s+\S/.test(l)) item.children = true
   }
-  if (cur) close()
+  if (cur) finish()
   return out
 }
 export function readRoles(text) {

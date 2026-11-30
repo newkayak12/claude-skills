@@ -2253,6 +2253,28 @@ test('roles over: a page with more lists, pictures or text than its archetype ha
   assert.equal(rolesCheck(CAT, null, '## 1쪽 · @s1 · 표지\ntext1: 가\n').over, undefined)
 })
 
+test('roles over: consecutive bullets repeating one label are one list, so a third list overflows an archetype of two', async () => {
+  const { rolesCheck, pageNeeds } = await import('./manage.mjs')
+  const skel = `## 1쪽 · @s2 · 본문
+- 부제: 가
+- 문제
+  - x
+- 역할
+  - y
+- 결과: a
+- 결과: b
+- 결과: c
+- 비고: d
+`
+  const n = [...pageNeeds(skel)][0][1].need
+  assert.deepEqual(n, { text: 2, list: 3, pic: 0 })
+  // @s2 holds two lists in CAT: the repeated label made a third
+  const r = rolesCheck(CAT, null, skel)
+  assert.deepEqual(r.over.map(o => o.exceeds), [['list']])
+  // two bullets with different labels stay two texts
+  assert.deepEqual([...pageNeeds('## 1쪽 · @s2 · t\n- 가: a\n- 나: b\n')][0][1].need, { text: 2, list: 0, pic: 0 })
+})
+
 const histWs = () => {
   const root = mkdtempSync(join(tmpdir(), 'manage-hist-'))
   copies.push(root)
