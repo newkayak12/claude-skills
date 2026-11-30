@@ -1370,7 +1370,11 @@ export function step(root, input) {
     if (input.id !== undefined && (typeof input.id !== 'string' || !/^[^\s/]+$/.test(input.id))) throw new Error('id must be a non-empty string without a slash or whitespace')
     list.push({ step: input.step, ...(input.id !== undefined && { id: input.id }), criteria: input.criteria.trim(), criteria_at: at })
   }
-  if (input.verdict === 'pass' && input.step === 3) chaptersClosed(root, input.round)
+  if (input.verdict === 'pass' && input.step === 3) {
+    chaptersClosed(root, input.round)
+    // the pages as they stood when step 3 passed: `round` keeps these as the next baseline, so later edits count as new
+    try { list.find(s => s.step === 3).page_hashes = pageHashes(readFileSync(wsFile(root, SKELETON), 'utf8')) } catch { /* no skeleton */ }
+  }
   mkdirSync(join(root, ROUNDS_DIR), { recursive: true })
   writeFileSync(path, `${JSON.stringify(list, null, 2)}\n`)
   const last = list.at(-1)
@@ -1485,7 +1489,7 @@ export function round(root, input, { skip = [] } = {}) {
     if (recorded.length !== 7 || recorded.some(s => s.verdict === undefined)) {
       throw new Error(`no steps in the input and ${relative(root, path)} does not hold seven verdicts: record each step with \`step\` first`)
     }
-    input = { ...input, steps: recorded.map(({ criteria_at, verdict_at, ...s }) => s) }
+    input = { ...input, steps: recorded.map(({ criteria_at, verdict_at, page_hashes, ...s }) => s) }
   }
   checkRoundInput(input)
   const roundsDir = join(root, ROUNDS_DIR)
@@ -1546,7 +1550,11 @@ export function round(root, input, { skip = [] } = {}) {
   // Only a round whose step 3 passed (its new pages reviewed) moves the baseline; any other round carries the old one on.
   try {
     const before = pagesPath(root, input.round - 1)
-    if (verdict[3] === 'pass') writeFileSync(pagesPath(root, input.round), `${JSON.stringify(pageHashes(readFileSync(wsFile(root, SKELETON), 'utf8')))}\n`)
+    if (verdict[3] === 'pass') {
+      // recorded steps: the pages at the moment step 3 passed; steps given in the input were gated just now
+      const hashes = recorded ? recorded.find(s => s.step === 3).page_hashes : pageHashes(readFileSync(wsFile(root, SKELETON), 'utf8'))
+      if (hashes) writeFileSync(pagesPath(root, input.round), `${JSON.stringify(hashes)}\n`)
+    }
     else if (existsSync(before)) writeFileSync(pagesPath(root, input.round), readFileSync(before))
   } catch { /* no skeleton: the next round has no baseline, every page is new */ }
   const { dir: record_dir } = writeRoundDir(root, input.round)

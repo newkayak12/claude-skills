@@ -1184,6 +1184,25 @@ test('a round whose step 3 is skipped or failed leaves the baseline as it was: t
   assert.throws(() => step(root, { round: 2, step: 3, verdict: 'pass', by: 'judge' }), /no chapter-review recorded/)
 })
 
+test('a page edited after step 3 passed is not in the next baseline: the next round reviews it', () => {
+  const root = workspace()
+  const doStep = k => { step(root, { round: 1, step: k, criteria: 'a' }); step(root, { round: 1, step: k, verdict: 'pass', by: 'judge' }) }
+  doStep(1); doStep(2)
+  step(root, { round: 1, step: 3, criteria: 'a' })
+  reviewAll(root, 1)
+  step(root, { round: 1, step: 3, verdict: 'pass', by: 'judge' })
+  const p = join(root, SK)
+  writeFileSync(p, readFileSync(p, 'utf8').replace('## 3쪽 · `@s3`', '검수 뒤의 고침\n\n## 3쪽 · `@s3`')) // page 2, step 4 edits it
+  for (const k of [4, 5, 6, 7]) doStep(k)
+  round(root, { round: 1, n: 9, feedback: [] })
+  to3(root, 2)
+  s3Criteria(root, 2)
+  const pass = () => step(root, { round: 2, step: 3, verdict: 'pass', by: 'judge' })
+  assert.throws(pass, /no chapter-review recorded/)
+  chapterReview(root, { round: 2, chapter: 1, pages: '2', mode: 'subagent', findings: '없음' })
+  assert.equal(pass().steps[2].verdict, 'pass') // pages other than 2 are in the baseline
+})
+
 test('a chapter\'s trailing 남은 검수 is part of its hash', () => {
   const root = workspace()
   to3(root, 1)
