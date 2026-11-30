@@ -1,9 +1,9 @@
 ---
 name: take
 description: >-
-  Use when the user wants to claim a teams STORY or TASK card for themselves via
-  tm_assign(to: "human") — pins the subgoal's author stage to a human. Triggers: "이 카드 내가
-  할게", "take E-xxx/P2", "assign this to me", "나한테 배정해줘".
+  Use when the user wants to claim a teams STORY or TASK card via tm_assign(to: "human") —
+  pins the subgoal's author stage to a human. Triggers: "이 카드 내가 할게", "take E-xxx/P2",
+  "assign this to me", "나한테 배정해줘".
 scenarios:
   - "Take E-a1b2c3d4/P2 — I want to do that STORY myself"
   - "Assign E-a1b2c3d4/P2/U1 to me instead of letting it auto-decide"

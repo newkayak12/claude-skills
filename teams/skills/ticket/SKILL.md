@@ -1,9 +1,9 @@
 ---
 name: ticket
 description: >-
-  Use when the user wants one ticket's detail via tm_ticket — an EPIC (E-xxxxxxxx) or a STORY
-  (E-xxxxxxxx/Pn). Triggers: "이 티켓 상세", "P2 상태가 뭐야", "show me ticket E-xxx/P2", "last
-  verdict on this story". Read-only, prints a card, never the raw JSON.
+  Use when the user wants one ticket's detail via tm_ticket — an EPIC or STORY. Triggers: "이
+  티켓 상세", "P2 상태가 뭐야", "show me ticket E-xxx/P2", "last verdict on this story".
+  Read-only, prints a card, never the raw JSON.
 scenarios:
   - "Show me the detail for E-a1b2c3d4/P2 — worktree, task progress, last verdict"
   - "What's the EPIC itself doing, not just its stories"
@@ -61,11 +61,11 @@ doc: .teams_output/team/E-a1b2c3d4/40-stories/P2.md
 run. `tasks` is `—` when no dispatch has started a child run to measure. `reporter` is `shape` for
 original scope, `repair` for an integration seam, or `qa`/`planning-audit`/`you` for a filed
 defect (QA, audit, or `tm_file`) — see `board`'s own explanation for how a planning card
-(`PLAN-F1`, ...), a QA card (`QA-F1`, ...) or the AUDIT package's ticket reads instead. `human_assignments` (`[{subgoal_id, who}]`) names
-which of this STORY's subgoals a human currently owns — `[]` before the package has a child run
-to pin against. Render one `subgoal_id -> who` pair per entry (join multiple with `, `); a
-`WAITING_HUMAN` state with no entry here just hasn't been claimed yet — point at `take`.
-
+(`PLAN-F1`, ...), a QA card (`QA-F1`, ...) or the AUDIT package's ticket reads instead.
+`human_assignments` (`[{subgoal_id, who}]`) names which of this STORY's subgoals a human currently
+owns — `[]` before the package has a child run to pin against. Render one `subgoal_id -> who`
+pair per entry (join multiple with `, `); a `WAITING_HUMAN` state with no entry here just hasn't
+been claimed yet — point at `take`.
 A STORY's reply also carries `links` (`tickets.mjs`'s `storyLinks`): `blocked_by`/`blocks` name a
 sibling STORY key plus that sibling's own current state, `implements` names the PRD user-story
 ids this STORY was shaped to satisfy, and `filed_by` repeats `reporter` — the same relations

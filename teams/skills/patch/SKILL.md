@@ -1,9 +1,9 @@
 ---
 name: patch
 description: >-
-  Use when preparing a patch release of the teams plugin source: bumps x.y.Z in
-  plugin.json and marketplace.json and prepends the same entry to CHANGELOG.md Status and
-  CHANGELOG.KOR.md 상태. Not for project installs.
+  Use when preparing a patch release of the teams plugin source: bumps x.y.Z in plugin.json
+  and marketplace.json, prepends the same entry to CHANGELOG.md Status and CHANGELOG.KOR.md
+  상태. Not for project installs.
 scenarios:
   - "teams 패치 버전 올려줘"
   - "0.10.x 릴리스 준비"
@@ -56,6 +56,15 @@ a source checkout of this marketplace, not for refreshing files installed into a
 - the first entry under `teams/CHANGELOG.md` → `## Status`
 - the first entry under `teams/CHANGELOG.KOR.md` → `## 상태`
 
+## Output Template
+
+```
+teams x.y.Z -> x.y.Z+1 (dry run, then written)
+status entries: EN "<summary>" / KR "<summary_ko>"
+files: plugin.json, marketplace.json, .codex-plugin/plugin.json, CHANGELOG.md, CHANGELOG.KOR.md
+validate_plugins.py: <result>; not published, source metadata only
+```
+
 ## What Claude Does / What You Do
 
 | Claude | You |
@@ -64,7 +73,7 @@ a source checkout of this marketplace, not for refreshing files installed into a
 | Runs the dry-run first, then the real run | Confirm the reported previous and next versions |
 | Runs the validator, inspects `git diff`, reports version and both status entries | |
 
-## Related
+## Related Skills
 
 - `install` — install or refresh project-owned teams copies
 - `remove` — uninstall project-local teams governance

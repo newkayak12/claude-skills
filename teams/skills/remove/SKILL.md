@@ -1,9 +1,9 @@
 ---
 name: remove
 description: >-
-  Use when removing teams from a project: team.json, the dispatch gate, the CLAUDE.md
-  block and gitignore lines. Keeps conventions, run and task history unless asked by name.
-  Refuses to purge a task whose driver is alive.
+  Use when removing teams from a project: team.json, the dispatch gate, CLAUDE.md block,
+  gitignore lines. Keeps conventions and history unless asked by name. Refuses to purge a
+  task whose driver is alive.
 scenarios:
   - "teams 이 프로젝트에서 제거해줘"
   - "team.json이랑 dispatch 게이트 지워줘"
@@ -53,6 +53,14 @@ settings, project instructions, or harness's own files. The deterministic work l
 
 The operation is idempotent: a second run reports `absent` for everything already removed.
 
+## Output Template
+
+```
+remove — <projectDir>: team.json, teams-dispatch.json, CLAUDE.md block, .gitignore, markers
+  each removed|absent|kept-harness|marker-error; tasks: refused-alive <task id> (stop its driver)
+kept by default: conventions, .teams_output/, ~/.harness/tasks/ (unless purge* confirmed)
+```
+
 ## What Claude Does / What You Do
 
 | Claude | You |
@@ -61,7 +69,7 @@ The operation is idempotent: a second run reports `absent` for everything alread
 | Reads the JSON report and passes it through as-is; tells you which task id must stop when `refused-alive` | Stop a live task driver if a task was skipped |
 | Verifies the listed paths are gone and unrelated files remain untouched | |
 
-## Related
+## Related Skills
 
 - `install` — scaffold the files this skill removes
 - `patch` — prepare a teams plugin source release

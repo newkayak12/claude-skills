@@ -1,9 +1,8 @@
 ---
 name: orchestrate
 description: >-
-  Use when running a whole request through the teams MCP and driving
-  its harness nodes without holding the payload yourself. Triggers on: "그래프 돌려줘",
-  "노드 단위로 돌려줘", "run it through the MCP", "orchestrate this run". Not for installation.
+  Use when running a whole request through the teams MCP without holding the payload yourself.
+  Triggers: "그래프 돌려줘", "노드 단위로 돌려줘", "run it through the MCP", "orchestrate this run". Not for installation.
 effort: high
 scenarios:
   - "Run this request through the harness flow but keep my context free for the loop"
@@ -31,23 +30,11 @@ expands accordingly. A user who wants to decide that themselves has `teams:devel
 
 ## Running without install
 
-`install` is optional. This skill, `develop`, `document`, `plan`, and `qa` all run through
-`tm_open`/`tm_run` against the `teams` MCP server alone; none of
-them needs `.claude/team.json` to exist first. The one prerequisite that is not optional: that
-MCP server must be connected. If any `tm_*`/`team_*` tool is missing, that is a stop —
-install or update the `teams@newkayak12-claude-skills` plugin and reload Claude Code. This is a
-session-connection problem, not a missing `team.json`, and running `install` will not fix it.
-
-With no `team.json`, a run falls back to `TEAM_DEFAULTS` (`teams/mcp/teamconfig.mjs`; precedence
-is built-in defaults < `team.json` < an explicit `tm_open` argument — a missing file is the
-normal no-config case, not an error). What matters on a first run:
+`install` is optional; the `teams` MCP server is what a run needs (defaults, the missing-tool stop and what is lost: `references/no-install.md`). The one prerequisite that is not optional: that MCP server must be connected.
 
 | Key | Default with no `team.json` | Source |
 |---|---|---|
 | `roles` | `{planning: "auto", qa: true, audit: true}` — planning always runs (one card per feature area; `false` is refused), QA cards and the audit on | `teamconfig.mjs` (`TEAM_DEFAULTS.roles`) |
-| `qa_rounds` | `2` | `teamconfig.mjs:31` |
-| `max_parallel_teams` | `2` | `teamconfig.mjs:22` |
-| `docs_dir` | `.teams_output/team` | `teamconfig.mjs:53` |
 
 What you don't get without it: no dispatch gate, so an inline write to a path like `src/**` is
 never redirected into `tm_open` (`install`'s Dispatch gate section — no file means no gate); no
@@ -67,11 +54,7 @@ time afterward to add these — it never has to precede a run.
 - The `report` node writes the run's account, not you. Relay it; NEVER rewrite it, and never substitute your own narration for a report node that ran.
 - No Fable/Astra without an explicit user model request. No token, spending, or turn caps beyond the gate retry budget and process timeouts that already exist.
 
-## Entry
-
-One call opens the task AND drives it. There is no sizing step for you to run by hand any more:
-the daemon `tm_open` spawns judges `size` itself, the same fresh-agent contract a session used to
-relay, and decides from its answer whether this is one graph run or several.
+## Process
 
 ```
 tm_open({
@@ -81,21 +64,9 @@ tm_open({
 })                                               -> task_id, state, docs_dir
 ```
 
-That is the whole of your job to start it: size, the feature split and one planning card per
-feature area, the planning integrate, shape, critique, every package's dispatch and fold,
-integrate, one QA card per feature area, the goal gate, the report — or, for a size-S request,
-the development-harness run it hands the request to (claude and codex taking part) — all happen on their own from here. Prefer `tm_run` over `tm_open` when you do not even want the
-`state` field back, only a pointer: same open, same daemon, `{task_id, run_id, docs_dir}`.
+Prefer `tm_run` over `tm_open` when you do not even want the `state` field back, only a pointer: same open, same daemon, `{task_id, run_id, docs_dir}`.
 
-After this you watch; you never drive.
-
-```
-tm_wait({task_id, cursor, max_ms: 60000})   # bounded long-poll: node transitions since cursor, or a timeout
-    state "running"  -> call it again, immediately, with the returned cursor. Nothing else.
-    state "complete" -> relay the node table (tm_status) and the report
-    state "partial"  -> relay the table, the report, and partial_reasons (what did not ship)
-    state "blocked"  -> a result: report what failed and stop there
-```
+After this you watch; you never drive. Then `tm_wait({task_id, cursor, max_ms: 60000})` in a loop (states, the open-and-drive overview and size notes: `references/watch.md`).
 
 **Never sleep, never schedule a background check, never end your turn while it is running.** You
 are a headless session: it ends the moment you stop calling tools, and the daemon and its drivers
@@ -105,18 +76,14 @@ minutes", and everything it was waiting for finished long after it was gone.
 If you clean up (`tm_clean`), do it only after `tm_wait` reads a terminal state (complete, partial, blocked, cancelled), or call `tm_clean({task_id, wait: true})`; never on a running task.
 
 `isolated` is true only when you created or were handed a private worktree holding this run
-alone; it travels straight into each package's own dispatch under an L task. A size-S task goes to
-the development harness, which runs in the project root. When the user has said, in
+alone; it travels straight into each package's own dispatch under an L task. When the user has said, in
 their own words, that the request must be split — "패키지별로 나눠서", "one worktree per
 package", "these are separate deliverables" — pass `size: "L"` and `size` is recorded as pinned,
-not measured; "one run, don't split it" pins `size: "S"`. A monorepo with one test script and one
-commit measures S on its own: `size` reads build units and ownership boundaries, not package
-counts. Do not re-measure: `plan` in the graph run returns `size` too, and if it says L where the
+not measured; "one run, don't split it" pins `size: "S"`. Do not re-measure: `plan` in the graph run returns `size` too, and if it says L where the
 daemon's own `size` judgment said S, that goes in the report as an observation — the run still
 proceeds as one graph.
 
-There is no manager loop for you to read or run by hand any more — the daemon `tm_open`/`tm_run`
-spawned is what a relayed session used to do, now code instead of a relay. Every graph run it
+Every graph run it
 opens — the manager's own package dispatches — is still driven by
 its own spawned headless session running `references/loop.md` (a size-S task's harness driver runs
 the graph:orchestrate / harness skills instead); you never call
@@ -125,7 +92,7 @@ manager node either. `tm_next`/`tm_submit`/`tm_retry` still exist for the rare c
 intervene by hand (a human decision the daemon cannot make), and stay safe to call alongside a
 running daemon.
 
-## Output template
+## Output Template
 
 ```
 ## <request>
@@ -177,6 +144,9 @@ Everything past the entry lives in `references/`:
 | need | read |
 |---|---|
 | the loop itself: dispatch, retries, progress mirror, verdicts, rules | `references/loop.md` |
+| the watch loop, states, size notes | `references/watch.md` |
+| running with no `team.json`: defaults, what is lost | `references/no-install.md` |
+| the optional brainstorm before `tm_open` | `references/brainstorm.md` |
 | following a task the daemon is driving: worktrees, folds, `tm_retry`, integrate | `tm_status`/`tm_board`/`tm_ticket`/`tm_events` — read-only, safe from any session |
 | a card waiting on a person — pinned work (`assignee: "human"`, `tm_assign`), on an `interactive` run a decision (`ask`) or an accept/reject a `human_gates` stage is waiting on | `inbox`/`take`/`submit` — thin skills over `tm_inbox` (read-only, safe from any session), `tm_assign` (pin/release) and `tm_submit({task_id, key, payload})` (answer one). Both writes touch only the one card named — never a node the daemon or a package driver is itself working — so all three are safe to call alongside a running daemon too. |
 | a live look at the same task instead of tool replies | `/teams-status` (with the mod); `node teams/scripts/view.mjs --once --task <task_id>` (Codex, headless, older Claude Code) — read-only text tree |
@@ -194,7 +164,7 @@ call `team_next` for the alternate route.
 | Sizes, then runs the loop — or the task — and reports from the verdicts | Nothing during a `team_run` — it blocks |
 | Treats missing tools or a failing `tm_open`/`team_open` as a stop, not a licence — see "Running without install" above; never does the work itself | Read the full history in `.teams_output/broker/` (one run) or `~/.harness/tasks/<task_id>/` (a task) if you want it |
 
-## Related skills
+## Related Skills
 
 - `develop` — the same loop with the flow pinned to code work
 - `document` — the same loop with the flow pinned to written artifacts

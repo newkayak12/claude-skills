@@ -633,6 +633,7 @@ Design: `_repo/docs/plans/2026-11-19-knowledge-*` (PRDs F1–F4, shipped in know
 ### Skeleton and length (one card per skill, next edit)
 
 120. **Every skill optimized: length, trigger accuracy, script speed, code quality — one plugin per Sprint**
+    - 2026-11-30 teams (a) done (E-24099f2b, gate 90): 15 teams SKILL.md 1646 → 1338 lines, 7 still over 84 with reasons (orchestrate 175: gate sentences and byte-frozen loop.md); plugin description 528 → 360 chars; routing probe EN+KR no drop beyond noise; suite 2895/0. Left: re-cut orchestrate/develop/document/plan once kept.mjs credits shared references; the 3 teams-mounted skills outside teams/; Sprints (b)-(d).
     - Why: user, 2026-11-02: "전체적으로 최적화가 필요해보임 모든 스킬", asked what by: "셋 다 + 코드
       퀄리티". This lifts `skill.md`'s "no mass rewrite" for this card. Measured the same day: 115
       skills, 11 frozen (teams-mounted), average 120 lines (target 70% ≈ 84), 2 over 200; descriptions
