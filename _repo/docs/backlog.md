@@ -707,6 +707,12 @@ ahead of the order above.
    - Also (2026-11-24, E-de2a5672): a STORY driver asked the person for evidence the engine holds (server process count, ledger lines, cost by stage) and sat idle 9+ min; the engine answers such asks itself from its own files. A STORY ask is answerable through an MCP tool (today only `scripts/answer.mjs`, with `decisions[].chose`).
    - Acceptance: per Task, a number before and after on the same input (time, tokens, CPU or cost) and no behaviour lost (`node --test teams/scripts/test-*.mjs`, `cd teams && claude plugin test .` counts); the EPIC report lists every engine's delta; a Task with no gain says so.
 
+### develop plugin
+
+184. **develop:stacked-pr opens a real stack on GitHub once, and the edited steps are re-run**
+   - Why: 2026-11-29, skill shipped in 1b56fc36 (E-f0a2a1a5, gate 92) from a scratch repo run with no remote: 5 commits → 4 units, tests 5/7/11/14 pass, nothing pushed. Steps 4 (boundary move) and 6 (gh-stack probe) were edited after that run and not re-run; `gh stack link` (github/gh-stack v0.2.1) is unverified on a real repo. User kept the method: `gh pr create --base` chain with drafted titles, then `gh stack link`; no `gh stack submit`.
+   - Acceptance: one run on a real branch of a test repo on GitHub: plan shown and approved, PRs created with `<CARD> - <summary>` titles and viewpoint bodies, `gh stack link` makes a stack visible on GitHub, neighbour links filled; one fixture where a unit fails its tests alone and the boundary moves; the PRs and branches removed after.
+
 ### write plugin
 
 ### knowledge plugin
