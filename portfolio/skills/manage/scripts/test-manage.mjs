@@ -1083,9 +1083,54 @@ test('chapter-review refuses chapter k+1 before chapter k is closed, and a fourt
   assert.throws(() => cr(workspace(), { chapter: 1 }), /pages \(N-M\) is required/)
 })
 
+// step 3's criteria are recorded while the skeleton is still empty (a first draft): every page is then new this round
+const s3Criteria = (root, r, id = 'c3') => {
+  const p = join(root, 'portfolio-skeleton.md')
+  const full = readFileSync(p, 'utf8')
+  writeFileSync(p, '# 빈 뼈대\n')
+  step(root, { round: r, step: 3, id, criteria: '기준' })
+  writeFileSync(p, full)
+}
+const to3 = (root, r) => { for (const k of [1, 2]) { step(root, { round: r, step: k, criteria: 'a' }); step(root, { round: r, step: k, verdict: 'pass', by: 'judge' }) } }
+
+test('chapter-review: list markers and bold around the ID count, 없음 or an empty file means none, other text is refused', () => {
+  assert.deepEqual(reviewFindings('- R4 4쪽 문제\n**R1** 규칙 2\n1. **R7:** x\n* C3 y').map(f => f.id), ['R4', 'R1', 'R7', 'C3'])
+  const root = workspace()
+  assert.equal(cr(root, { chapter: 1, pages: '1-4', findings: '- R4 4쪽 문제' }).findings, 1)
+  assert.throws(() => cr(root, { chapter: 1, findings: '문제가 몇 개 보입니다' }), /no finding IDs found — write R1… or 없음/)
+  assert.equal(cr(root, { chapter: 1, findings: '**없음**\n' }).closed, true) // 없음 is zero findings: closes
+})
+
+test('step 3 after a round with an existing skeleton needs chapter records only for pages added this round', () => {
+  const root = workspace()
+  to3(root, 1)
+  step(root, { round: 1, step: 3, criteria: 'a' })
+  assert.equal(step(root, { round: 1, step: 3, verdict: 'pass', by: 'judge' }).steps[2].verdict, 'pass') // unchanged skeleton, no records
+  const add = workspace()
+  to3(add, 1)
+  step(add, { round: 1, step: 3, criteria: 'a' })
+  const p = join(add, 'portfolio-skeleton.md')
+  writeFileSync(p, readFileSync(p, 'utf8').replace('## 맞춰야 할 것', '## 10쪽 · 새 장\n본문\n\n## 11쪽 · 새 장 결과\n본문\n\n## 맞춰야 할 것'))
+  const pass = () => step(add, { round: 1, step: 3, verdict: 'pass', by: 'judge' })
+  assert.throws(pass, /no chapter-review recorded/)
+  cr(add, { chapter: 1, pages: '10-11', findings: '' })
+  assert.equal(pass().steps[2].verdict, 'pass') // pages 1-9 need no review
+})
+
+test('a chapter\'s trailing 남은 검수 is part of its hash', () => {
+  const root = workspace()
+  to3(root, 1)
+  s3Criteria(root, 1)
+  const p = join(root, 'portfolio-skeleton.md')
+  writeFileSync(p, readFileSync(p, 'utf8').replace('## 맞춰야 할 것', '## 남은 검수\n- R1 남김\n\n## 맞춰야 할 것'))
+  cr(root, { chapter: 1, pages: '1-9', findings: '' })
+  writeFileSync(p, readFileSync(p, 'utf8').replace('R1 남김', 'R1 바뀜'))
+  assert.throws(() => step(root, { round: 1, step: 3, verdict: 'pass', by: 'judge' }), /chapter 1 changed after its last review/)
+})
+
 test('step 3 cannot pass without every chapter closed, and not when a chapter changed after its last review', () => {
   const root = workspace()
-  const s3 = verdict => { step(root, { round: 1, step: 3, id: 'c3', criteria: '기준' }); return () => step(root, { round: 1, step: 3, verdict, by: 'judge' }) }
+  const s3 = verdict => { s3Criteria(root, 1, 'c3'); return () => step(root, { round: 1, step: 3, verdict, by: 'judge' }) }
   for (const k of [1, 2]) { step(root, { round: 1, step: k, criteria: 'a' }); step(root, { round: 1, step: k, verdict: 'pass', by: 'judge' }) }
   const pass = s3('pass')
   assert.throws(pass, /no chapter-review recorded/)
@@ -1098,7 +1143,7 @@ test('step 3 cannot pass without every chapter closed, and not when a chapter ch
   assert.throws(pass, /chapter 1 changed after its last review/)
   const fresh = workspace()
   for (const k of [1, 2]) { step(fresh, { round: 1, step: k, criteria: 'a' }); step(fresh, { round: 1, step: k, verdict: 'pass', by: 'judge' }) }
-  step(fresh, { round: 1, step: 3, criteria: 'a' })
+  s3Criteria(fresh, 1)
   reviewAll(fresh, 1)
   assert.equal(step(fresh, { round: 1, step: 3, verdict: 'pass', by: 'judge' }).steps[2].verdict, 'pass')
   assert.equal(JSON.parse(readFileSync(join(fresh, 'snapshot/rounds/chapters-1.json'), 'utf8'))[1].reviews[0].mode, 'subagent')

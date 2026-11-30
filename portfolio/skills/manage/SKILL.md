@@ -133,11 +133,11 @@ context or in a figure either; `claims` flags it on any page citing the item), w
    "첨부 양이 줄었네"). Propose the table (structure: asked). Mark each item `material log --id <id> --note
    "선정: <쓰임>" --status selected|excluded --later-step manage`. An exclusion lives only here, not
    in `확정사실.md`. `selection` reads the table back; a 쓰임 outside the three is a problem. Its `fact_only` figures (a 확정사실 figure no item holds) that are results are carried into their item first — `material update` from the analysis note or skeleton line that gives the base, or the 확정사실 line — before drafting (three runs asked what 98.1% was; its base sat in the user's skeleton notes, 2026-11-25). Where 확정사실 lines differ, the later date wins, never asked.
-3. **Draft.** No skeleton yet, or a new project → write it from the `본문`/`부록` items only: one
+3. **Draft.** A new skeleton or a new project's chapters (an existing skeleton's pages need review only for pages added this round) → write from the `본문`/`부록` items only: one
    project as why → the user's role and decision → result; strengths chosen from the evidence.
    **Roles first:** `roles` reads the catalog's slot kinds and checks `template/roles.md` (page kind → `@sK`; with none, write it from the template's original use; what it cannot place goes to the user once, answer in `확정사실.md`); every page heading then names its archetype, `## N쪽 · @sK · 제목` (without it `sync` and `verify-build` matched nothing, bench29a).
    **The session only coordinates; one chapter at a time, closed before the next.** A new writing subagent gets that chapter's items, `확정사실.md` and the roles table and writes its cover, pages and results page; `claims` runs on it; a new reviewer subagent gets only that chapter, its cited items, `확정사실.md` and
-   the rubric (`판정기준.md` when it exists, else the rules below) and returns rule-numbered findings, one per line starting with an ID (R1…).
+   the rubric (`판정기준.md` when it exists, else the rules below) and returns rule-numbered findings, one per line starting with an ID (R1…), or `없음`.
    Each review is recorded: `chapter-review --round N --chapter K --pages A-B --mode subagent|single-context --findings <file>` (time, finding count, text hash; it refuses chapter K+1 before K closes and a fourth review; a session that reviews itself records `single-context`).
    A fix goes to a new writing subagent with the findings, never a continued one. A chapter closes with no findings or after three reviews; the
    first review walks every rubric rule against every page at once; later ones check the edits only.
@@ -145,7 +145,7 @@ context or in a figure either; `claims` flags it on any page citing the item), w
    `references/principles.md` § Chapters. Assemble after the last chapter, then a separate agent reviews the
    whole once for what spans chapters: contents vs titles, one cover archetype, appendix size,
    figure forms by page role (user, 2026-11-24: "작은 단위로 작성-퇴고 나중에 모아서 진행"). Step 3 passes only when
-   every chapter is closed and its text still hashes as its last review saw it (`step` refuses otherwise). Each page that carries a figure or a reason cites its items on one line under its heading, `글감: <id>, <id>` (a ledger item is
+   every chapter drafted this round is closed and its text still hashes as its last review saw it (`step` refuses otherwise). Each page that carries a figure or a reason cites its items on one line under its heading, `글감: <id>, <id>` (a ledger item is
    `NN_프로젝트/A1`, never a README or index; a fact only `확정사실.md` holds needs no cite); a reason the item does not give is written `[확인 필요: …]`, never filled in. The marker stays in the skeleton only: the deck source carries the sentence without the unconfirmed part, or drops the footnote or cell (`final-check` refused two on bench29a's slides).
    The draft ends with `claims`: each problem fixed (a `제외` item's lines go) or left `[확인 필요]`. A `no_figure`
    page cites results but shows none: put the result the reader needs on it (claims offers them, results first) —

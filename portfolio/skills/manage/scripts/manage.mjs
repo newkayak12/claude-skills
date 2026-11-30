@@ -92,8 +92,9 @@
 //       reviewer's output (one per line starting with an ID such as R1, as intake reads them), the sha256 of the
 //       chapter's text, and mode (the caller's word: the engine cannot tell another agent from the same one).
 //       Closed = no findings or the 3rd review. Refused: chapter K before K-1 is closed, a review of a closed
-//       chapter (so a 4th), overlapping pages, a round already recorded. `step` refuses step 3's pass unless every
-//       skeleton page is in a closed chapter whose text still hashes as its last review saw it.
+//       chapter (so a 4th), overlapping pages, a round already recorded, review text with neither
+//       an ID line nor `없음`. `step` refuses step 3's pass unless every page added since step 3's criteria (all, for a
+//       first draft) is in a closed chapter, and every recorded chapter (trailing `## 남은 검수` included) still hashes as reviewed.
 //   round --read                   the read form: { rounds, last: { round, stop_reason, continue } | null, items: [one per
 //       round-N.json in round order: { round, n, verdict, gaps, diff, clauses, changed, stop_reason, continue,
 //       feedback, answered?: { "<step>": answered_by }, waiting_user? (older records), blocked? }] }, from the files alone; writes nothing
@@ -1367,9 +1368,10 @@ export function step(root, input) {
     if (input.step !== expected) throw new Error(`next step is ${expected}: steps run 1-7 in order`)
     if (!isText(input.criteria)) throw new Error('criteria must be a non-empty string')
     if (input.id !== undefined && (typeof input.id !== 'string' || !/^[^\s/]+$/.test(input.id))) throw new Error('id must be a non-empty string without a slash or whitespace')
-    list.push({ step: input.step, ...(input.id !== undefined && { id: input.id }), criteria: input.criteria.trim(), criteria_at: at })
+    list.push({ step: input.step, ...(input.id !== undefined && { id: input.id }), criteria: input.criteria.trim(), criteria_at: at,
+      ...(input.step === 3 && { pages_at_start: skeletonPages(root) }) })
   }
-  if (input.verdict === 'pass' && input.step === 3) chaptersClosed(root, input.round)
+  if (input.verdict === 'pass' && input.step === 3) chaptersClosed(root, input.round, list.find(s => s.step === 3).pages_at_start ?? [])
   mkdirSync(join(root, ROUNDS_DIR), { recursive: true })
   writeFileSync(path, `${JSON.stringify(list, null, 2)}\n`)
   const last = list.at(-1)
@@ -1387,7 +1389,7 @@ const chaptersPath = (root, n) => join(root, ROUNDS_DIR, `chapters-${n}.json`)
 function chapterText(skel, [a, b]) {
   const lines = skel.split('\n')
   const code = fenced(lines)
-  const isHead = i => !code[i] && /^#{1,2}\s/.test(lines[i])
+  const isHead = i => !code[i] && /^#{1,2}\s/.test(lines[i]) && !/^##\s+남은 검수/.test(lines[i]) // the chapter's own 남은 검수 is part of it
   const pageAt = i => { const m = !code[i] && lines[i].match(HEADING); return m ? Number(m[2]) : null }
   const start = lines.findIndex((_, i) => pageAt(i) === a)
   const last = lines.findIndex((_, i) => pageAt(i) === b)
@@ -1398,10 +1400,11 @@ function chapterText(skel, [a, b]) {
 const sha = t => createHash('sha256').update(t).digest('hex')
 
 // Findings in a reviewer's output: one per line starting with an ID (the appendix-line shape intake reads), counted once per ID.
+// A list marker and bold around the ID are accepted (`- R4 …`, `**R1** …`).
 export function reviewFindings(text) {
   const seen = new Map()
   for (const l of text.split('\n')) {
-    const m = l.match(new RegExp(`^(${FINDING_ID.source})\\s+(.+)$`))
+    const m = l.match(new RegExp(`^\\s*(?:[-*+]\\s+|\\d+[.)]\\s+)?(?:\\*\\*|__)?(${FINDING_ID.source})[:.]?(?:\\*\\*|__)?[:.]?\\s+(.+)$`))
     if (m && !m[2].startsWith('—') && !seen.has(m[1])) seen.set(m[1], m[2].trim())
   }
   return [...seen].map(([id, t]) => ({ id, text: t }))
@@ -1436,6 +1439,9 @@ export function chapterReview(root, input) {
   }
   const hash = sha(chapterText(readFileSync(wsFile(root, SKELETON), 'utf8'), pages))
   const findings = reviewFindings(input.findings)
+  if (findings.length === 0 && input.findings.split('\n').some(l => l.trim() !== '' && l.trim().replace(/[*_\s]/g, '') !== '없음')) {
+    throw new Error('no finding IDs found — write R1… or 없음')
+  }
   const reviews = cur?.reviews ?? []
   const closed = findings.length === 0 || reviews.length + 1 >= MAX_REVIEWS
   const entry = { review: reviews.length + 1, at: new Date().toISOString(), findings, mode: input.mode, sha256: hash, closed }
@@ -1445,14 +1451,19 @@ export function chapterReview(root, input) {
   return { round: input.round, chapter: k, pages, review: entry.review, findings: findings.length, closed, mode: input.mode, sha256: hash, at: entry.at }
 }
 
-// Step 3 passes only when every skeleton page is in a closed chapter whose text still hashes as its last review saw it.
-function chaptersClosed(root, n) {
+function skeletonPages(root) {
+  try { return headings(readFileSync(wsFile(root, SKELETON), 'utf8')) } catch { return [] }
+}
+
+// Step 3 passes only when every page added this round (not in the skeleton at step 3's criteria) is in a closed chapter,
+// and every recorded chapter's text still hashes as its last review saw it.
+function chaptersClosed(root, n, startPages) {
   let skel
   try { skel = readFileSync(wsFile(root, SKELETON), 'utf8') } catch { return } // no skeleton, nothing to review
-  const pages = headings(skel)
-  if (pages.length === 0) return
+  const pages = headings(skel).filter(p => !startPages.includes(p))
   const path = chaptersPath(root, n)
   const rec = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : {}
+  if (pages.length === 0 && Object.keys(rec).length === 0) return
   if (Object.keys(rec).length === 0) throw new Error(`step 3 cannot pass: no chapter-review recorded for round ${n}`)
   const open = Object.entries(rec).filter(([, c]) => !c.reviews.at(-1).closed).map(([k]) => k)
   if (open.length) throw new Error(`step 3 cannot pass: chapter ${open.join(', ')} not closed`)
@@ -1471,7 +1482,7 @@ export function round(root, input, { skip = [] } = {}) {
     if (recorded.length !== 7 || recorded.some(s => s.verdict === undefined)) {
       throw new Error(`no steps in the input and ${relative(root, path)} does not hold seven verdicts: record each step with \`step\` first`)
     }
-    input = { ...input, steps: recorded.map(({ criteria_at, verdict_at, ...s }) => s) }
+    input = { ...input, steps: recorded.map(({ criteria_at, verdict_at, pages_at_start, ...s }) => s) }
   }
   checkRoundInput(input)
   const roundsDir = join(root, ROUNDS_DIR)
