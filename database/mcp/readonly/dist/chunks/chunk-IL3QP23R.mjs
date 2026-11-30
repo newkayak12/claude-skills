@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // database-readonly MCP server, bundled by build.mjs — do not edit; edit the sources and run npm run build.
-// sources: 2828b65317574d22
+// sources: 5febbd359ff40ae5
 import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);
 import {
   piiMatcher
-} from "./chunk-WTCPNGGB.mjs";
+} from "./chunk-UYUKROJJ.mjs";
 
 // vendors/sql.mjs
 var DIALECTS = {

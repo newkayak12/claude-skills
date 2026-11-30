@@ -1,19 +1,19 @@
 #!/usr/bin/env node
 // database-readonly MCP server, bundled by build.mjs — do not edit; edit the sources and run npm run build.
-// sources: 2828b65317574d22
+// sources: 5febbd359ff40ae5
 import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);
 import {
   DIALECTS,
   TABLE_NAME,
   checkStatement,
   shape
-} from "./chunk-7A5PE64W.mjs";
+} from "./chunk-IL3QP23R.mjs";
 import {
   __commonJS,
   __require,
   __toESM,
   piiMatcher
-} from "./chunk-WTCPNGGB.mjs";
+} from "./chunk-UYUKROJJ.mjs";
 
 // node_modules/oracledb/lib/version.js
 var require_version = __commonJS({

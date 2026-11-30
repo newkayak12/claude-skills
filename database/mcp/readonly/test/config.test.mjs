@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveConfig, redactor } from '../config.mjs';
+import { resolveConfig, redactor, opReadMessage } from '../config.mjs';
 
 const env = { MYSQL_HOST: 'envhost', MYSQL_USER: 'envuser', MYSQL_PASS: 'envpass', MYSQL_DB: 'envdb' };
 const noOp = () => {
@@ -46,6 +46,18 @@ test('op failure names the option, not the value', async () => {
     throw new Error('op read failed (1)');
   };
   await assert.rejects(resolveConfig([], { ...env, MYSQL_PASS: 'op://V/i/password' }, read), /--password: op read failed/);
+});
+
+test('op read message names the ref, says signed out / not found / not installed, with the next step', () => {
+  const ref = 'op://V/item/password';
+  const signedOut = opReadMessage(ref, { code: 1 }, '[ERROR] You are not currently signed in. Please run `op signin`');
+  assert.match(signedOut, /op:\/\/V\/item\/password/);
+  assert.match(signedOut, /signed out.*op signin/);
+  assert.match(opReadMessage(ref, { code: 1 }, `[ERROR] "item" isn't an item in the "V" vault`), /item or field not found/);
+  assert.match(opReadMessage(ref, { code: 'ENOENT' }), /not installed.*brew install/);
+  assert.match(opReadMessage(ref, { killed: true, code: null }), /timed out.*unlock/);
+  assert.match(opReadMessage(ref, { code: 1 }, 'weird'), /exit 1.*op read 'op:\/\/V\/item\/password'/);
+  assert.doesNotMatch(opReadMessage(ref, { code: 1 }, 'secret-in-stderr'), /secret-in-stderr/);
 });
 
 test('missing and invalid values', async () => {

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // database-readonly MCP server, bundled by build.mjs — do not edit; edit the sources and run npm run build.
-// sources: 2828b65317574d22
+// sources: 5febbd359ff40ae5
 import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);
 import {
   DEFAULT_PORT,
@@ -16,7 +16,7 @@ import {
   resolveConfig,
   resolveValue,
   toInt
-} from "./chunks/chunk-WTCPNGGB.mjs";
+} from "./chunks/chunk-UYUKROJJ.mjs";
 
 // node_modules/ajv/dist/compile/codegen/code.js
 var require_code = __commonJS({
@@ -17260,10 +17260,10 @@ function createAudit({ dir = configDir(), max = 5 * 1024 * 1024, onError = () =>
 // server.mjs
 import { basename, dirname, join as join3 } from "node:path";
 var VENDORS = {
-  mysql: () => import("./chunks/mysql-5UVYK5TG.mjs"),
-  mariadb: () => import("./chunks/mariadb-B2FVIB6R.mjs"),
-  postgres: () => import("./chunks/postgres-43YTEIKU.mjs"),
-  oracle: () => import("./chunks/oracle-US2M2R2B.mjs")
+  mysql: () => import("./chunks/mysql-UVH4RTDV.mjs"),
+  mariadb: () => import("./chunks/mariadb-W2TBVWLE.mjs"),
+  postgres: () => import("./chunks/postgres-2NVA32TZ.mjs"),
+  oracle: () => import("./chunks/oracle-NQ5OTASI.mjs")
 };
 var LABEL = { mysql: "MySQL", mariadb: "MariaDB", postgres: "PostgreSQL", oracle: "Oracle" };
 var READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };

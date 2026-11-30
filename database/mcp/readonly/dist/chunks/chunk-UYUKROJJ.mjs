@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // database-readonly MCP server, bundled by build.mjs — do not edit; edit the sources and run npm run build.
-// sources: 2828b65317574d22
+// sources: 5febbd359ff40ae5
 import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);
 var __create = Object.create;
 var __defProp = Object.defineProperty;
@@ -85,11 +85,24 @@ A value starting with op:// is resolved with \`op read\` (1Password CLI, optiona
 Profiles are saved with: node cli.mjs login <profile> [--vendor V]`;
 function opRead(ref) {
   return new Promise((resolve, reject) => {
-    execFile("op", ["read", "--no-newline", ref], { timeout: 6e4 }, (err, stdout) => {
-      if (err) reject(new Error(err.code === "ENOENT" ? "1Password CLI (op) not installed" : `op read failed (${err.code ?? "error"})`));
+    execFile("op", ["read", "--no-newline", ref], { timeout: 6e4 }, (err, stdout, stderr) => {
+      if (err) reject(new Error(opReadMessage(ref, err, stderr)));
       else resolve(stdout);
     });
   });
+}
+function opReadMessage(ref, err, stderr = "") {
+  const where = `1Password read of ${ref}`;
+  if (err.code === "ENOENT") return `${where} failed: 1Password CLI (op) is not installed \u2014 install it (brew install 1password-cli), or enter the password instead of an op:// reference`;
+  if (err.killed) return `${where} timed out after 60s \u2014 op may be waiting for an unlock prompt; unlock 1Password and retry`;
+  const s = String(stderr);
+  if (/not currently signed in|sign ?in|session expired|authoriz|unlock|biometric/i.test(s)) {
+    return `${where} failed: op is signed out \u2014 run \`op signin\` (or unlock the 1Password app with CLI integration on), then retry`;
+  }
+  if (/isn't an item|isn't a vault|not found|no such|could not find|doesn't have a field|invalid secret reference/i.test(s)) {
+    return `${where} failed: item or field not found \u2014 check the vault/item/field in the reference`;
+  }
+  return `${where} failed (exit ${err.code ?? "error"}) \u2014 run \`op read '${ref}'\` in a terminal to see why`;
 }
 var resolveValue = async (v, read = opRead) => typeof v === "string" && v.startsWith("op://") ? read(v) : v;
 function toInt(name, raw, fallback) {

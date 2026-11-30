@@ -55,11 +55,27 @@ Profiles are saved with: node cli.mjs login <profile> [--vendor V]`;
 
 export function opRead(ref) {
   return new Promise((resolve, reject) => {
-    execFile('op', ['read', '--no-newline', ref], { timeout: 60_000 }, (err, stdout) => {
-      if (err) reject(new Error(err.code === 'ENOENT' ? '1Password CLI (op) not installed' : `op read failed (${err.code ?? 'error'})`));
+    execFile('op', ['read', '--no-newline', ref], { timeout: 60_000 }, (err, stdout, stderr) => {
+      if (err) reject(new Error(opReadMessage(ref, err, stderr)));
       else resolve(stdout);
     });
   });
+}
+
+// What failed and the next step. The ref (vault/item/field) is a path, not a secret; op's stderr is
+// only matched, never echoed.
+export function opReadMessage(ref, err, stderr = '') {
+  const where = `1Password read of ${ref}`;
+  if (err.code === 'ENOENT') return `${where} failed: 1Password CLI (op) is not installed — install it (brew install 1password-cli), or enter the password instead of an op:// reference`;
+  if (err.killed) return `${where} timed out after 60s — op may be waiting for an unlock prompt; unlock 1Password and retry`;
+  const s = String(stderr);
+  if (/not currently signed in|sign ?in|session expired|authoriz|unlock|biometric/i.test(s)) {
+    return `${where} failed: op is signed out — run \`op signin\` (or unlock the 1Password app with CLI integration on), then retry`;
+  }
+  if (/isn't an item|isn't a vault|not found|no such|could not find|doesn't have a field|invalid secret reference/i.test(s)) {
+    return `${where} failed: item or field not found — check the vault/item/field in the reference`;
+  }
+  return `${where} failed (exit ${err.code ?? 'error'}) — run \`op read '${ref}'\` in a terminal to see why`;
 }
 
 export const resolveValue = async (v, read = opRead) => (typeof v === 'string' && v.startsWith('op://') ? read(v) : v);
