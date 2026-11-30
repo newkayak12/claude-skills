@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
-import { chapterReview, reviewFindings, svgLines, bannedFigs, heldFigs, frameSlots, addQuestion, readQuestions, roundCheck, freezeStable, enginePathWarnings, safeArea, bump, claims, compare, confirmedFacts, deckPages, figs, headings, intake, resumePages, keepRender, layout, parseMap, readMaterial, readRounds, renumber, round, scaffold, selection, settle, settled, settledNote, snapshot, step, sync, verify, verifyBuild } from './manage.mjs'
+import { chapterReview, pageHashes, reviewFindings, svgLines, bannedFigs, heldFigs, frameSlots, addQuestion, readQuestions, roundCheck, freezeStable, enginePathWarnings, safeArea, bump, claims, compare, confirmedFacts, deckPages, figs, headings, intake, resumePages, keepRender, layout, parseMap, readMaterial, readRounds, renumber, round, scaffold, selection, settle, settled, settledNote, snapshot, step, sync, verify, verifyBuild } from './manage.mjs'
 import { deflateRawSync } from 'node:zlib'
 
 const SKEL = `# 가상 포트폴리오
@@ -255,7 +255,16 @@ test('snapshot needs a version line and a note', () => {
 const WORKSPACE = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'workspace')
 const copies = []
 after(() => { for (const d of copies) rmSync(d, { recursive: true, force: true }) })
-const workspace = () => { const root = mkdtempSync(join(tmpdir(), 'manage-ws-')); copies.push(root); cpSync(WORKSPACE, root, { recursive: true }); return root }
+// The fixture is a skeleton earlier rounds already reviewed: pages-0.json is its end record, so step 3 needs no chapter
+// reviews unless pages change. `bare` removes it: a first draft, every page new.
+const workspace = () => {
+  const root = mkdtempSync(join(tmpdir(), 'manage-ws-')); copies.push(root); cpSync(WORKSPACE, root, { recursive: true })
+  mkdirSync(join(root, 'snapshot/rounds'), { recursive: true })
+  writeFileSync(join(root, 'snapshot/rounds/pages-0.json'), JSON.stringify(pageHashes(readFileSync(join(root, 'portfolio-skeleton.md'), 'utf8'))))
+  return root
+}
+const noRounds = root => !existsSync(join(root, 'snapshot/rounds')) || readdirSync(join(root, 'snapshot/rounds')).every(f => f === 'pages-0.json')
+const bare = () => { const root = workspace(); rmSync(join(root, 'snapshot/rounds/pages-0.json')); return root }
 
 test('real-shape workspace: layout finds every part, verify finds no problem', () => {
   assert.deepEqual(layout(WORKSPACE).missing, [])
@@ -1004,7 +1013,7 @@ test('intake refuses a text with no priorities block', () => {
 })
 
 // ── step: the engine records each step as it happens, so the order is read from the record ──
-const reviewAll = (root, r) => chapterReview(root, { round: r, chapter: 1, pages: '1-9', mode: 'subagent', findings: '' })
+const reviewAll = (root, r) => chapterReview(root, { round: r, chapter: 1, pages: '1-9', mode: 'subagent', findings: '없음' })
 const stepAll = (root, r, verdicts = {}) => {
   for (let k = 1; k <= 7; k++) {
     step(root, { round: r, step: k, id: `c${k}`, criteria: `기준 ${k}` })
@@ -1055,7 +1064,7 @@ const REVIEW = `R1 3쪽 규칙 2: 근거 없는 수치
 R2 4쪽 규칙 5: 제목이 결과를 말하지 않음
 R1 — noah — survived
 다른 줄`
-const cr = (root, o) => chapterReview(root, { round: 1, mode: 'subagent', findings: '', ...o })
+const cr = (root, o) => chapterReview(root, { round: 1, mode: 'subagent', findings: '없음', ...o })
 
 test('chapter-review parses findings by ID once each, records time, sha256, mode and keeps round-N.json apart', () => {
   const root = workspace()
@@ -1134,8 +1143,26 @@ test('a page inserted mid-skeleton is new even though the rest is renumbered; th
   writeFileSync(p, text.replace('## 5쪽 · `@s4`', '## 4쪽 · 끼운 쪽\n본문\n\n## 5쪽 · `@s4`'))
   const pass = () => step(root, { round: 2, step: 3, verdict: 'pass', by: 'judge' })
   assert.throws(pass, /no chapter-review recorded/)
-  chapterReview(root, { round: 2, chapter: 1, pages: '4', mode: 'subagent', findings: '' })
+  chapterReview(root, { round: 2, chapter: 1, pages: '4', mode: 'subagent', findings: '없음' })
   assert.equal(pass().steps[2].verdict, 'pass')
+})
+
+test('an empty review is refused, never read as no findings', () => {
+  const root = workspace()
+  for (const f of ['', '\n  \n']) assert.throws(() => cr(root, { chapter: 1, pages: '1-4', findings: f }), /empty review — write 없음 or finding IDs/)
+  assert.equal(existsSync(join(root, 'snapshot/rounds/chapters-1.json')), false)
+})
+
+test('round --input with steps takes the step 3 gate: a pass with no chapter reviews on new pages is refused, nothing written', () => {
+  const root = bare()
+  assert.throws(() => round(root, roundIn(1)), /step 3 cannot pass: no chapter-review recorded/)
+  assert.equal(roundCli(root, roundIn(1)).status, 1)
+  assert.equal(existsSync(join(root, 'snapshot/rounds/round-1.json')), false)
+  assert.equal(existsSync(join(root, 'snapshot/rounds/pages-1.json')), false)
+  cr(root, { chapter: 1, pages: '1-9', findings: '없음' })
+  assert.equal(round(root, roundIn(1)).round, 1)
+  const skipped = bare() // a step 3 that is not a pass is no claim of drafting
+  assert.equal(round(skipped, roundIn(1, { steps: [st(3, 'skipped')] })).round, 1)
 })
 
 test('a chapter\'s trailing 남은 검수 is part of its hash', () => {
@@ -1144,25 +1171,25 @@ test('a chapter\'s trailing 남은 검수 is part of its hash', () => {
   s3Criteria(root, 1)
   const p = join(root, 'portfolio-skeleton.md')
   writeFileSync(p, readFileSync(p, 'utf8').replace('## 맞춰야 할 것', '## 남은 검수\n- R1 남김\n\n## 맞춰야 할 것'))
-  cr(root, { chapter: 1, pages: '1-9', findings: '' })
+  cr(root, { chapter: 1, pages: '1-9', findings: '없음' })
   writeFileSync(p, readFileSync(p, 'utf8').replace('R1 남김', 'R1 바뀜'))
   assert.throws(() => step(root, { round: 1, step: 3, verdict: 'pass', by: 'judge' }), /chapter 1 changed after its last review/)
 })
 
 test('step 3 cannot pass without every chapter closed, and not when a chapter changed after its last review', () => {
-  const root = workspace()
+  const root = bare()
   const s3 = verdict => { s3Criteria(root, 1, 'c3'); return () => step(root, { round: 1, step: 3, verdict, by: 'judge' }) }
   for (const k of [1, 2]) { step(root, { round: 1, step: k, criteria: 'a' }); step(root, { round: 1, step: k, verdict: 'pass', by: 'judge' }) }
   const pass = s3('pass')
   assert.throws(pass, /no chapter-review recorded/)
   cr(root, { chapter: 1, pages: '1-4', findings: REVIEW })
   assert.throws(pass, /chapter 1 not closed/)
-  cr(root, { chapter: 1, findings: '' })
+  cr(root, { chapter: 1, findings: '없음' })
   assert.throws(pass, /pages 5, 6, 7, 8, 9 are in no reviewed chapter/)
   cr(root, { chapter: 2, pages: '5-9' })
   writeFileSync(join(root, 'portfolio-skeleton.md'), readFileSync(join(root, 'portfolio-skeleton.md'), 'utf8').replace('## 4쪽 · `@s4` · 문제', '## 4쪽 · `@s4` · 문제\n검수 뒤에 몰래 고침'))
   assert.throws(pass, /chapter 1 changed after its last review/)
-  const fresh = workspace()
+  const fresh = bare()
   for (const k of [1, 2]) { step(fresh, { round: 1, step: k, criteria: 'a' }); step(fresh, { round: 1, step: k, verdict: 'pass', by: 'judge' }) }
   s3Criteria(fresh, 1)
   reviewAll(fresh, 1)
@@ -1323,7 +1350,7 @@ test('empty or blank criteria are refused: exit 1, an error object, nothing writ
     const r = roundCli(root, roundIn(1, { steps: [st(1, 'pass'), { step: 2, criteria, verdict: 'fail', by: 'judge' }] }))
     assert.equal(r.status, 1)
     assert.match(JSON.parse(r.stdout).error, /steps\[1\].*criteria/)
-    assert.ok(!existsSync(join(root, 'snapshot/rounds')))
+    assert.ok(noRounds(root))
   }
 })
 
@@ -1336,7 +1363,7 @@ test('round input is validated: step range, verdict, by, round, n, feedback; not
   for (const input of bad) {
     const root = workspace()
     assert.throws(() => round(root, input), undefined, JSON.stringify(input))
-    assert.ok(!existsSync(join(root, 'snapshot/rounds')))
+    assert.ok(noRounds(root))
   }
 })
 
@@ -1443,7 +1470,7 @@ test('feedback without a valid feedback_mode is refused naming it, and no file i
   for (const o of [{ feedback: fb }, { feedback: fb, feedback_mode: 'x' }, { feedback: fb, feedback_mode: '' }, { feedback: fb, feedback_mode: null }, { feedback: [], feedback_mode: 'x' }]) {
     const root = workspace()
     assert.throws(() => round(root, roundIn(1, o)), /feedback_mode/, JSON.stringify(o))
-    assert.ok(!existsSync(join(root, 'snapshot/rounds')))
+    assert.ok(noRounds(root))
   }
 })
 
@@ -1502,7 +1529,7 @@ test('rounds counts the round-*.json files and the shared fixture is left alone'
   const root = workspace()
   round(root, roundIn(1)); round(root, roundIn(2))
   assert.equal(round(root, roundIn(3)).rounds, 3)
-  assert.deepEqual(readdirSync(join(root, 'snapshot/rounds')).sort(), ['end-1.json', 'end-2.json', 'end-3.json', 'pages-1.json', 'pages-2.json', 'pages-3.json', 'round-01', 'round-02', 'round-03', 'round-1.json', 'round-2.json', 'round-3.json'])
+  assert.deepEqual(readdirSync(join(root, 'snapshot/rounds')).sort(), ['end-1.json', 'end-2.json', 'end-3.json', 'pages-0.json', 'pages-1.json', 'pages-2.json', 'pages-3.json', 'round-01', 'round-02', 'round-03', 'round-1.json', 'round-2.json', 'round-3.json'])
   assert.ok(!existsSync(join(WORKSPACE, 'snapshot/rounds')))
 })
 
@@ -1540,6 +1567,7 @@ test('symlink: a link to an outside directory inside the path is refused too', (
 test('symlink: snapshot/rounds linked out writes nothing outside; a snapshot dir linked out does the same', () => {
   const root = workspace()
   const out = outsideDir()
+  rmSync(join(root, 'snapshot/rounds'), { recursive: true })
   symlinkSync(out, join(root, 'snapshot/rounds'))
   assert.throws(() => round(root, roundIn(1)), /must be a path inside the workspace root/)
   const r = roundCli(root, roundIn(1))

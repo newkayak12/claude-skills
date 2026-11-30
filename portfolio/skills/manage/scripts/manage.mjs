@@ -1438,6 +1438,7 @@ export function chapterReview(root, input) {
   }
   const hash = sha(chapterText(readFileSync(wsFile(root, SKELETON), 'utf8'), pages))
   const findings = reviewFindings(input.findings)
+  if (input.findings.trim() === '') throw new Error('empty review — write 없음 or finding IDs')
   if (findings.length === 0 && input.findings.split('\n').some(l => l.trim() !== '' && l.trim().replace(/[*_\s.!。]/g, '') !== '없음')) {
     throw new Error('no finding IDs found — write R1… or 없음')
   }
@@ -1453,6 +1454,7 @@ export function chapterReview(root, input) {
 // A page is known by its text (heading without its number, then content), so a page inserted and the rest renumbered
 // is one new page. `round` writes pages-N.json (the hashes as round N left the skeleton): the next round's baseline.
 const pageHash = (skel, p) => sha(chapterText(skel, [p, p]).replace(/^(##\s+)\d+(쪽)?/, '$1'))
+export const pageHashes = skel => headings(skel).map(p => pageHash(skel, p))
 const pagesPath = (root, n) => join(root, ROUNDS_DIR, `pages-${n}.json`)
 
 // Step 3 passes only when every page whose text is not in the previous round's end record (all, with none) is in a
@@ -1493,6 +1495,8 @@ export function round(root, input, { skip = [] } = {}) {
   const target = join(root, ROUNDS_DIR, `round-${input.round}.json`)
   if (existsSync(target)) throw new Error(`${relative(root, target)} already exists: rounds never overwrite`)
   const { prev, prevPath, prevIds } = input.round > 1 ? readPrevRecord(root, input) : {}
+  // steps given in the input take the same step 3 gate as `step` (recorded steps were gated when recorded)
+  if (!recorded && input.steps.some(s => s.step === 3 && s.verdict === 'pass')) chaptersClosed(root, input.round)
   const startedFrom = prev ? { gaps: prev.gate.gaps, feedback: prevIds } : { gaps: [], feedback: [] }
   const steps = input.steps.map((s, i) => ({
     step: s.step, ...(s.id !== undefined && { id: s.id }), criteria: s.criteria.trim(), verdict: s.verdict, by: s.by.trim(),
@@ -1541,7 +1545,7 @@ export function round(root, input, { skip = [] } = {}) {
   const rounds = readdirSync(join(root, ROUNDS_DIR)).filter(f => /^round-\d+\.json$/.test(f)).length
   try {
     const skel = readFileSync(wsFile(root, SKELETON), 'utf8')
-    writeFileSync(pagesPath(root, input.round), `${JSON.stringify(headings(skel).map(p => pageHash(skel, p)))}\n`)
+    writeFileSync(pagesPath(root, input.round), `${JSON.stringify(pageHashes(skel))}\n`)
   } catch { /* no skeleton: the next round has no baseline, every page is new */ }
   const { dir: record_dir } = writeRoundDir(root, input.round)
   return { round: input.round, rounds, stop_reason: stopReason, continue: cont, gaps, record_dir }
@@ -2234,7 +2238,7 @@ function main() {
     try { input = JSON.parse(readFileSync(0, 'utf8')) } catch (e) { throw new Error(`step input cannot be read as JSON: ${e.message}`) }
     out = step(root, input)
   } else if (cmd === 'chapter-review') {
-    if (typeof args.findings !== 'string') throw new Error('--findings <file> is required: the reviewer\'s output for this chapter (empty file = no findings)')
+    if (typeof args.findings !== 'string') throw new Error('--findings <file> is required: the reviewer\'s output for this chapter (finding IDs, or 없음; an empty file is refused)')
     const path = resolve(root, args.findings)
     const rel = relative(resolve(root), path)
     if (isAbsolute(args.findings) || rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel) || !insideRoot(root, path)) {
