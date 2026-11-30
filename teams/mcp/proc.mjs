@@ -27,8 +27,20 @@ export function isZombie(pid, { procStat = procStatDefault, psStat = psStatDefau
 }
 
 // EPERM: the process exists and is not ours to signal - alive. Anything else: gone.
+// A live pid's "not a zombie" answer is reused for NOT_ZOMBIE_TTL_MS (one tick or one tool call asks
+// about the same pid several times, each time a `ps` spawn); the kill(pid, 0) probe still runs on
+// every call, so a death is seen at once, and a zombie answer is never cached. Injected readers skip the memo.
+const NOT_ZOMBIE_TTL_MS = 300;
+const notZombieAt = new Map();
 export function pidAlive(pid, readers) {
   if (!pid) return false;
-  try { process.kill(pid, 0); } catch (e) { return !!(e && e.code === 'EPERM'); }
-  return !isZombie(pid, readers);
+  try { process.kill(pid, 0); } catch (e) { notZombieAt.delete(pid); return !!(e && e.code === 'EPERM'); }
+  if (readers) return !isZombie(pid, readers);
+  const now = Date.now();
+  const at = notZombieAt.get(pid);
+  if (at !== undefined && now - at >= 0 && now - at < NOT_ZOMBIE_TTL_MS) return true;
+  if (isZombie(pid)) { notZombieAt.delete(pid); return false; }
+  if (notZombieAt.size > 256) notZombieAt.clear();
+  notZombieAt.set(pid, now);
+  return true;
 }

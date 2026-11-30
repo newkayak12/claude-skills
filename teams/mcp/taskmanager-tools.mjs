@@ -377,11 +377,11 @@ const BOARD_TOOLS = new Set(['tm_open', 'tm_run', 'tm_next', 'tm_submit', 'tm_re
 
 // ---------- JSON-RPC / MCP plumbing ----------
 
-function dispatch(name, a, signal) {
+function dispatch(name, a, signal, fresh = null) {
   switch (name) {
     case 'tm_open': return toolOpen(a);
     case 'tm_run': return toolRun(a);
-    case 'tm_next': return toolNextUnlessHeld(a);
+    case 'tm_next': return toolNextUnlessHeld(a, fresh);
     case 'tm_wait': return toolWait(a, signal);
     case 'tm_submit': return toolSubmit(a);
     case 'tm_retry': return toolRetry(a);
@@ -434,8 +434,10 @@ export async function callTool(name, args, ctx) {
   }
   // board.jsonl: taken as a before/after diff of the tools that can move a ticket.
   if (!BOARD_TOOLS.has(name)) return dispatch(name, a, ctx?.signal);
-  const before = a.task_id ? ticketSnapshot(mustFindTask(a)) : {};
-  const out = await dispatch(name, a, ctx?.signal);
+  // The read behind `before` is handed to tm_next (no transaction runs between the two reads).
+  const first = a.task_id ? mustFindTask(a) : null;
+  const before = first ? ticketSnapshot(first) : {};
+  const out = await dispatch(name, a, ctx?.signal, name === 'tm_next' ? first : null);
   const taskId = (out && out.task_id) || a.task_id;
   if (taskId) {
     try { syncTickets(mustFindTask({ task_id: taskId }), before, a.node_id || name); } catch { /* best-effort, like record() */ }

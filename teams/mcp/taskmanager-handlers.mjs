@@ -950,8 +950,8 @@ function toolHold(a) {
 
 // tm_next under a person's hold: toolNext would respawn a size-S driver or open L packages, so it
 // is not called; the reply says why. Every tm_next call site in this file goes through here.
-function toolNextUnlessHeld(a) {
-  const task = mustFindTask(a);
+function toolNextUnlessHeld(a, fresh = null) {
+  const task = fresh || mustFindTask(a);
   if (!personHeld(task)) return toolNext(a);
   return { task_id: task.run_id, state: taskState(task).state, held: true, hold: task.hold, counts: {}, ready: [], children: [], next: 'held by a person: tm_hold resume starts work again' };
 }

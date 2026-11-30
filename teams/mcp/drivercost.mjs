@@ -78,7 +78,24 @@ const usdOf = (u, p) => {
 // One read of a stream: each assistant message.id once, at its last usage reading, with the line
 // where it first appeared (a message that started after the last result is in the tail), and the
 // result events with their lines. Subagent messages (parent_tool_use_id set) are counted.
+// The parse is memoised per path on {dev, ino, size, mtimeMs}: a stream that grows (or is
+// renamed over) changes the key and is read again. Callers only read the returned object.
+const STREAM_CACHE_MAX = 512;
+const streamCache = new Map();
 function readStream(streamPath) {
+  let sig = null;
+  try { const st = statSync(streamPath); sig = `${st.dev}:${st.ino}:${st.size}:${st.mtimeMs}`; } catch { /* unreadable: fall through */ }
+  const hit = sig && streamCache.get(streamPath);
+  if (hit && hit.sig === sig) return hit.value;
+  const value = parseStream(streamPath);
+  if (sig) {
+    if (streamCache.size >= STREAM_CACHE_MAX) streamCache.delete(streamCache.keys().next().value);
+    streamCache.set(streamPath, { sig, value });
+  }
+  return value;
+}
+
+function parseStream(streamPath) {
   const txt = read(streamPath);
   if (!txt) return null;
   const msgs = new Map();
