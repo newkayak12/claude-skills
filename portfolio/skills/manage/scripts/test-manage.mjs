@@ -1165,6 +1165,25 @@ test('round --input with steps takes the step 3 gate: a pass with no chapter rev
   assert.equal(round(skipped, roundIn(1, { steps: [st(3, 'skipped')] })).round, 1)
 })
 
+test('a round whose step 3 is skipped or failed leaves the baseline as it was: the next round still needs the reviews', () => {
+  for (const verdict of ['skipped', 'fail']) {
+    const root = bare()
+    round(root, roundIn(1, { n: 9, steps: [st(3, verdict)] }))
+    assert.equal(existsSync(join(root, 'snapshot/rounds/pages-1.json')), false, 'no earlier baseline, none written')
+    to3(root, 2)
+    s3Criteria(root, 2)
+    assert.throws(() => step(root, { round: 2, step: 3, verdict: 'pass', by: 'judge' }), /no chapter-review recorded/)
+  }
+  const root = workspace() // an earlier baseline (pages-0) is carried forward unchanged
+  const base = readFileSync(join(root, 'snapshot/rounds/pages-0.json'), 'utf8')
+  addPages(root)
+  round(root, roundIn(1, { n: 9, steps: [st(3, 'skipped')] }))
+  assert.equal(readFileSync(join(root, 'snapshot/rounds/pages-1.json'), 'utf8'), base)
+  to3(root, 2)
+  s3Criteria(root, 2)
+  assert.throws(() => step(root, { round: 2, step: 3, verdict: 'pass', by: 'judge' }), /no chapter-review recorded/)
+})
+
 test('a chapter\'s trailing 남은 검수 is part of its hash', () => {
   const root = workspace()
   to3(root, 1)

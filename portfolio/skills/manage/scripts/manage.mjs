@@ -1543,9 +1543,11 @@ export function round(root, input, { skip = [] } = {}) {
   assertInside(root, endPath)
   writeFileSync(endPath, `${JSON.stringify(now)}\n`)
   const rounds = readdirSync(join(root, ROUNDS_DIR)).filter(f => /^round-\d+\.json$/.test(f)).length
+  // Only a round whose step 3 passed (its new pages reviewed) moves the baseline; any other round carries the old one on.
   try {
-    const skel = readFileSync(wsFile(root, SKELETON), 'utf8')
-    writeFileSync(pagesPath(root, input.round), `${JSON.stringify(pageHashes(skel))}\n`)
+    const before = pagesPath(root, input.round - 1)
+    if (verdict[3] === 'pass') writeFileSync(pagesPath(root, input.round), `${JSON.stringify(pageHashes(readFileSync(wsFile(root, SKELETON), 'utf8')))}\n`)
+    else if (existsSync(before)) writeFileSync(pagesPath(root, input.round), readFileSync(before))
   } catch { /* no skeleton: the next round has no baseline, every page is new */ }
   const { dir: record_dir } = writeRoundDir(root, input.round)
   return { round: input.round, rounds, stop_reason: stopReason, continue: cont, gaps, record_dir }
