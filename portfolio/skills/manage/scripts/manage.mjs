@@ -93,8 +93,8 @@
 //       chapter's text, and mode (the caller's word: the engine cannot tell another agent from the same one).
 //       Closed = no findings or the 3rd review. Refused: chapter K before K-1 is closed, a review of a closed
 //       chapter (so a 4th), overlapping pages, a round already recorded, review text with neither
-//       an ID line nor `없음`. `step` refuses step 3's pass unless every page added since step 3's criteria (all, for a
-//       first draft) is in a closed chapter, and every recorded chapter (trailing `## 남은 검수` included) still hashes as reviewed.
+//       an ID line nor `없음`. `step` refuses step 3's pass unless every page whose text (heading without its number + content)
+//       is not in the previous round's end record snapshot/rounds/pages-(N-1).json (no record: all pages) is in a closed chapter, and every recorded chapter (trailing `## 남은 검수` included) still hashes as reviewed.
 //   round --read                   the read form: { rounds, last: { round, stop_reason, continue } | null, items: [one per
 //       round-N.json in round order: { round, n, verdict, gaps, diff, clauses, changed, stop_reason, continue,
 //       feedback, answered?: { "<step>": answered_by }, waiting_user? (older records), blocked? }] }, from the files alone; writes nothing
@@ -1368,10 +1368,9 @@ export function step(root, input) {
     if (input.step !== expected) throw new Error(`next step is ${expected}: steps run 1-7 in order`)
     if (!isText(input.criteria)) throw new Error('criteria must be a non-empty string')
     if (input.id !== undefined && (typeof input.id !== 'string' || !/^[^\s/]+$/.test(input.id))) throw new Error('id must be a non-empty string without a slash or whitespace')
-    list.push({ step: input.step, ...(input.id !== undefined && { id: input.id }), criteria: input.criteria.trim(), criteria_at: at,
-      ...(input.step === 3 && { pages_at_start: skeletonPages(root) }) })
+    list.push({ step: input.step, ...(input.id !== undefined && { id: input.id }), criteria: input.criteria.trim(), criteria_at: at })
   }
-  if (input.verdict === 'pass' && input.step === 3) chaptersClosed(root, input.round, list.find(s => s.step === 3).pages_at_start ?? [])
+  if (input.verdict === 'pass' && input.step === 3) chaptersClosed(root, input.round)
   mkdirSync(join(root, ROUNDS_DIR), { recursive: true })
   writeFileSync(path, `${JSON.stringify(list, null, 2)}\n`)
   const last = list.at(-1)
@@ -1439,7 +1438,7 @@ export function chapterReview(root, input) {
   }
   const hash = sha(chapterText(readFileSync(wsFile(root, SKELETON), 'utf8'), pages))
   const findings = reviewFindings(input.findings)
-  if (findings.length === 0 && input.findings.split('\n').some(l => l.trim() !== '' && l.trim().replace(/[*_\s]/g, '') !== '없음')) {
+  if (findings.length === 0 && input.findings.split('\n').some(l => l.trim() !== '' && l.trim().replace(/[*_\s.!。]/g, '') !== '없음')) {
     throw new Error('no finding IDs found — write R1… or 없음')
   }
   const reviews = cur?.reviews ?? []
@@ -1451,16 +1450,18 @@ export function chapterReview(root, input) {
   return { round: input.round, chapter: k, pages, review: entry.review, findings: findings.length, closed, mode: input.mode, sha256: hash, at: entry.at }
 }
 
-function skeletonPages(root) {
-  try { return headings(readFileSync(wsFile(root, SKELETON), 'utf8')) } catch { return [] }
-}
+// A page is known by its text (heading without its number, then content), so a page inserted and the rest renumbered
+// is one new page. `round` writes pages-N.json (the hashes as round N left the skeleton): the next round's baseline.
+const pageHash = (skel, p) => sha(chapterText(skel, [p, p]).replace(/^(##\s+)\d+(쪽)?/, '$1'))
+const pagesPath = (root, n) => join(root, ROUNDS_DIR, `pages-${n}.json`)
 
-// Step 3 passes only when every page added this round (not in the skeleton at step 3's criteria) is in a closed chapter,
-// and every recorded chapter's text still hashes as its last review saw it.
-function chaptersClosed(root, n, startPages) {
+// Step 3 passes only when every page whose text is not in the previous round's end record (all, with none) is in a
+// closed chapter, and every recorded chapter's text still hashes as its last review saw it.
+function chaptersClosed(root, n) {
   let skel
   try { skel = readFileSync(wsFile(root, SKELETON), 'utf8') } catch { return } // no skeleton, nothing to review
-  const pages = headings(skel).filter(p => !startPages.includes(p))
+  const base = existsSync(pagesPath(root, n - 1)) ? JSON.parse(readFileSync(pagesPath(root, n - 1), 'utf8')) : []
+  const pages = headings(skel).filter(p => !base.includes(pageHash(skel, p)))
   const path = chaptersPath(root, n)
   const rec = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : {}
   if (pages.length === 0 && Object.keys(rec).length === 0) return
@@ -1482,7 +1483,7 @@ export function round(root, input, { skip = [] } = {}) {
     if (recorded.length !== 7 || recorded.some(s => s.verdict === undefined)) {
       throw new Error(`no steps in the input and ${relative(root, path)} does not hold seven verdicts: record each step with \`step\` first`)
     }
-    input = { ...input, steps: recorded.map(({ criteria_at, verdict_at, pages_at_start, ...s }) => s) }
+    input = { ...input, steps: recorded.map(({ criteria_at, verdict_at, ...s }) => s) }
   }
   checkRoundInput(input)
   const roundsDir = join(root, ROUNDS_DIR)
@@ -1538,6 +1539,10 @@ export function round(root, input, { skip = [] } = {}) {
   assertInside(root, endPath)
   writeFileSync(endPath, `${JSON.stringify(now)}\n`)
   const rounds = readdirSync(join(root, ROUNDS_DIR)).filter(f => /^round-\d+\.json$/.test(f)).length
+  try {
+    const skel = readFileSync(wsFile(root, SKELETON), 'utf8')
+    writeFileSync(pagesPath(root, input.round), `${JSON.stringify(headings(skel).map(p => pageHash(skel, p)))}\n`)
+  } catch { /* no skeleton: the next round has no baseline, every page is new */ }
   const { dir: record_dir } = writeRoundDir(root, input.round)
   return { round: input.round, rounds, stop_reason: stopReason, continue: cont, gaps, record_dir }
 }
