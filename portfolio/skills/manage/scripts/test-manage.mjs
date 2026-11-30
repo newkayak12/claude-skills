@@ -2177,13 +2177,13 @@ test('roles keeps apart archetypes that differ in the presence of small or pic',
   assert.deepEqual(rolesCheck(cat, null).groups.map(x => x.archetypes.map(a => a.id)), [['@s1'], ['@s2'], ['@s3']])
 })
 
-test('roles: a page kind in 대응 with no 필요 row is a problem, not matched against a need of zero', async () => {
+test('roles: a page kind in 대응 with no 필요 row is matched on the catalog alone, the need is the pages\'', async () => {
   const { rolesCheck } = await import('./manage.mjs')
-  const roles = '## 필요\n\n| 쪽 종류 | 글 | 목록 | 그림 |\n|---|---|---|---|\n| 표지 | 1 | 0 | 0 |\n\n## 대응\n\n| 쪽 종류 | @sN |\n|---|---|\n| 표지 | @s1 |\n| 덤 | @s2 |\n'
+  const roles = '## 대응\n\n| 쪽 종류 | @sN |\n|---|---|\n| 표지 | @s1 |\n| 덤 | @s9 |\n'
   const r = rolesCheck(CAT, roles)
-  assert.deepEqual(r.problems, ['no need row for 덤: add it to ## 필요'])
+  assert.equal(r.problems, undefined)
   assert.deepEqual(r.matched.map(m => m.kind), ['표지'])
-  assert.deepEqual(r.unmatched, [])
+  assert.match(r.unmatched[0].reason, /카탈로그에 없음: @s9/)
 })
 
 test('roles split: a need for a kind the archetype lacks lists the archetypes that have it', async () => {
@@ -2214,4 +2214,101 @@ test('roles command reads the workspace and refuses without a catalog', () => {
   writeFileSync(join(root, 'template', 'roles.md'), ROLES_MD)
   assert.equal(JSON.parse(run().stdout).matched.length, 3)
   rmSync(root, { recursive: true, force: true })
+})
+
+test('roles over: a page with more lists, pictures or text than its archetype has slots for', async () => {
+  const { rolesCheck, pageNeeds } = await import('./manage.mjs')
+  const skel = `## 1쪽 · @s1 · 표지
+글감: a/A1
+
+- 제목: 가
+- 부제: 나
+- 문제
+  - x
+- 역할
+  - y
+- 그림: 도식
+
+## 2쪽 · @s3 · 그림 둘
+- 부제: 다
+- 그림: 하나
+- 그림: 둘
+
+## 남은 검수
+
+- R1 3쪽: 아무 말
+`
+  assert.deepEqual([...pageNeeds(skel)].map(([k, v]) => [k, v.need]), [['s1 1쪽', { text: 2, list: 2, pic: 1 }], ['s3 2쪽', { text: 1, list: 0, pic: 2 }]])
+  const r = rolesCheck(CAT, null, skel)
+  assert.equal(r.over.length, 1)
+  const o = r.over[0]
+  assert.equal(o.page, 's1 1쪽')
+  assert.equal(o.archetype, '@s1')
+  assert.deepEqual(o.exceeds, ['list', 'pic'])
+  assert.deepEqual(o.holds, { text: 2, list: 1, pic: 0 })
+  assert.equal(o.options.split, null)
+  assert.deepEqual(o.options.with, { pic: ['@s3'] })
+  assert.equal(JSON.stringify(r).includes('recommend'), false)
+  // a page in slot form carries no bullets: nothing to compare
+  assert.equal(rolesCheck(CAT, null, '## 1쪽 · @s1 · 표지\ntext1: 가\n').over, undefined)
+})
+
+const histWs = () => {
+  const root = mkdtempSync(join(tmpdir(), 'manage-hist-'))
+  copies.push(root)
+  writeFileSync(join(root, 'deck.catalog.md'), `---\ntemplate_hash: abc123\n---\n${CAT}`)
+  return root
+}
+const put = (root, rel, text) => { mkdirSync(dirname(join(root, rel)), { recursive: true }); writeFileSync(join(root, rel), text) }
+
+test('roles history: both heading forms, weight by place, a template_hash of another template left out', async () => {
+  const { roles } = await import('./manage.mjs')
+  const root = histWs()
+  put(root, 'portfolio-skeleton.md', '## 1쪽 · @s1 · 표지 가\n\n- 제목: a\n\n## 2쪽 · @s2 · 본문 나\n\n## 3쪽 · @s2 · 본문 다\n')
+  put(root, 'snapshot/deck/deck-v1.0.0/portfolio-deck.mdx', '---\ntemplate_hash: abc123\n---\n\n## @s3 1쪽 · 글감: a/A1\n## @s2 2쪽\n')
+  put(root, 'snapshot/deck/deck-v0.9.0/portfolio-deck.mdx', '---\ntemplate_hash: zzz999\n---\n\n## @s1 1쪽\n## @s1 2쪽\n## @s1 3쪽\n')
+  put(root, '_archive/old/portfolio-deck.mdx', '---\ntemplate_hash: abc123\n---\n\n## @s3 1쪽\n')
+  put(root, 'snapshot/resume/resume-v1.0.0/resume-deck.mdx', '---\ntemplate_hash: abc123\n---\n\n## @s1 1쪽\n')
+  const r = roles(root)
+  const h = Object.fromEntries(r.history.map(x => [x.archetype, x]))
+  // @s1: only the unbound skeleton page (the other template's three pages and the resume are not counted)
+  assert.equal(h['@s1'].count, 1)
+  assert.equal(h['@s1'].weight, 1)
+  assert.deepEqual(h['@s1'].titles, ['표지 가'])
+  // @s2: two pages in the unbound skeleton, one bound page in the snapshot deck: the larger file, the heavier weight
+  assert.equal(h['@s2'].count, 2)
+  assert.equal(h['@s2'].weight, 2)
+  assert.deepEqual(h['@s2'].sources.map(s => [s.file, s.weight, s.pages]), [['snapshot/deck/deck-v1.0.0/portfolio-deck.mdx', 2, 1], ['portfolio-skeleton.md', 1, 2]])
+  // @s3: snapshot (2) over the archive (1), and the archive file kept as a source
+  assert.deepEqual(h['@s3'].sources.map(s => s.weight), [2, 1])
+  assert.deepEqual(r.history.map(x => x.archetype), ['@s2', '@s3', '@s1'])
+  assert.deepEqual(r.history_excluded.map(x => x.file), ['snapshot/deck/deck-v0.9.0/portfolio-deck.mdx'])
+  assert.equal(r.history.every(x => x.inCatalog), true)
+})
+
+test('roles history: the current deck weighs most when it names the catalog\'s hash', async () => {
+  const { roles } = await import('./manage.mjs')
+  const root = histWs()
+  put(root, 'portfolio-deck.mdx', '---\ntemplate_hash: abc123\n---\n\n## @s2 1쪽\n')
+  put(root, 'snapshot/deck/d/portfolio-deck.mdx', '---\ntemplate_hash: abc123\n---\n\n## @s3 1쪽\n')
+  const h = roles(root).history
+  assert.deepEqual(h.map(x => [x.archetype, x.weight]), [['@s2', 3], ['@s3', 2]])
+})
+
+test('roles with no history: the catalog\'s names and the user\'s notes are the basis, nothing crashes', async () => {
+  const { roles } = await import('./manage.mjs')
+  const root = histWs()
+  put(root, 'template/NOTES.md', '표지는 첫 쪽\n')
+  put(root, 'template/analysis.md', 'x')
+  put(root, 'portfolio-skeleton.md', '## 1쪽 · @s3 · 도식\n- 그림: a\n- 그림: b\n- 그림: c\n')
+  const r = roles(root)
+  assert.deepEqual(r.history.map(h => h.archetype), ['@s3'])
+  assert.equal(r.history[0].weight, 1)
+  rmSync(join(root, 'portfolio-skeleton.md'))
+  const none = roles(root)
+  assert.deepEqual(none.history, [])
+  assert.equal(none.history_excluded, undefined)
+  assert.deepEqual(none.basis.notes, ['template/NOTES.md'])
+  assert.deepEqual(none.basis.catalog.map(a => [a.id, a.title, a.layout]), [['@s1', '표지', 'A'], ['@s2', '같은 구성', 'A'], ['@s3', '그림 쪽', 'B']])
+  assert.deepEqual(r.over.map(o => o.page), ['s3 1쪽'])
 })

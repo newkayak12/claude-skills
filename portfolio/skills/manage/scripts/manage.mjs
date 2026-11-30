@@ -1755,6 +1755,53 @@ function mdTable(text, name) {
 }
 // what an archetype holds against a need: glyph slots (text + small), lists, pictures
 const holds = (c, n) => c.text + c.small >= n.text && c.list >= n.list && c.pic >= n.pic
+// options only, never a recommendation: other compositions that hold the need, and splitting the page.
+// Splitting divides a need by what the archetype holds, so it applies only to kinds it has; a kind it
+// has none of is listed with the archetypes that do have it (`with`), never divided by zero.
+function optionsFor(arch, n, base, skip) {
+  const per = c => c.text + c.small
+  const have = base ? { text: per(base.count), list: base.count.list, pic: base.count.pic } : null
+  const lacking = have ? ['text', 'list', 'pic'].filter(k => n[k] && !have[k]) : []
+  const split = have && !lacking.length && (have.text || have.list || have.pic)
+    ? { archetype: base.id, pages: Math.max(1, ...['text', 'list', 'pic'].filter(k => n[k]).map(k => Math.ceil(n[k] / have[k]))) }
+    : null
+  const withKind = Object.fromEntries(lacking.map(k => [k, arch.filter(a => (k === 'text' ? per(a.count) : a.count[k]) > 0).map(a => a.id)]))
+  return { other: arch.filter(a => !skip.includes(a.id) && holds(a.count, n)).map(a => a.id), split, ...(lacking.length ? { with: withKind } : {}) }
+}
+// What each skeleton page carries, counted from its top-level bullets: a bullet with nested lines is a
+// list, a bullet labelled as a figure a picture, any other bullet with a value a text. A page written
+// in slot form (`text1: …`) has no such bullets and is not counted.
+const FIGURE_LABEL = /^(그림|figure|picture)$/i
+export function pageNeeds(text) {
+  const out = new Map()
+  let cur = null
+  let item = null
+  const close = () => {
+    if (!item) return
+    if (item.label && FIGURE_LABEL.test(item.label)) cur.need.pic++
+    else if (item.children) cur.need.list++
+    else if (item.value) cur.need.text++
+    item = null
+  }
+  for (const l of text.replace(/^---\n[\s\S]*?\n---\n/, '').split('\n')) {
+    if (/^#{1,2}\s/.test(l)) {
+      if (cur) close()
+      const k = slideKey(l)
+      cur = k ? { need: { text: 0, list: 0, pic: 0 } } : null
+      if (k) out.set(k, cur)
+      continue
+    }
+    if (!cur) continue
+    const b = l.match(/^-\s+(.*)$/)
+    if (b) {
+      close()
+      const m = b[1].match(/^([^:：]{1,20})[:：]\s*(.*)$/)
+      item = m ? { label: m[1].trim(), value: m[2].trim(), children: false } : { label: '', value: b[1].trim(), children: false }
+    } else if (item && /^\s+\S/.test(l)) item.children = true
+  }
+  if (cur) close()
+  return out
+}
 export function readRoles(text) {
   const need = new Map(mdTable(text, '필요').map(r => [r[0], { text: Number(r[1]) || 0, list: Number(r[2]) || 0, pic: Number(r[3]) || 0 }]))
   const map = new Map(mdTable(text, '대응').map(r => [r[0], (r[1] || '').match(/@s\d+\b/g) || []]))
@@ -1780,31 +1827,35 @@ export function rolesCheck(catalogText, rolesText, skeleton = '') {
   const used = [...pages.keys()].map(k => ({ key: k, id: `@${k.split(' ')[0]}` }))
   const hasRoles = rolesText !== null && rolesText !== undefined
   const { need, map } = readRoles(hasRoles ? rolesText : '')
-  if (!hasRoles) out.problems = [`no ${ROLES}: the skill writes it (필요 and 대응 tables) before drafting; page kinds and skeleton @sK cannot be checked`]
+  if (!hasRoles) out.problems = [`no ${ROLES}: the skill writes its 대응 table from \`history\` and \`basis\` before drafting; page kinds cannot be matched`]
   const kinds = [...new Set([...need.keys(), ...map.keys()])]
   if (hasRoles) { out.matched = []; out.unmatched = [] }
   for (const kind of hasRoles ? kinds : []) {
-    if (!need.has(kind)) { (out.problems ||= []).push(`no need row for ${kind}: add it to ## 필요`); continue }
-    const n = need.get(kind)
+    // the 필요 table is the user's own minimum, read only when they wrote a row; the pages' own counts
+    // are checked below (`over`)
+    const n = need.get(kind) || { text: 0, list: 0, pic: 0 }
     const ids = map.get(kind) || []
     const missing = ids.filter(id => !byId.has(id))
     const short = ids.filter(id => byId.has(id) && !holds(byId.get(id).count, n))
     if (ids.length && !missing.length && !short.length) { out.matched.push({ kind, archetypes: ids }); continue }
     const reason = !ids.length ? '대응 없음' : missing.length ? `카탈로그에 없음: ${missing.join(', ')}` : `칸이 모자람: ${short.join(', ')}`
     // options only, never a recommendation: other compositions that hold it, and splitting the page
-    const fits = arch.filter(a => !ids.includes(a.id) && holds(a.count, n)).map(a => a.id)
     const base = byId.get(ids.find(id => byId.has(id)))
-    // splitting divides a need by what the archetype holds, so it applies only to kinds it has; a kind
-    // it has none of is listed with the archetypes that do have it (`with`), never divided by zero
-    const per = c => c.text + c.small
-    const have = base ? { text: per(base.count), list: base.count.list, pic: base.count.pic } : null
-    const lacking = have ? ['text', 'list', 'pic'].filter(k => n[k] && !have[k]) : []
-    const split = have && !lacking.length && (have.text || have.list || have.pic)
-      ? { archetype: base.id, pages: Math.max(1, ...['text', 'list', 'pic'].filter(k => n[k]).map(k => Math.ceil(n[k] / have[k]))) }
-      : null
-    const withKind = Object.fromEntries(lacking.map(k => [k, arch.filter(a => (k === 'text' ? per(a.count) : a.count[k]) > 0).map(a => a.id)]))
-    out.unmatched.push({ kind, need: n, reason, options: { other: fits, split, ...(lacking.length ? { with: withKind } : {}) } })
+    out.unmatched.push({ kind, need: n, reason, options: optionsFor(arch, n, base, ids) })
   }
+  // The pages are the need: a page that carries more lists, pictures or text than its archetype has
+  // slots for is a structure mismatch the user is asked about (the archetype is a ceiling).
+  const over = []
+  if (skeleton) {
+    for (const [key, p] of pageNeeds(skeleton)) {
+      const a = byId.get(`@${key.split(' ')[0]}`)
+      if (!a) continue
+      const have = { text: a.count.text + a.count.small, list: a.count.list, pic: a.count.pic }
+      const exceeds = ['text', 'list', 'pic'].filter(k => p.need[k] > have[k])
+      if (exceeds.length) over.push({ page: key, archetype: a.id, need: p.need, holds: have, exceeds, options: optionsFor(arch, p.need, a, [a.id]) })
+    }
+  }
+  if (over.length) out.over = over
   // outside the table: only with a 대응 table to be outside of
   if (hasRoles) {
     const mapped = new Set([...map.values()].flat())
@@ -1832,7 +1883,85 @@ export function roles(root) {
   try { rolesText = readFileSync(join(root, ROLES), 'utf8') } catch { /* the skill writes it */ }
   let skel = ''
   try { skel = readFileSync(wsFile(root, SKELETON), 'utf8') } catch { /* no skeleton yet */ }
-  return rolesCheck(cat, rolesText, skel)
+  const out = rolesCheck(cat, rolesText, skel)
+  const h = history(root, cat)
+  out.history = h.history
+  if (h.excluded.length) out.history_excluded = h.excluded
+  // what a page-kind match can lean on when no earlier deck says: the catalog's own names and the
+  // user's notes beside the template (the files the engine owns are left out)
+  let notes = []
+  try { notes = readdirSync(at(root, 'template')).map(f => f.normalize('NFC')).filter(f => /\.md$/.test(f) && `template/${f}` !== ROLES && `template/${f}` !== ANALYSIS && `template/${f}` !== NEXT_RENDER).sort() } catch { /* no template/ */ }
+  out.basis = {
+    history: h.history.length,
+    catalog: catalogSlots(cat).map(a => ({ id: a.id, title: a.title, layout: a.layout })),
+    notes: notes.map(f => `template/${f}`),
+  }
+  return out
+}
+
+// Every earlier use of an archetype in this workspace: the `## … @sK …` headings of the skeleton and
+// deck source now, in snapshot/ and in _archive/ (a heading is `## N쪽 · @sK · title` or `## @sK N쪽 · …`).
+// A file whose front matter names a different template_hash than the catalog is left out (another
+// template); one that names none is `unbound` and counts less. The engine reports, the skill decides.
+const HISTORY_FILE = /^(portfolio-)?(skeleton|deck)\.(md|mdx)$/
+const catalogHash = text => String(text).match(/^template_hash:[ \t]*(\S+)/m)?.[1] ?? null
+function historyFiles(root) {
+  const out = []
+  for (const rel of [SKELETON, DECK]) {
+    const p = wsFile(root, rel)
+    if (existsSync(p)) out.push({ path: p, rel: relative(root, p).normalize('NFC'), loc: 3 })
+  }
+  const walk = (dir, loc, depth) => {
+    let ents = []
+    try { ents = readdirSync(dir, { withFileTypes: true }) } catch { return }
+    for (const e of ents.sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      const p = join(dir, e.name)
+      if (e.isDirectory()) { if (depth < 6) walk(p, loc, depth + 1) } else if (HISTORY_FILE.test(e.name.normalize('NFC'))) out.push({ path: p, rel: relative(root, p).normalize('NFC'), loc })
+    }
+  }
+  walk(at(root, 'snapshot'), 2, 0)
+  walk(at(root, '_archive'), 1, 0)
+  return out
+}
+export function history(root, catText) {
+  const want = catalogHash(catText)
+  const by = new Map()
+  const excluded = []
+  for (const f of historyFiles(root)) {
+    let text
+    try { text = readFileSync(f.path, 'utf8') } catch { continue }
+    const fm = text.match(/^---\n([\s\S]*?)\n---\n/)
+    const have = fm ? catalogHash(fm[1]) : null
+    if (want && have && have !== want) { excluded.push({ file: f.rel, reason: `template_hash ${have} differs from the catalog's ${want}` }); continue }
+    const bound = Boolean(want && have)
+    const weight = bound ? f.loc : 1
+    const pages = new Map()
+    for (const l of text.split('\n')) {
+      const h = l.match(/^##\s.*?@(s\d+)\b/)
+      if (!h) continue
+      const title = l.replace(/^##\s*/, '').replace(/@s\d+/g, '').split('·').map(s => s.replace(/`/g, '').trim())
+        .filter(s => s && !/^\d+쪽$/.test(s) && !/^글감\s*:/.test(s))[0] || ''
+      const e = pages.get(`@${h[1]}`) || { pages: 0, titles: [] }
+      e.pages++
+      if (title) e.titles.push(title)
+      pages.set(`@${h[1]}`, e)
+    }
+    for (const [id, e] of pages) {
+      const a = by.get(id) || { archetype: id, count: 0, weight: 0, titles: [], sources: [] }
+      a.sources.push({ file: f.rel, weight, bound, pages: e.pages })
+      a.titles.push({ weight, titles: e.titles })
+      by.set(id, a)
+    }
+  }
+  const known = new Set(catalogSlots(catText).map(a => a.id))
+  const list = [...by.values()].map(a => {
+    a.sources.sort((p, q) => q.weight - p.weight || q.pages - p.pages)
+    const titles = [...new Set(a.titles.sort((p, q) => q.weight - p.weight).flatMap(t => t.titles))].slice(0, 3)
+    // one page counted once: the same pages repeat from file to file, so the most any one file holds
+    return { archetype: a.archetype, count: Math.max(...a.sources.map(s => s.pages)), weight: a.sources[0].weight, inCatalog: known.has(a.archetype), titles, sources: a.sources }
+  })
+  list.sort((p, q) => q.weight - p.weight || q.count - p.count || Number(p.archetype.slice(2)) - Number(q.archetype.slice(2)))
+  return { history: list, excluded }
 }
 
 export function sync(root, { write = false } = {}) {
