@@ -64,3 +64,4 @@ A value the user has not given stays empty and is asked once, never filled in.
 
 Written without a plugin install path (no version folder): the guide says `manage.mjs scaffold` and the skill gives its
 location. `layout` warns when CLAUDE.md or a `style/` file names `…/skills/<skill>/scripts/<file>` that does not exist.
+`deck.py shapes` maps a deck's shape names to slots for `place:`.

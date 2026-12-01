@@ -44,6 +44,68 @@ one result (the user's deck split one OMS project into a rate-limit chapter and 
 - **A 확정사실 ban on wording bans the sentence, not the item** ("재발 방지가 장애를 키웠다" is
   banned; the 4 recurrence fixes still lead the incident chapter).
 
+## Select detail (SKILL.md step 2)
+
+- **Whose eyes first.** With noah tools attached (`noah_persona`, `noah_search`), read the user's
+  values and career stances before scoring (persona-values-and-drives, the `career` domain: what
+  they want to be hired for, what they refuse to claim) and cite the note in 이유; without noah,
+  the `확정사실.md` quotes stand in.
+- **The 대표 is the `> 장면:` line** (material step 1b, verified there). The 이유 says first what it
+  shows about how the person judges; the user's own table reads "본인 안이 리뷰에서 바뀐 경위",
+  "본인 설계 결함 공개", "역전 조건 공개".
+- **B and C items are not rows:** they support the page their A item leads, cited there (the user's
+  own table: 27 A items → 14 본문, 8 부록).
+- **A held-back number never moves an item out of the body by itself:** when the scene stands in
+  words, the item stays where its scene puts it (the user kept 05/A5 in the body with its numbers
+  out). An item whose scene is still an open question is selected on its latest 정정, not excluded.
+- **Surplus.** When a chapter has more passing items than its pages can lead, the surplus goes to
+  부록, never 제외 by the writer; which ones lead is one question to the user (`questions --add`),
+  since only they know which of their work to show (three runs split 01/A5, A6, A7 among 본문,
+  부록 and 제외; the user's reason for A7 — "사내 활동은 안쓰는게 낫고" — is in no workspace file).
+- **Four questions in the 이유:** does it help this person (a number that reads badly — 149 routine
+  on-call requests — is written `안 씀: 149건` and shown nowhere, not as context or in a figure
+  either), what strength does it show, what is measured, what earns qualitative credit (a decision,
+  a trade-off, a lesson). An item that only looks impressive and answers none is `제외` (user,
+  2026-11-22: "AI가 하는 전형적인 '좋아보이는거 가져오기'"); 부록 items pass the same bar.
+- **Body and appendix.** The body is for chapters with a measured result. A project with no result
+  yet (in QA, not measured), design documents, scope analyses and systems built without use go to
+  부록, where the document itself is the evidence — never dropped for lacking a result. Keep the
+  부록 at least as many pages as the workspace's last deck (the user, 2026-11-23, on a build that
+  put 27 items in the body and cut the 부록 from 8 attachments to 4: "첨부 양이 줄었네").
+- **`fact_only` figures** that are results are carried into their item before drafting (`material
+  update` from the analysis note or skeleton line that gives the base, or the 확정사실 line); three
+  runs asked what 98.1% was, its base sat in the user's skeleton notes (2026-11-25).
+
+## Draft detail (SKILL.md step 3)
+
+- **Roles.** Without `template/roles.md`, write it from `history` (the earlier decks' use, by count
+  and source), else the catalog and notes in `basis`, and give the reason where it differs from
+  `history`; the pages' own counts are the need; only `over` and `unmatched` go to the user once,
+  the answer in `확정사실.md`. A heading without `@sK` matched nothing in `sync` and `verify-build`
+  (bench29a).
+- **Chapter by chapter.** The user: "작은 단위로 작성-퇴고 나중에 모아서 진행" (2026-11-24). The
+  whole-deck reviewer checks what spans chapters: contents vs titles, one cover archetype, appendix
+  size, figure forms by page role. Third-round findings go under `## 남은 검수`; `docs/확인할-것.md`
+  holds only facts the user alone knows (a ratio's base, what "2건" names); a grade, title or
+  placement the material settles is decided and written, never asked.
+- **Cites.** A ledger item is `NN_프로젝트/A1`, never a README or index; a fact only `확정사실.md`
+  holds needs no cite. The `[확인 필요]` marker stays in the skeleton only: the deck source carries
+  the sentence without the unconfirmed part, or drops the footnote or cell (`final-check` refused
+  two on bench29a's slides).
+- **Rounds build.** The user's standing word: "결과물도 검증하고, 더 빌드해보자".
+- **`no_figure`.** `claims` offers the results, results first. A page of reasons with no number lost every such pair in a blind bench
+  (2026-11-21). Take the offered result, not a count of parts; a figure 확정사실 rules out is
+  replaced by another measured one, never by a vaguer sentence; an offered figure that is no result
+  for this reader goes on the item's 선정.md row as `안 씀: <figure>`, never swapped for a test or
+  scale count (a run put "9건" to pass and the reviewer flagged it as scale, 2026-11-25).
+- **Covers.** Every project cover uses the same cover archetype and carries period, role and team,
+  and a contribution only as `확정사실` states it, never asserted. Its subtitle names the concrete
+  problem (`502 응답`, not `일부 요청이 실패`). A one-person side project leaves team and contribution
+  out (user: "개인이 뭐해요");
+  a bench lost the side project's cover for dropping them (2026-11-22). A cover cites its chapter's
+  items, and its tech-stack table names only technologies those items name (bench17 listed AWS ECS
+  and Datadog on an uncited cover).
+
 ## Resume
 
 A resume cites a subset of the deck's 본문, never an item the deck left out. Per chapter keep the
