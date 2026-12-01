@@ -22,7 +22,13 @@ order under "teams plugin bugs".
 
 ### portfolio flow — own session (design: `_repo/docs/plans/2026-10-30-portfolio-flow.md`)
 
-183. **portfolio manage: rewrite to ~70% and one clean end-to-end check**
+183. **portfolio manage: one clean end-to-end check, and the gaps the rewrite run showed**
+    - Rewrite shipped 2026-12-02 (`a508eb53`): SKILL.md 24.6KB/250 → 17.2KB/198, detail moved to
+      `references/principles.md` § Select/Draft detail; one real chapter run (clean copy) closed on a
+      clean third review, roles followed `history`. Left (seen in that run, older than the rewrite):
+      step 2 `fail` does not stop step 3; step 3 can pass after one chapter; roles.md format lives only
+      in the engine comment; "the rules below" undefined without 판정기준.md; writer subagents' tools
+      unstated (one edited with Python); `selection` calls a B item "grade-A lead item".
     - Why: 2026-11-26~12-01 session (template-read `roles`, chapter write/review split, `chapter-review`
       gate, roles history/over shipped `78e82a67`…`051a3877`). User: "너무 모든걸 다하고 완벽할 수
       없어서 적당히". manage SKILL.md is 250 lines / 23KB with dated reason brackets.
