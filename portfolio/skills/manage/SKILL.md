@@ -37,40 +37,39 @@ Engine, run from the workspace root: `node ${CLAUDE_PLUGIN_ROOT}/skills/manage/s
 CLAUDE.md               the guide every session loads: these names, `scaffold` first
 portfolio-skeleton.md   the portfolio design: every wording change starts here (`version: vX.Y.Z` on top)
 portfolio-deck.mdx      its build source (output: build/deck.pptx)
-resume-skeleton.md      the resume design (step 9); resume-deck.mdx its build source
+resume-skeleton.md      the resume design; resume-deck.mdx its build source
 template/               template.pptx, resume template (.docx), NOTES.md, analysis.md (step 5), next-render.md (step 7)
 deck.catalog.md         slot ids and character budgets — regenerated only
 build/                  deck.pptx, deck.pdf, resume.docx, resume.pdf, pages/ — regenerated
 snapshot/               skeleton-vX.Y.Z/, deck/deck-vX.Y.Z/, scores/, render/deck-vX.Y.Z/ (pages/, 검토.md), README.md;
                         rounds/round-NN/ = one round's record
 stable/                 YYYY-MM-DD-skeleton-vX.Y.Z/ frozen baseline; never edited
-style/                  문체.md 표기규칙.md 레이아웃.md 이력서-서식.md — the user's fixed rules
+style/                  문체.md 표기규칙.md 레이아웃.md 이력서-서식.md — fixed rules
 consensus/ decisions/   debate transcripts kept unedited; decisions `NN-<topic>.md`
-analysis/ feedback/     the user's raw archive (read-only); one `feedback` review a day
+analysis/ feedback/     raw archive (read-only); `feedback` reviews
 sources/                material/<id>/ items, or a ledger NN_프로젝트/A1….md; 선정.md (step 2 — the one place an exclusion lives)
 docs/확정사실.md        settled facts, corrections; `## 서술 기준` and `## 구조` lines no check raises again — read before any work
 docs/확인할-것.md       questions a round could not settle (`questions`)
 _archive/               old plans and deck backups, moved here, never deleted
 ```
 
-These names are the contract: a new file takes its name from this tree; older names are `legacy` (`layout`),
+These names are the contract: a new file takes its name from this tree; older names are `legacy`,
 renamed by `scaffold` (`references/workspace.md`). Page headings: `## N <title>` or `## N쪽 · <title>`, one per page
 (appendix too). A `# ` heading bounds a block that moves with its pages. History lines stay as written.
 
 ## Process
 
-Nine steps, in order; a round may start again at 2 or 4 (step 8 says where); 9 once the deck is done.
+Nine steps, in order; a round may start again at 2 or 4; 9 once the deck is done.
 Steps 1-7 run as one harness-shaped pass, n times (n from the user, default 2): plan the round
 → criteria per step (`step`) → do → check (a command, else a judge that is not the actor) → gate
 (`step`) → `round`, over the whole deck. `feedback` runs every round after step 7 from the main
 context, `intake` takes its findings; the loop stops at `round`'s `continue: false`.
 A step that could not run is `skipped` with its reason, never pass (`rounds.md`).
 
-**The round's record** (`round` writes `snapshot/rounds/round-NN/`; `references/workspace.md`): noah (the
-user's proxy) gives its verdict every round in `noah.md`, apart from the panel.
+**The round's record** (`round` writes `snapshot/rounds/round-NN/`; `references/workspace.md`): noah gives its verdict every round in `noah.md`, apart from the panel.
 Every edit in `report.md` carries its source (feedback priority | panel | noah), the evidence file and the reason; a
 finding not used says why; "사용자가 정할 구조" lists what only the user decides. Run `round-check --round N` before
-reporting. Each question the round could not settle goes to `questions --add --text … --page N`; `questions --read`
+reporting. Each unsettled question goes to `questions --add --text … --page N`; `questions --read`
 returns the answered ones: do not ask again. A baseline is frozen with `snapshot --stable --note …`.
 
 **Which gates block.** Structure only: the order of pages and what goes in or out (step 2's table, step 3's
@@ -97,23 +96,23 @@ source, the snapshot) goes ahead on the proposal, reported under "기본값으�
    body by itself; a scene that is an open question is selected on its latest 정정. The body is for chapters
    with a measured result (`selection` flags a project with none: it goes to 부록); a project with no result
    yet, design documents, scope analyses and systems built without use go to 부록, never dropped; keep the 부록
-   at least as many pages as the last deck. Propose the table (structure: asked). Mark each item `material log
+   at least as many pages as the last deck's. Propose the table (structure: asked). Mark each item `material log
    --id <id> --note "선정: <쓰임>" --status selected|excluded --later-step manage`. An exclusion lives only
    here, not in `확정사실.md`. `selection` reads the table back; its `fact_only` results are carried into
    their item first (`material update`). Where 확정사실 lines differ, the later date wins, never asked.
 3. **Draft.** A new skeleton or a new project's chapters → write from the `본문`/`부록` items only: one
    project as why → the user's role and decision → result; strengths chosen from the evidence.
-   **Roles first:** `roles` checks `template/roles.md` (page kind → `@sK`; `references/principles.md` § Draft detail); only `over` and `unmatched` go to the user once, answer in `확정사실.md`; every page heading then names its archetype, `## N쪽 · @sK · 제목` (without it `sync` and `verify-build` match nothing).
+   **Roles first:** `roles` checks `template/roles.md` (page kind → `@sK`; from `history` (earlier decks' use), else catalog and notes in `basis`, reason where it differs; `references/principles.md` § Draft detail "Roles"); only `over` and `unmatched` go to the user once, answer in `확정사실.md`; every page heading then names its archetype, `## N쪽 · @sK · 제목` (without it `sync` and `verify-build` match nothing).
    **The session only coordinates; one chapter at a time, closed before the next.** A new writing subagent gets that chapter's items, `확정사실.md` and the roles table and writes its cover, pages and results page; `claims` runs on it; a new reviewer subagent gets only that chapter, its cited items, `확정사실.md` and
    the rubric (`판정기준.md`, else the rules below) and returns findings, one per line starting with an ID (R1…), or `없음`.
-   Record each review: `chapter-review --round N --chapter K --pages A-B --mode subagent|single-context --findings <file>`.
+   Record each review: `chapter-review --round N --chapter K [--pages A-B] --mode subagent|single-context --findings <file>` (`--pages` on a chapter's first review only; refuses chapter K+1 before K closes and a fourth review; a self-review records `single-context`).
    A fix goes to a new writing subagent with the findings, never a continued one. A chapter closes with no findings or after three reviews; the
    first review walks every rubric rule against every page; later ones check the edits only.
-   Third-review findings are not edited but listed under `## 남은 검수`; `docs/확인할-것.md` holds only facts the user alone knows; a grade, title or placement the material settles is decided and written, never asked
+   Third-review findings are listed, not edited, under `## 남은 검수`; `docs/확인할-것.md` holds only facts the user alone knows; a grade, title or placement the material settles is decided and written, never asked
    (`references/principles.md` § Chapters, § Draft detail). Assemble after the last chapter, then a separate agent reviews the
-   whole once for what spans chapters; `step` passes step 3 only when every chapter is closed and unchanged since its last review. Each page that carries a figure or a reason cites its items on one line under its heading, `글감: <id>, <id>`; a reason the item does not give is written `[확인 필요: …]`, never filled in, and the marker stays in the skeleton only (the deck source drops the sentence's unconfirmed part, footnote or cell).
+   whole once for what spans chapters; `step` gates step 3 on every chapter closed and unchanged since its last review. Each page that carries a figure or a reason cites its items on one line under its heading, `글감: <id>, <id>`; a reason the item does not give is written `[확인 필요: …]`, never filled in, and the marker stays in the skeleton only (the deck source drops the unconfirmed part, footnote or cell).
    The draft ends with `claims`: each problem fixed (a `제외` item's lines go) or left `[확인 필요]`; a `no_figure`
-   page gets the result the reader needs (§ Draft detail). Every project cover uses the same cover archetype, carries period, role and team (§ Draft detail), and cites its chapter's items. Structure (blocks, order, body vs appendix) is asked; wording is not. A written
+   page gets the result the reader needs. Every project cover uses the same cover archetype, carries period, role and team (covers, `no_figure`: § Draft detail), and cites its chapter's items. A written
    item is marked `material log --id <id> --note "skeleton <N>쪽" --status written --later-step manage`
    (ledger: `material ledger-log --item <NN_프로젝트/A1>`; the ledger is never moved or rewritten).
 4. **Revise, from several viewpoints.** `claims` first (each problem is an edit; `본인 확인` stays),
@@ -172,7 +171,7 @@ Always, portfolio and resume alike:
 1. 본인만 답할 수 있는 것만
 
 이번 라운드 <나아짐 | 나빠짐 | 섞임 | 그대로> — 항목: 이전 → 지금 (떨어진 항목은 이전 문구도)
-확인한 것 (템플릿이나 원재료를 고쳤을 때: 백업 위치, check 결과)
+확인한 것 (템플릿·원재료를 고쳤으면: 백업 위치, check 결과)
 
 claims: 문제 <n> (종류별 n) · 본인 확인 <n> · 덱에 없는 성과 <n>
 renumber/verify: <changes, warnings, problems | 안 함> · sync: <빠진 n · 다른 n> · deck check: <warnings | 안 함> · build: <함> · verify-build: <빠진 문구·각주·그림 파일 n> · render: <함 | 안 함>
@@ -194,6 +193,6 @@ Not built → the built files are older. A remark read one way → say the readi
 
 ## Related Skills
 
-- `material` — step 1; `feedback`, `pattern`, `rewrite`, `mock-interview` — steps 4, 8; `write:like-me` — voice
+- `material` — step 1; `feedback`, `pattern`, `rewrite`, `mock-interview` — steps 4, 8; `write:like-me`
 - `deck-builder` — steps 5-7; `resume-builder` — step 9; `render-review` — step 7, resume render;
-  `write:diagram` — figures; `job-application-workflow` — the whole application; `references/principles.md`
+  `write:diagram`; `job-application-workflow`; `references/principles.md`
