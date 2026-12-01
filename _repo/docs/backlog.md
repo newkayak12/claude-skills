@@ -97,7 +97,7 @@ toasts).
 
 ### session plugin
 
-168. **smart-compact compacts again, keeps the handoff, saves tokens, and measures itself** — in E-a1a38ad2
+168. **smart-compact compacts again, keeps the handoff, saves tokens, and measures itself** — in E-420bb8ef
    - 2026-11-28 16d016be (E-2c20bbed, gate 91): bridge file written (ranged last-message read for the uuid), PreCompact reuses the handoff; real interactive run 172142 → 38001 tokens; the 4 band tests fixed (845/0). Left: precompute reuse never matches live (key "<n>:"), an org-policy install proper, calibrate via a scratch --settings so /smart-compact N cannot touch ~/.claude/settings.json.
    - E-c2c146f3 (2026-11-25, L, ~$39 of $50, partial, merged by hand e30a1c96): pre-write once per compaction epoch, reuse in session.compact, pending charge, engine-compaction recap, per-arm log, bare /smart-compact regression tests. Left: the bridge file is still never written (D1 rejected 72/85/88 — the package said "write no bridge until proven"), so PreCompact under the org policy still has nothing to read; the live run; 4 session tests fail on main too ("start band, retro and recap rows", all four surfaces).
    - E-1f93da92 (2026-11-24, L, $27.44 of $25, partial): P1 shipped (PreCompact command hook reads a written handoff through a bridge file contract, f4fc61e3 cherry-picked). Left: P2, the mod side — pre-write on turn.complete near the threshold, writing the bridge file, reuse in session.compact, pending-charge accounting, noteTurnTokens keeping the recap after an engine compaction, off-arm summarizer usage, the live run. Plan: `.teams_output/team/E-1f93da92/10-prd-F1.md` (F1-AC-1..39).
@@ -285,7 +285,7 @@ ahead of the order above.
      Same for a size-S task (seen 2026-11-05 on E-1140cdb9: 17% while SG1 was implemented and under
      test): progress comes from the harness run's `now.json` and subgoals (`SG1 test · 1/2`), with a test.
 
-130. **teams spends less per task: model per stage, lean driver sessions, a default budget** — QA rerun 2026-11-22 (E-67ce8b70, gate 92): model per stage, the models override and the node-start model are all under tests (73/73); a fresh driver starts at 50,427 tokens, target 20k missed (12 plugins and 95 skills still load). Shipped `a37c7f33` by E-e9e7a45b (2026-11-13, L, $56.07 of $80; see Sprints). Left:
+130. **teams spends less per task: model per stage, lean driver sessions, a default budget** — in E-96028487; QA rerun 2026-11-22 (E-67ce8b70, gate 92): model per stage, the models override and the node-start model are all under tests (73/73); a fresh driver starts at 50,427 tokens, target 20k missed (12 plugins and 95 skills still load). Shipped `a37c7f33` by E-e9e7a45b (2026-11-13, L, $56.07 of $80; see Sprints). Left:
    - 2026-11-28 (E-a4504c64, gate 90): A1-A8 already on main, no change. Left R1 start context under 20k (33-35k), R2 real-L cost comparison ($50+, hours), R3 global CLAUDE.md and unrelated plugins still load into drivers (no flag short of --bare).
    - QA-F1 (model per stage) never finished: the disk filled, its run file was lost (card 129 item 7).
      D1 (tm_open `models` override dropped on the broker adapter path) shipped `0160b5bf` by E-fadb773c
@@ -367,7 +367,7 @@ ahead of the order above.
      node's brief; per-session call count and peak context recorded in the ledger; the real L task shows
      a lower peak context and cost per package than E-258fa3e5.
 
-105. **Repo-wide pane and one viewer: UI look and the loose ends** — code defects in E-03e2e513; cards 105 and 106 shipped 2026-10-30 in
+105. **Repo-wide pane and one viewer: UI look and the loose ends** — in E-8dddc8a3; code defects in E-03e2e513; cards 105 and 106 shipped 2026-10-30 in
    - 2026-11-28 (E-cb49cdf5): no code left; the only open line is the user approving the 190/110 captures.
     E-f53a8434 (`32db1917`; goal gate 92; teams 1658/1660 with 2 skips, plugin test 423/423; real run: two
     scratch tasks, one viewer port, 31 ok)
@@ -436,7 +436,7 @@ Design: `_repo/docs/plans/2026-11-19-knowledge-*` (PRDs F1–F4, shipped in know
 
 ### Skeleton and length (one card per skill, next edit)
 
-120. **Every skill optimized: length, trigger accuracy, script speed, code quality — one plugin per Sprint**
+120. **Every skill optimized: length, trigger accuracy, script speed, code quality — one plugin per Sprint** — teams part (b) in E-96ab2bdd
     - 2026-11-30 teams (a) done (E-24099f2b, gate 90): 15 teams SKILL.md 1646 → 1338 lines, 7 still over 84 with reasons (orchestrate 175: gate sentences and byte-frozen loop.md); plugin description 528 → 360 chars; routing probe EN+KR no drop beyond noise; suite 2895/0. Left: re-cut orchestrate/develop/document/plan once kept.mjs credits shared references; the 3 teams-mounted skills outside teams/; Sprints (b)-(d).
     - 2026-11-30 teams (b) already shipped (85175bbc, taskmanager.mjs a 71-line facade over 14 modules); (c) skipped — graph is stable, no change; (d) done (E-3939025a, gate 90): stream read memo, pid liveness memo, one task.json read less on tm_next — warm tm_status{L} 103 → 9 ms, daemon tick 19 → 4 ms; left: view --once driver-stream parsing at scale (C6) not reduced.
     - Why: user, 2026-11-02: "전체적으로 최적화가 필요해보임 모든 스킬", asked what by: "셋 다 + 코드
