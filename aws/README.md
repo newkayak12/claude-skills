@@ -3,8 +3,10 @@
 **English** · [한국어](KOR.md)
 
 Read-only AWS CLI access: one MCP server (`readonly-aws`) with five tools (`profile`, `profile_save`,
-`login`, `logout`, `query`) and four skills that drive them. macOS only. It uses an IAM user's username and password with an
-optional MFA session; roles and AssumeRole are not supported.
+`login`, `logout`, `query`) and four skills that drive them. macOS only. With AWS CLI 2.32+ it signs in through the browser
+(`aws login`: your console username, password and MFA, typed in the browser; the CLI keeps the temporary credentials
+fresh, kept in the server's own config dir, never `~/.aws`). An older CLI uses an IAM access key id and secret with an
+optional MFA session; a console login item is refused there. Roles and AssumeRole are not supported.
 
 | Skill | Does |
 |---|---|

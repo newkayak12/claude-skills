@@ -7,7 +7,7 @@
 // reaches is the six-digit code of get-session-token (the CLI has no other channel for it).
 // ctx may carry dialog(prompt), op {readItem, otp}, sleep(ms) and an exec override (argv, env).
 import { ok, err, header, defineTool } from './contract.mjs';
-import { execAws, childEnv } from './awsexec.mjs';
+import { execAws, childEnv, consoleEnv, resolveAws } from './awsexec.mjs';
 import { keyAccount } from './keychain.mjs';
 import { assertName, assertRegion, assertAccount, assertOpRef, maskRef } from './profiles.mjs';
 import { hiddenDialog } from './dialog.mjs';
@@ -54,6 +54,8 @@ function deps(ctx) {
     sleep: ctx.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms))),
     runAws: ctx.exec ?? execAws,
     env: ctx.env ?? process.env,
+    // tests that stub exec get the access-key path unless they pass resolveAws
+    resolve: ctx.resolveAws ?? (ctx.exec ? () => ({ bin: 'aws', login: false, found: [] }) : resolveAws),
     secrets: [], // values this call handled; scrubbed from any message
   };
 }
@@ -69,10 +71,27 @@ async function aws(d, argv, creds, region) {
   }
 }
 
-async function whoami(d, creds, region) {
-  const r = await aws(d, ['sts', 'get-caller-identity', '--output', 'json'], creds, region);
+const KEY_ID_RE = /^(AKIA|ASIA)[A-Z0-9]{12,}$/;
+// The access-key path signs calls with a key id and secret. A console login (an email or IAM user name
+// and its web password) can never sign one, so it is caught here instead of as InvalidClientTokenId.
+function assertKeyPair(keys) {
+  if (!KEY_ID_RE.test(String(keys?.AccessKeyId ?? '').trim())) {
+    throw new Fail('this username is not an access key id (AKIA…/ASIA…): a console username and password cannot sign CLI calls. Upgrade the aws CLI to 2.32 or later (brew upgrade awscli) for browser sign-in, or store an access key id and secret instead; nothing saved');
+  }
+}
+
+async function runEnv(d, argv, env, opts) {
+  try {
+    return await d.runAws(argv, env, opts);
+  } catch (e) {
+    throw new Fail(e?.code === 'ENOENT' ? 'aws CLI not installed → aws:login installs it' : 'aws CLI could not run');
+  }
+}
+
+async function whoami(d, creds, region, env) {
+  const r = env ? await runEnv(d, ['sts', 'get-caller-identity', '--output', 'json'], env) : await aws(d, ['sts', 'get-caller-identity', '--output', 'json'], creds, region);
   if (r.timedOut) throw new Fail('aws sts get-caller-identity timed out');
-  if (r.code !== 0) throw new Fail(`AWS rejected the username and password (${awsCode(r.stderr) ?? `exit ${r.code}`})`);
+  if (r.code !== 0) throw new Fail(`AWS rejected the ${env ? 'browser sign-in' : 'username and password'} (${awsCode(r.stderr) ?? `exit ${r.code}`})`);
   const id = safeJson(r.stdout);
   if (!/^\d{12}$/.test(String(id?.Account ?? ''))) throw new Fail('sts get-caller-identity returned no account id');
   return id;
@@ -188,6 +207,28 @@ export const login = defineTool({
       const hasItem = args?.item !== undefined;
       if (hasVault !== hasItem) throw new Fail('vault and item go together');
 
+      // Browser sign-in whenever an installed aws CLI supports `aws login`; the access-key path below
+      // runs only on an older CLI.
+      const cli = d.resolve({ env: d.env });
+      if (cli.login) {
+        const env = consoleEnv(profile, region, d.env);
+        const r = await runEnv(d, ['login', '--profile', profile, '--region', region], env, { timeoutMs: 300_000, bin: cli.bin });
+        if (r.timedOut) throw new Fail('browser sign-in was not finished within 5 minutes; nothing saved. Run aws:login again and finish the sign-in in the browser');
+        if (r.code !== 0) {
+          const last = String(r.stderr ?? '').trim().split('\n').pop() || `exit ${r.code}`;
+          throw new Fail(`aws login failed: ${last}; nothing saved`);
+        }
+        const identity = await whoami(d, null, region, env);
+        const expected = args?.account ?? old?.account;
+        if (expected && expected !== identity.Account) {
+          throw new Fail(`account mismatch: profile ${profile} is for account ${expected}, the browser sign-in is account ${identity.Account}; nothing saved`);
+        }
+        account = identity.Account;
+        if (args?.account !== undefined && args.account !== old?.account) profiles.upsert(profile, { account: args.account, region });
+        const entry = profiles.recordLogin(profile, { identity, label, region, method: 'console' });
+        return ok([head(), `logged in: profile ${profile}, label ${entry.label}`, `sign-in: browser (aws login, ${cli.bin})`, 'session expiry: kept fresh by aws login (sign in again when it asks)'].join('\n'));
+      }
+
       const serial = args?.mfa_serial ?? old?.mfa_serial;
 
       // Where the keys come from: an explicit 1Password reference, the saved one, the stored keys, else
@@ -202,6 +243,7 @@ export const login = defineTool({
       let written = false;
       if (ref) {
         keys = await d.op.readItem(ref.vault, ref.item);
+        assertKeyPair(keys);
       } else {
         keys = parseKeys(await keychain.get(keyAccount(profile)));
         if (!keys) {
@@ -216,6 +258,7 @@ export const login = defineTool({
           keys = { AccessKeyId: String(id).trim(), SecretAccessKey: String(secret).trim() };
           if (!keys.AccessKeyId || !keys.SecretAccessKey) throw new Fail('an empty answer was given; nothing stored');
           d.secrets.push(keys.AccessKeyId, keys.SecretAccessKey);
+          assertKeyPair(keys);
           await keychain.set(keyAccount(profile), b64(keys));
           written = true;
         }
@@ -238,7 +281,7 @@ export const login = defineTool({
       }
       account = identity.Account;
       if (args?.account !== undefined && args.account !== old?.account) profiles.upsert(profile, { account: args.account, region });
-      const entry = profiles.recordLogin(profile, { identity, label, region, mfa_serial: args?.mfa_serial, op: ref ?? undefined });
+      const entry = profiles.recordLogin(profile, { identity, label, region, mfa_serial: args?.mfa_serial, op: ref ?? undefined, method: 'keys' });
 
       let expiry = 'none';
       if (serial) {
@@ -280,6 +323,11 @@ async function ensure(profile, ctx) {
     assertName(profile);
     const e = profiles.get(profile);
     if (!e) return notLoggedIn('unknown profile');
+    if (e.method === 'console') {
+      const cli = d.resolve({ env: d.env });
+      if (!cli.login) return notLoggedIn('it was signed in with aws login, which no installed aws CLI supports now (needs 2.32+)');
+      return { env: consoleEnv(profile, e.region, d.env), region: e.region, bin: cli.bin };
+    }
     const status = await profiles.sessionStatus(profile);
     if (status !== 'none' && status !== 'expired') {
       const s = await profiles.getSession(profile);

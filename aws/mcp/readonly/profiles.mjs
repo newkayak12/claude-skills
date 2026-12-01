@@ -157,6 +157,7 @@ export function createProfiles({ dir = configDir(), keychain, now = () => Date.n
     // nothing is migrated or deleted.
     async keySource(name) {
       const e = need(name);
+      if (e.method === 'console') return 'browser';
       if (isOpRef(e.op)) return '1password';
       if (e.op === true) return (await legacyRef(keychain, name)) ? '1password' : 'none';
       return (await keychain.has(keyAccount(name))) ? 'keychain' : 'none';
@@ -164,7 +165,7 @@ export function createProfiles({ dir = configDir(), keychain, now = () => Date.n
     // Saved after a successful get-caller-identity. Settings not passed stay as they were; the label
     // defaults to the account id. Saved label, account, mfa_serial and op object are never erased: a
     // boolean op never replaces an object, and a saved account that is not the identity's is refused.
-    recordLogin(name, { identity, label, region, mfa_serial, op } = {}) {
+    recordLogin(name, { identity, label, region, mfa_serial, op, method } = {}) {
       assertName(name);
       if (!identity?.Account) throw new Error('login needs the identity from sts get-caller-identity');
       const old = all()[name];
@@ -181,6 +182,7 @@ export function createProfiles({ dir = configDir(), keychain, now = () => Date.n
         account: identity.Account,
         ...((mfa_serial ?? old?.mfa_serial) ? { mfa_serial: mfa_serial ?? old.mfa_serial } : {}),
         op: op && typeof op === 'object' ? assertOpRef(op) : (saved ?? op ?? old?.op ?? false),
+        ...((method ?? old?.method) === 'console' ? { method: 'console' } : {}),
       };
       write(profilesFile, { profiles: { ...all(), [name]: entry } });
       if (!self.active()) self.setActive(name);
@@ -206,6 +208,7 @@ export function createProfiles({ dir = configDir(), keychain, now = () => Date.n
     // The cached Expiration, `none` (no MFA serial: long-term keys, no session), or `expired`.
     async sessionStatus(name) {
       const e = need(name);
+      if (e.method === 'console') return 'aws-login';
       if (!e.mfa_serial) return 'none';
       const s = await self.getSession(name);
       const t = s?.Expiration ? Date.parse(s.Expiration) : NaN;

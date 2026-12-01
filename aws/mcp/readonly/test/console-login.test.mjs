@@ -1,0 +1,87 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { parseVersion, resolveAws, consoleEnv } from '../awsexec.mjs';
+import { login, ensureSession } from '../login.mjs';
+import { createProfiles } from '../profiles.mjs';
+
+const memKeychain = () => {
+  const m = new Map();
+  return { get: async (k) => m.get(k) ?? null, set: async (k, v) => void m.set(k, v), del: async (k) => void m.delete(k), has: async (k) => m.has(k) };
+};
+const text = (r) => r.content.map((c) => c.text).join('\n');
+
+test('parseVersion reads aws --version', () => {
+  assert.deepEqual(parseVersion('aws-cli/2.42.7 Python/3.15.2 Darwin/27.0.0'), [2, 42, 7]);
+  assert.equal(parseVersion('nope'), null);
+});
+
+test('resolveAws picks the newest CLI that supports aws login, else the first on PATH', () => {
+  const env = { PATH: '/usr/local/bin:/opt/homebrew/bin' };
+  const exists = ['/usr/local/bin/aws', '/opt/homebrew/bin/aws'];
+  const r = resolveAws({ env, versionOf: (b) => (b.startsWith('/opt') ? 'aws-cli/2.42.7' : 'aws-cli/2.22.3'), exists: (b) => exists.includes(b) });
+  assert.equal(r.login, true);
+  assert.equal(r.bin, '/opt/homebrew/bin/aws');
+  const old = resolveAws({ env, versionOf: () => 'aws-cli/2.22.3', exists: (b) => exists.includes(b) });
+  assert.equal(old.login, false);
+  assert.equal(old.bin, '/usr/local/bin/aws');
+});
+
+test('consoleEnv keeps the CLI config and login cache in the server dir, with no keys', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'awsro-'));
+  const env = consoleEnv('prod', 'ap-northeast-2', { AWSRO_CONFIG_DIR: dir, PATH: '/bin', HOME: '/h' });
+  assert.equal(env.AWS_PROFILE, 'prod');
+  assert.equal(env.AWS_CONFIG_FILE, join(dir, 'console-config'));
+  assert.equal(env.AWS_LOGIN_CACHE_DIRECTORY, join(dir, 'login-cache'));
+  assert.equal(env.AWS_ACCESS_KEY_ID, undefined);
+});
+
+test('login runs aws login when the CLI supports it, records method console, queries use the profile env', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'awsro-'));
+  const keychain = memKeychain();
+  const profiles = createProfiles({ dir, keychain });
+  const calls = [];
+  const exec = async (argv, env, opts) => {
+    calls.push({ argv, env, opts });
+    if (argv[0] === 'login') return { code: 0, stdout: '', stderr: '' };
+    return { code: 0, stdout: JSON.stringify({ Account: '123456789012', Arn: 'arn:aws:sts::123456789012:assumed-role/x' }), stderr: '' };
+  };
+  const ctx = { profiles, keychain, exec, env: { AWSRO_CONFIG_DIR: dir, PATH: '/bin' }, resolveAws: () => ({ bin: '/opt/homebrew/bin/aws', login: true, found: [] }) };
+  const r = await login.handler({ profile: 'prod', region: 'ap-northeast-2' }, ctx);
+  assert.match(text(r), /sign-in: browser/);
+  assert.deepEqual(calls[0].argv, ['login', '--profile', 'prod', '--region', 'ap-northeast-2']);
+  assert.equal(calls[0].opts.bin, '/opt/homebrew/bin/aws');
+  assert.equal(calls[0].env.AWS_ACCESS_KEY_ID, undefined);
+  assert.equal(profiles.get('prod').method, 'console');
+  assert.equal(await profiles.keySource('prod'), 'browser');
+  const s = await ensureSession('prod', ctx);
+  assert.equal(s.env.AWS_PROFILE, 'prod');
+  assert.equal(s.bin, '/opt/homebrew/bin/aws');
+});
+
+test('a timed-out browser sign-in saves nothing', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'awsro-'));
+  const keychain = memKeychain();
+  const profiles = createProfiles({ dir, keychain });
+  const ctx = { profiles, keychain, exec: async () => ({ timedOut: true }), env: { AWSRO_CONFIG_DIR: dir, PATH: '/bin' }, resolveAws: () => ({ bin: 'aws', login: true, found: [] }) };
+  const r = await login.handler({ profile: 'prod', region: 'ap-northeast-2' }, ctx);
+  assert.match(text(r), /not finished within 5 minutes; nothing saved/);
+  assert.equal(profiles.get('prod') ?? undefined, undefined);
+});
+
+test('on an old CLI, a console username from 1Password is refused before calling AWS', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'awsro-'));
+  const keychain = memKeychain();
+  const profiles = createProfiles({ dir, keychain });
+  let called = 0;
+  const ctx = {
+    profiles, keychain, env: { AWSRO_CONFIG_DIR: dir, PATH: '/bin' },
+    exec: async () => (called++, { code: 0, stdout: '{}', stderr: '' }),
+    op: { readItem: async () => ({ AccessKeyId: 'me@example.com', SecretAccessKey: 'webpassword' }), otp: async () => '000000' },
+  };
+  const r = await login.handler({ profile: 'prod', region: 'ap-northeast-2', vault: 'V', item: 'I' }, ctx);
+  assert.match(text(r), /not an access key id/);
+  assert.equal(called, 0);
+});

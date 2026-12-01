@@ -16,7 +16,7 @@ compatibility:
 
 # aws:login
 
-IAM user name and password only, no roles. macOS only. Read-only: the server refuses writes, not this text.
+Browser sign-in when the installed aws CLI supports `aws login` (2.32+): the console username, password and MFA are typed in the browser, never here; the CLI keeps its temporary credentials fresh. An older CLI uses an IAM access key id and secret (the "username"/"password" below; a console login item is refused). No roles. macOS only. Read-only: the server refuses writes, not this text.
 
 ## Anchors
 
@@ -52,8 +52,10 @@ IAM user name and password only, no roles. macOS only. Read-only: the server ref
    - `label?` — defaults to the account id from `sts get-caller-identity`; ask only if the person offers one.
    - `vault?`, `item?`, `otp_item?` — only for a username and password held in 1Password; take them when the person names them.
      The profile saves them; `login dev` alone reuses them.
-4. **Log in.** Call `login` with the fields given (`profile` alone when everything is saved). The username and
-   password come from exactly two places:
+4. **Log in.** Call `login` with the fields given (`profile` alone when everything is saved).
+   - CLI 2.32+: the server runs `aws login`; a browser opens and the person signs in there (5 min limit). Say so
+     before the call. Steps 5's MFA session and the 1Password/dialog keys are not used. Report `sign-in: browser`.
+   - Older CLI: the access key id and secret come from exactly two places:
    - 1Password: `vault` and `item` → the server reads only `username` + `password` of that item
      (case-insensitive). With `mfa_serial` the one-time code comes from `op item get --otp` on `otp_item` (same
      vault) when given, else on `item`. `otp_item` without `mfa_serial` is saved and ignored.

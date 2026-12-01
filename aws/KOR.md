@@ -3,8 +3,10 @@
 [English](README.md) · **한국어**
 
 AWS CLI를 읽기 전용으로 씁니다. MCP 서버 하나(`readonly-aws`)에 도구 다섯 개(`profile`, `profile_save`,
-`login`, `logout`, `query`)가 있고, 스킬 네 개가 이를 움직입니다. macOS 전용입니다. IAM 사용자의 사용자 이름과
-비밀번호, 선택 MFA 세션만 쓰며, 역할(AssumeRole)은 지원하지 않습니다.
+`login`, `logout`, `query`)가 있고, 스킬 네 개가 이를 움직입니다. macOS 전용입니다. AWS CLI 2.32 이상이면 브라우저로
+로그인합니다(`aws login`: 콘솔 사용자 이름, 비밀번호, MFA를 브라우저에 입력하고, 임시 자격 증명은 CLI가 알아서 갱신하며 `~/.aws`가
+아닌 서버 전용 폴더에 둡니다). 그보다 오래된 CLI는 IAM 액세스 키 ID와 시크릿, 선택 MFA 세션을 쓰고, 콘솔 로그인 항목은 거절합니다.
+역할(AssumeRole)은 지원하지 않습니다.
 
 | 스킬 | 하는 일 |
 |---|---|

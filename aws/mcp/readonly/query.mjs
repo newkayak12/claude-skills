@@ -78,7 +78,7 @@ export const queryTool = defineTool({
       } catch (e) {
         session = { error: `session lookup failed: ${e?.message ?? 'unknown error'}. Run aws:login` };
       }
-      if (!session || session.error || !session.creds) {
+      if (!session || session.error || (!session.creds && !session.env)) {
         log('not-logged-in');
         return err(`${head()}\n${session?.error ?? `profile ${profile} is not logged in. Run aws:login`}`);
       }
@@ -87,7 +87,7 @@ export const queryTool = defineTool({
 
       let env;
       try {
-        env = childEnv(session.creds, session.region, ctx.env ?? process.env);
+        env = session.env ?? childEnv(session.creds, session.region, ctx.env ?? process.env);
       } catch (e) {
         log('error');
         return err(`${hd}\n${scrub(`could not prepare the aws environment: ${e?.message ?? 'unknown error'}`)}`);
@@ -97,7 +97,7 @@ export const queryTool = defineTool({
       try {
         // policy accepted at most one --output; json is added only when the person gave none
         const hasOutput = args.some((t) => t === '--output' || t.startsWith('--output='));
-        res = await (ctx.exec ?? execAws)([service, operation, ...args, ...(hasOutput ? [] : ['--output', 'json'])], env);
+        res = await (ctx.exec ?? execAws)([service, operation, ...args, ...(hasOutput ? [] : ['--output', 'json'])], env, session.bin ? { bin: session.bin } : undefined);
       } catch (e) {
         if (e?.code === 'ENOENT') {
           log('cli-missing');

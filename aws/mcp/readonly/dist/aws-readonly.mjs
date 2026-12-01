@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // readonly-aws MCP server, bundled by build.mjs — do not edit; edit the sources and run npm run build.
-// sources: 1babaf85b98a441f
+// sources: cc0d69b9ae01f1da
 import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);
 var __create = Object.create;
 var __defProp = Object.defineProperty;
@@ -3899,20 +3899,20 @@ var require_fast_uri = __commonJS({
       if (baseMalformed || relativeMalformed || baseMalformedPercentEncoding || relativeMalformedPercentEncoding || baseMalformedSchemeSpecific || relativeMalformedSchemeSpecific || baseMalformedHost || relativeMalformedHost || baseMalformedScheme || relativeMalformedScheme) {
         throw new Error(baseParsed.error || relativeParsed.error || "URI is malformed.");
       }
-      const resolved = resolveComponent(baseParsed, relativeParsed, schemelessOptions, true);
-      const resolvedSchemeHandler = getSchemeHandler(options && options.scheme || resolved.scheme);
-      const resolvedHost = resolved.host;
+      const resolved2 = resolveComponent(baseParsed, relativeParsed, schemelessOptions, true);
+      const resolvedSchemeHandler = getSchemeHandler(options && options.scheme || resolved2.scheme);
+      const resolvedHost = resolved2.host;
       const resolvedHostIsIP = resolvedHost !== void 0 && resolvedHost !== "" && (isIPv4(resolvedHost) || normalizeIPv6(resolvedHost).isIPV6);
-      if (hasForbiddenDomainHost(resolved, options || {}, resolvedSchemeHandler, resolvedHostIsIP)) {
+      if (hasForbiddenDomainHost(resolved2, options || {}, resolvedSchemeHandler, resolvedHostIsIP)) {
         throw new Error(MALFORMED_HOST_ERROR);
       }
-      canonicalizeHost(resolved, options || {}, resolvedSchemeHandler, resolvedHostIsIP);
+      canonicalizeHost(resolved2, options || {}, resolvedSchemeHandler, resolvedHostIsIP);
       const encodedASCIIHost = resolvedHost && resolvedHost.indexOf("%") !== -1 && !new RegExp("\\P{ASCII}", "u").test(resolvedHost);
-      if (resolved.error && !encodedASCIIHost) {
-        throw new Error(resolved.error);
+      if (resolved2.error && !encodedASCIIHost) {
+        throw new Error(resolved2.error);
       }
       schemelessOptions.skipEscape = true;
-      return serialize(resolved, schemelessOptions);
+      return serialize(resolved2, schemelessOptions);
     }
     function resolveComponent(base, relative, options, skipNormalization) {
       const target = {};
@@ -17262,6 +17262,7 @@ function createProfiles({ dir = configDir(), keychain, now = () => Date.now() } 
     // nothing is migrated or deleted.
     async keySource(name) {
       const e = need(name);
+      if (e.method === "console") return "browser";
       if (isOpRef(e.op)) return "1password";
       if (e.op === true) return await legacyRef(keychain, name) ? "1password" : "none";
       return await keychain.has(keyAccount(name)) ? "keychain" : "none";
@@ -17269,7 +17270,7 @@ function createProfiles({ dir = configDir(), keychain, now = () => Date.now() } 
     // Saved after a successful get-caller-identity. Settings not passed stay as they were; the label
     // defaults to the account id. Saved label, account, mfa_serial and op object are never erased: a
     // boolean op never replaces an object, and a saved account that is not the identity's is refused.
-    recordLogin(name, { identity, label, region, mfa_serial, op } = {}) {
+    recordLogin(name, { identity, label, region, mfa_serial, op, method } = {}) {
       assertName(name);
       if (!identity?.Account) throw new Error("login needs the identity from sts get-caller-identity");
       const old = all()[name];
@@ -17285,7 +17286,8 @@ function createProfiles({ dir = configDir(), keychain, now = () => Date.now() } 
         label: label ?? old?.label ?? identity.Account,
         account: identity.Account,
         ...mfa_serial ?? old?.mfa_serial ? { mfa_serial: mfa_serial ?? old.mfa_serial } : {},
-        op: op && typeof op === "object" ? assertOpRef(op) : saved ?? op ?? old?.op ?? false
+        op: op && typeof op === "object" ? assertOpRef(op) : saved ?? op ?? old?.op ?? false,
+        ...(method ?? old?.method) === "console" ? { method: "console" } : {}
       };
       write(profilesFile, { profiles: { ...all(), [name]: entry } });
       if (!self.active()) self.setActive(name);
@@ -17311,6 +17313,7 @@ function createProfiles({ dir = configDir(), keychain, now = () => Date.now() } 
     // The cached Expiration, `none` (no MFA serial: long-term keys, no session), or `expired`.
     async sessionStatus(name) {
       const e = need(name);
+      if (e.method === "console") return "aws-login";
       if (!e.mfa_serial) return "none";
       const s = await self.getSession(name);
       const t = s?.Expiration ? Date.parse(s.Expiration) : NaN;
@@ -17402,9 +17405,9 @@ var profileSaveTool = defineTool({
 });
 
 // awsexec.mjs
-import { execFile as nodeExecFile } from "node:child_process";
-import { mkdirSync as mkdirSync2, writeFileSync as writeFileSync2 } from "node:fs";
-import { join as join2 } from "node:path";
+import { execFile as nodeExecFile, execFileSync } from "node:child_process";
+import { existsSync as existsSync2, mkdirSync as mkdirSync2, writeFileSync as writeFileSync2 } from "node:fs";
+import { join as join2, delimiter } from "node:path";
 var emptyFile = (dir, name) => {
   mkdirSync2(dir, { recursive: true, mode: 448 });
   const file = join2(dir, name);
@@ -17430,7 +17433,59 @@ function childEnv(creds, region, baseEnv = process.env) {
   };
   return env;
 }
-function execAws(argv, env, { timeoutMs = 6e4, capBytes = 1048576, execFile: execFile3 = nodeExecFile } = {}) {
+var LOGIN_MIN = [2, 32, 0];
+var parseVersion = (text) => {
+  const m = String(text ?? "").match(/aws-cli\/(\d+)\.(\d+)\.(\d+)/);
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+};
+var atLeast = (v, min) => {
+  for (let i = 0; i < 3; i++) if (v[i] !== min[i]) return v[i] > min[i];
+  return true;
+};
+var resolved;
+function resolveAws({ env = process.env, versionOf, exists = existsSync2 } = {}) {
+  if (resolved && !versionOf) return resolved;
+  const ver = versionOf ?? ((bin) => {
+    try {
+      return execFileSync(bin, ["--version"], { encoding: "utf8", timeout: 1e4, stdio: ["ignore", "pipe", "pipe"] });
+    } catch {
+      return "";
+    }
+  });
+  const dirs = String(env.PATH ?? "").split(delimiter).filter(Boolean);
+  const seen = /* @__PURE__ */ new Set();
+  const found = [];
+  for (const dir of dirs) {
+    const bin = join2(dir, "aws");
+    if (seen.has(bin) || !exists(bin)) continue;
+    seen.add(bin);
+    const v = parseVersion(ver(bin));
+    if (v) found.push({ bin, version: v.join("."), login: atLeast(v, LOGIN_MIN), v });
+  }
+  const capable = found.filter((f) => f.login).sort((a, b) => atLeast(a.v, b.v) ? -1 : 1);
+  const pick2 = capable[0] ?? found[0];
+  const out = { bin: pick2?.bin ?? "aws", login: Boolean(capable[0]), found: found.map(({ bin, version: version2 }) => ({ bin, version: version2 })) };
+  if (!versionOf) resolved = out;
+  return out;
+}
+function consoleEnv(profile, region, baseEnv = process.env) {
+  if (!region || typeof region !== "string") throw new Error("a region is required");
+  const dir = configDir(baseEnv);
+  const cache = join2(dir, "login-cache");
+  mkdirSync2(cache, { recursive: true, mode: 448 });
+  return {
+    AWS_PROFILE: profile,
+    AWS_REGION: region,
+    AWS_PAGER: "",
+    AWS_CONFIG_FILE: emptyFile(dir, "console-config"),
+    AWS_SHARED_CREDENTIALS_FILE: emptyFile(dir, "empty-credentials"),
+    AWS_LOGIN_CACHE_DIRECTORY: cache,
+    PATH: baseEnv.PATH ?? "/usr/bin:/bin",
+    ...baseEnv.HOME ? { HOME: baseEnv.HOME } : {}
+  };
+}
+function execAws(argv, env, { timeoutMs = 6e4, capBytes = 1048576, execFile: execFile3 = nodeExecFile, bin } = {}) {
+  const cmd = bin ?? (execFile3 === nodeExecFile ? resolveAws().bin : "aws");
   return new Promise((resolve, reject2) => {
     let settled = false;
     let child;
@@ -17447,7 +17502,7 @@ function execAws(argv, env, { timeoutMs = 6e4, capBytes = 1048576, execFile: exe
       }
       finish(resolve, { stdout: "", stderr: "", code: null, truncated: false, timedOut: true });
     }, timeoutMs);
-    child = execFile3("aws", argv, { env, encoding: "utf8", maxBuffer: capBytes + 1 }, (e, stdout, stderr) => {
+    child = execFile3(cmd, argv, { env, encoding: "utf8", maxBuffer: capBytes + 1 }, (e, stdout, stderr) => {
       let code = 0;
       let truncated = false;
       if (e) {
@@ -17588,6 +17643,8 @@ function deps(ctx) {
     sleep: ctx.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms))),
     runAws: ctx.exec ?? execAws,
     env: ctx.env ?? process.env,
+    // tests that stub exec get the access-key path unless they pass resolveAws
+    resolve: ctx.resolveAws ?? (ctx.exec ? () => ({ bin: "aws", login: false, found: [] }) : resolveAws),
     secrets: []
     // values this call handled; scrubbed from any message
   };
@@ -17601,10 +17658,23 @@ async function aws(d, argv, creds, region) {
     throw new Fail(e?.code === "ENOENT" ? "aws CLI not installed \u2192 aws:login installs it" : "aws CLI could not run");
   }
 }
-async function whoami(d, creds, region) {
-  const r = await aws(d, ["sts", "get-caller-identity", "--output", "json"], creds, region);
+var KEY_ID_RE = /^(AKIA|ASIA)[A-Z0-9]{12,}$/;
+function assertKeyPair(keys) {
+  if (!KEY_ID_RE.test(String(keys?.AccessKeyId ?? "").trim())) {
+    throw new Fail("this username is not an access key id (AKIA\u2026/ASIA\u2026): a console username and password cannot sign CLI calls. Upgrade the aws CLI to 2.32 or later (brew upgrade awscli) for browser sign-in, or store an access key id and secret instead; nothing saved");
+  }
+}
+async function runEnv(d, argv, env, opts) {
+  try {
+    return await d.runAws(argv, env, opts);
+  } catch (e) {
+    throw new Fail(e?.code === "ENOENT" ? "aws CLI not installed \u2192 aws:login installs it" : "aws CLI could not run");
+  }
+}
+async function whoami(d, creds, region, env) {
+  const r = env ? await runEnv(d, ["sts", "get-caller-identity", "--output", "json"], env) : await aws(d, ["sts", "get-caller-identity", "--output", "json"], creds, region);
   if (r.timedOut) throw new Fail("aws sts get-caller-identity timed out");
-  if (r.code !== 0) throw new Fail(`AWS rejected the username and password (${awsCode(r.stderr) ?? `exit ${r.code}`})`);
+  if (r.code !== 0) throw new Fail(`AWS rejected the ${env ? "browser sign-in" : "username and password"} (${awsCode(r.stderr) ?? `exit ${r.code}`})`);
   const id = safeJson(r.stdout);
   if (!/^\d{12}$/.test(String(id?.Account ?? ""))) throw new Fail("sts get-caller-identity returned no account id");
   return id;
@@ -17708,6 +17778,25 @@ var login = defineTool({
       const hasVault = args?.vault !== void 0;
       const hasItem = args?.item !== void 0;
       if (hasVault !== hasItem) throw new Fail("vault and item go together");
+      const cli = d.resolve({ env: d.env });
+      if (cli.login) {
+        const env = consoleEnv(profile, region, d.env);
+        const r = await runEnv(d, ["login", "--profile", profile, "--region", region], env, { timeoutMs: 3e5, bin: cli.bin });
+        if (r.timedOut) throw new Fail("browser sign-in was not finished within 5 minutes; nothing saved. Run aws:login again and finish the sign-in in the browser");
+        if (r.code !== 0) {
+          const last = String(r.stderr ?? "").trim().split("\n").pop() || `exit ${r.code}`;
+          throw new Fail(`aws login failed: ${last}; nothing saved`);
+        }
+        const identity2 = await whoami(d, null, region, env);
+        const expected2 = args?.account ?? old?.account;
+        if (expected2 && expected2 !== identity2.Account) {
+          throw new Fail(`account mismatch: profile ${profile} is for account ${expected2}, the browser sign-in is account ${identity2.Account}; nothing saved`);
+        }
+        account = identity2.Account;
+        if (args?.account !== void 0 && args.account !== old?.account) profiles.upsert(profile, { account: args.account, region });
+        const entry2 = profiles.recordLogin(profile, { identity: identity2, label, region, method: "console" });
+        return ok([head(), `logged in: profile ${profile}, label ${entry2.label}`, `sign-in: browser (aws login, ${cli.bin})`, "session expiry: kept fresh by aws login (sign in again when it asks)"].join("\n"));
+      }
       const serial = args?.mfa_serial ?? old?.mfa_serial;
       const saved = await profiles.opRef(profile);
       const base = hasVault ? { vault: args.vault, item: args.item } : saved;
@@ -17719,6 +17808,7 @@ var login = defineTool({
       let written = false;
       if (ref) {
         keys = await d.op.readItem(ref.vault, ref.item);
+        assertKeyPair(keys);
       } else {
         keys = parseKeys(await keychain.get(keyAccount(profile)));
         if (!keys) {
@@ -17732,6 +17822,7 @@ var login = defineTool({
           keys = { AccessKeyId: String(id).trim(), SecretAccessKey: String(secret).trim() };
           if (!keys.AccessKeyId || !keys.SecretAccessKey) throw new Fail("an empty answer was given; nothing stored");
           d.secrets.push(keys.AccessKeyId, keys.SecretAccessKey);
+          assertKeyPair(keys);
           await keychain.set(keyAccount(profile), b64(keys));
           written = true;
         }
@@ -17753,7 +17844,7 @@ var login = defineTool({
       }
       account = identity.Account;
       if (args?.account !== void 0 && args.account !== old?.account) profiles.upsert(profile, { account: args.account, region });
-      const entry = profiles.recordLogin(profile, { identity, label, region, mfa_serial: args?.mfa_serial, op: ref ?? void 0 });
+      const entry = profiles.recordLogin(profile, { identity, label, region, mfa_serial: args?.mfa_serial, op: ref ?? void 0, method: "keys" });
       let expiry = "none";
       if (serial) {
         const session = await mintSession(d, {
@@ -17789,6 +17880,11 @@ async function ensure(profile, ctx) {
     assertName(profile);
     const e = profiles.get(profile);
     if (!e) return notLoggedIn("unknown profile");
+    if (e.method === "console") {
+      const cli = d.resolve({ env: d.env });
+      if (!cli.login) return notLoggedIn("it was signed in with aws login, which no installed aws CLI supports now (needs 2.32+)");
+      return { env: consoleEnv(profile, e.region, d.env), region: e.region, bin: cli.bin };
+    }
     const status = await profiles.sessionStatus(profile);
     if (status !== "none" && status !== "expired") {
       const s = await profiles.getSession(profile);
@@ -18181,7 +18277,7 @@ var queryTool = defineTool({
       } catch (e) {
         session = { error: `session lookup failed: ${e?.message ?? "unknown error"}. Run aws:login` };
       }
-      if (!session || session.error || !session.creds) {
+      if (!session || session.error || !session.creds && !session.env) {
         log2("not-logged-in");
         return err(`${head()}
 ${session?.error ?? `profile ${profile} is not logged in. Run aws:login`}`);
@@ -18190,7 +18286,7 @@ ${session?.error ?? `profile ${profile} is not logged in. Run aws:login`}`);
       const hd = head(session.region);
       let env;
       try {
-        env = childEnv(session.creds, session.region, ctx.env ?? process.env);
+        env = session.env ?? childEnv(session.creds, session.region, ctx.env ?? process.env);
       } catch (e) {
         log2("error");
         return err(`${hd}
@@ -18199,7 +18295,7 @@ ${scrub2(`could not prepare the aws environment: ${e?.message ?? "unknown error"
       let res;
       try {
         const hasOutput = args.some((t) => t === "--output" || t.startsWith("--output="));
-        res = await (ctx.exec ?? execAws)([service, operation, ...args, ...hasOutput ? [] : ["--output", "json"]], env);
+        res = await (ctx.exec ?? execAws)([service, operation, ...args, ...hasOutput ? [] : ["--output", "json"]], env, session.bin ? { bin: session.bin } : void 0);
       } catch (e) {
         if (e?.code === "ENOENT") {
           log2("cli-missing");
