@@ -26,6 +26,7 @@
 | 계획을 태스크 단위로, 매번 새 서브에이전트 + 리뷰로 실행 | `subagent-driven-development` |
 | Claude Code에서 Codex의 독립된 의견 받기 | `use-codex` |
 | Codex에서 Claude의 독립된 의견 받기 | `use-claude` |
+| 남은 git 워크트리 정리하기 (머지 안 됐거나 작업 중인 건 보존) | `worktree-cleanup` |
 
 ## 스킬
 
@@ -134,6 +135,24 @@ Codex 샌드박스가 뜨지 못하는 환경(사용자 네임스페이스가 �
 나오고, 묻는 쪽이 diff를 읽고 검사를 다시 돌린 뒤에야 끝났다고 합니다. 기본값은 여전히 읽기 전용입니다.
 테스트: `node --test agents/scripts/test-ask.mjs`. 1.3.1: `think:brainstorming --debate`와
 `think:devils-advocate`가 `ask.mjs`를 알아서 부르고, 두 스킬이 이를 호출자로 적습니다. 1.3.2 — Codex: Claude 전용 trophy 시작 훅이 Codex에서 더 이상 돌지 않음(Codex가 args를 버리고 맨 `sh`에 훅 JSON을 넘겨 exit 127); Codex overlay(`.codex-plugin/`, `hooks/codex.json`)를 함께 배포.
+
+### `worktree-cleanup`
+
+에이전트 작업이 남긴 git 워크트리를 어느 저장소에서든 정리합니다. 링크된 워크트리마다 `dirty`,
+`merged`, `cherry-picked`, `prunable`, `locked`(그 외는 `unmerged`)로 분류하고,
+base 브랜치에 머지됐거나 cherry-pick됐고 깨끗한 것만 지웁니다. 수정 중이거나 머지 안 됐거나 잠긴
+작업은 그대로 두고 이유와 함께 보고합니다(브랜치가 없어진 것은 상태가 아니라 이유입니다). 지우면
+잃게 되는 작업은 버리지 않습니다 — 이번 실행이 지우거나 없어진 것으로 확인한 워크트리·브랜치의
+끝점이 base에 없는 커밋을 갖고 있으면 먼저 `rescue/<name>` 브랜치로 고정합니다. 그 밖의 도달 불가
+기록(amend한 커밋, 버려진 stash 등)은 고정하지 않습니다.
+기본값은 dry run이라 남김/삭제 표만 출력하고, `--apply`를 줘야 실제로 지웁니다.
+
+```
+워크트리 정리해줘 — 머지된 건 지우고, 작업 중이거나 머지 안 된 건 그대로 둬
+```
+
+스크립트: `agents/scripts/worktree-cleanup.mjs`(`--repo`, `--base`, `--apply`, `--json`). 테스트:
+`node --test agents/scripts/test-worktree-cleanup.mjs`.
 
 ## 관련 플러그인
 

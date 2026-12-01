@@ -28,6 +28,7 @@ rather than its own summary.
 | Execute a plan task by task, fresh subagent + review each time | `subagent-driven-development` |
 | Get an independent second opinion from Codex, from Claude Code | `use-codex` |
 | Get an independent second opinion from Claude, from Codex | `use-claude` |
+| Clean up leftover git worktrees, keeping unmerged or dirty work | `worktree-cleanup` |
 
 ## Skills
 
@@ -142,6 +143,25 @@ the git status lines it changed and whether HEAD moved, and the asking side read
 the check before calling it done. Read only stays the default. Tests:
 `node --test agents/scripts/test-ask.mjs`. 1.3.1: `think:brainstorming --debate` and
 `think:devils-advocate` call `ask.mjs` on their own; both skills name them as callers. 1.3.2 — Codex: the Claude-only trophy startup hook no longer runs in Codex (Codex dropped its args and ran bare `sh` on the hook JSON, exit 127); the plugin now ships a Codex overlay (`.codex-plugin/`, `hooks/codex.json`).
+
+### `worktree-cleanup`
+
+Cleans the git worktrees an agent run leaves behind, in any repo. It classifies every linked
+worktree as `dirty`, `merged`, `cherry-picked`, `prunable` or `locked` (or `unmerged`), and
+removes only the ones that are merged or cherry-picked onto the base branch and clean. Dirty,
+unmerged and locked work is kept and reported with the reason (a gone branch is a reason, not a
+status). Work a removal would lose is not dropped: the tip of a worktree or branch this run removes
+or finds missing, when it has commits not on the base, is pinned to `rescue/<name>` first. Other
+unreachable history, such as amended commits or dropped stashes, is not pinned. It is a dry run by
+default and prints a kept/removed table;
+`--apply` does the removals.
+
+```
+워크트리 정리해줘 — 머지된 건 지우고, 작업 중이거나 머지 안 된 건 그대로 둬
+```
+
+Script: `agents/scripts/worktree-cleanup.mjs` (`--repo`, `--base`, `--apply`, `--json`). Tests:
+`node --test agents/scripts/test-worktree-cleanup.mjs`.
 
 ## Related plugins
 
