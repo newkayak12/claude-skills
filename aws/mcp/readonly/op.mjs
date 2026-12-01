@@ -49,8 +49,11 @@ export async function readItem(vault, item, { run = execFile } = {}) {
     const f = fields.find((x) => typeof x?.label === 'string' && x.label.trim().toLowerCase() === label);
     return typeof f?.value === 'string' && f.value ? f.value : null;
   };
-  const id = valueOf(LAYOUT.AccessKeyId);
-  const secret = valueOf(LAYOUT.SecretAccessKey);
+  // username is an access key id → username/password; else (console email) the 'access key id' + 'secret access key' fields
+  const user = valueOf(LAYOUT.AccessKeyId);
+  const keyUser = /^A[KS]IA/.test(user ?? '');
+  const id = keyUser || !user ? user : valueOf('access key id') ?? user;
+  const secret = keyUser ? valueOf(LAYOUT.SecretAccessKey) : valueOf('secret access key') ?? valueOf(LAYOUT.SecretAccessKey);
   if (id && secret) return { AccessKeyId: id, SecretAccessKey: secret };
   throw new Error(`1Password item has no username and password: it needs '${LAYOUT.AccessKeyId}' + '${LAYOUT.SecretAccessKey}'`);
 }

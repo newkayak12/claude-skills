@@ -91,3 +91,4 @@ The plugin starts `plugin:aws:readonly-aws` from one bundled file; no npm and no
 0.2.3: the login prompts say "username" and "password", never "access key"; Cancel in the hidden dialog now ends as a cancel instead of "Hidden-answer dialog failed".
 0.3.1: the running server now uses the browser sign-in (`aws login`) too; 0.3.0 fell back to the access-key dialog there.
 0.3.2: a profile with an MFA serial or a 1Password item (given or saved) keeps the access-key path even on a CLI with `aws login`.
+0.3.3: a 1Password item whose username is the console email (not AKIA/ASIA) gives its key in the fields `access key id` and `secret access key`.

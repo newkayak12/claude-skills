@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // readonly-aws MCP server, bundled by build.mjs — do not edit; edit the sources and run npm run build.
-// sources: 6ef89fc929716b21
+// sources: 98cd809039968017
 import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);
 var __create = Object.create;
 var __defProp = Object.defineProperty;
@@ -17592,8 +17592,10 @@ async function readItem(vault, item, { run = execFile2 } = {}) {
     const f = fields.find((x) => typeof x?.label === "string" && x.label.trim().toLowerCase() === label);
     return typeof f?.value === "string" && f.value ? f.value : null;
   };
-  const id = valueOf(LAYOUT.AccessKeyId);
-  const secret = valueOf(LAYOUT.SecretAccessKey);
+  const user = valueOf(LAYOUT.AccessKeyId);
+  const keyUser = /^A[KS]IA/.test(user ?? "");
+  const id = keyUser || !user ? user : valueOf("access key id") ?? user;
+  const secret = keyUser ? valueOf(LAYOUT.SecretAccessKey) : valueOf("secret access key") ?? valueOf(LAYOUT.SecretAccessKey);
   if (id && secret) return { AccessKeyId: id, SecretAccessKey: secret };
   throw new Error(`1Password item has no username and password: it needs '${LAYOUT.AccessKeyId}' + '${LAYOUT.SecretAccessKey}'`);
 }
