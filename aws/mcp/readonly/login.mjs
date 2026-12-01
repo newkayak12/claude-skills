@@ -55,7 +55,7 @@ function deps(ctx) {
     runAws: ctx.exec ?? execAws,
     env: ctx.env ?? process.env,
     // tests that stub exec get the access-key path unless they pass resolveAws
-    resolve: ctx.resolveAws ?? (ctx.exec ? () => ({ bin: 'aws', login: false, found: [] }) : resolveAws),
+    resolve: ctx.resolveAws ?? (ctx.exec && ctx.exec !== execAws ? () => ({ bin: 'aws', login: false, found: [] }) : resolveAws),
     secrets: [], // values this call handled; scrubbed from any message
   };
 }

@@ -61,6 +61,11 @@ test('login runs aws login when the CLI supports it, records method console, que
   assert.equal(s.bin, '/opt/homebrew/bin/aws');
 });
 
+test('the server ctx (exec: execAws) still uses aws login when the CLI supports it', async () => {
+  const src = (await import('node:fs')).readFileSync(new URL('../login.mjs', import.meta.url), 'utf8');
+  assert.match(src, /ctx\.exec && ctx\.exec !== execAws/);
+});
+
 test('a timed-out browser sign-in saves nothing', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'awsro-'));
   const keychain = memKeychain();

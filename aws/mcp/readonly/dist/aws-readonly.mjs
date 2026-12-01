@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // readonly-aws MCP server, bundled by build.mjs — do not edit; edit the sources and run npm run build.
-// sources: cc0d69b9ae01f1da
+// sources: d20cbe27b964ce51
 import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);
 var __create = Object.create;
 var __defProp = Object.defineProperty;
@@ -17644,7 +17644,7 @@ function deps(ctx) {
     runAws: ctx.exec ?? execAws,
     env: ctx.env ?? process.env,
     // tests that stub exec get the access-key path unless they pass resolveAws
-    resolve: ctx.resolveAws ?? (ctx.exec ? () => ({ bin: "aws", login: false, found: [] }) : resolveAws),
+    resolve: ctx.resolveAws ?? (ctx.exec && ctx.exec !== execAws ? () => ({ bin: "aws", login: false, found: [] }) : resolveAws),
     secrets: []
     // values this call handled; scrubbed from any message
   };
