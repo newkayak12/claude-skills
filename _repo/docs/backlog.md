@@ -91,7 +91,7 @@ toasts).
 
 ### session plugin
 
-168. **smart-compact compacts again, keeps the handoff, saves tokens, and measures itself**
+168. **smart-compact compacts again, keeps the handoff, saves tokens, and measures itself** — in E-a1a38ad2
    - 2026-11-28 16d016be (E-2c20bbed, gate 91): bridge file written (ranged last-message read for the uuid), PreCompact reuses the handoff; real interactive run 172142 → 38001 tokens; the 4 band tests fixed (845/0). Left: precompute reuse never matches live (key "<n>:"), an org-policy install proper, calibrate via a scratch --settings so /smart-compact N cannot touch ~/.claude/settings.json.
    - E-c2c146f3 (2026-11-25, L, ~$39 of $50, partial, merged by hand e30a1c96): pre-write once per compaction epoch, reuse in session.compact, pending charge, engine-compaction recap, per-arm log, bare /smart-compact regression tests. Left: the bridge file is still never written (D1 rejected 72/85/88 — the package said "write no bridge until proven"), so PreCompact under the org policy still has nothing to read; the live run; 4 session tests fail on main too ("start band, retro and recap rows", all four surfaces).
    - E-1f93da92 (2026-11-24, L, $27.44 of $25, partial): P1 shipped (PreCompact command hook reads a written handoff through a bridge file contract, f4fc61e3 cherry-picked). Left: P2, the mod side — pre-write on turn.complete near the threshold, writing the bridge file, reuse in session.compact, pending-charge accounting, noteTurnTokens keeping the recap after an engine compaction, off-arm summarizer usage, the live run. Plan: `.teams_output/team/E-1f93da92/10-prd-F1.md` (F1-AC-1..39).
@@ -148,6 +148,10 @@ toasts).
 ### Repo and rules
 
 ### Subagents and parallel runs — use and clean up (user, 2026-10-17)
+
+183. **agents:worktree-cleanup removes merged worktrees and branches in any repo, keeps unmerged work** — in E-82896678
+   - Why: 2026-12-01, user asked for a worktree 정리 skill, chose a general plugin skill ("b)").
+   - Acceptance: validate_plugins.py and check-copies.mjs pass; check-skeleton.mjs lists no problem for it; a temp-repo run removes only merged and cherry-picked worktrees, keeps dirty and unmerged ones, prints the kept/removed table.
 
 ### teams plugin bugs
 
