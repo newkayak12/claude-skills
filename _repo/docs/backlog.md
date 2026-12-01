@@ -22,105 +22,22 @@ order under "teams plugin bugs".
 
 ### portfolio flow — own session (design: `_repo/docs/plans/2026-10-30-portfolio-flow.md`)
 
-Cards 123 (feedback panel) and 124 (manage n-round loop) shipped 2026-11-05 by hand on fix/port (manage 93/93;
-real run n=2 on the fixture: two rounds, `gate.order: recorded`, a panel of one sonnet subagent per reviewer
-each round, `nothing_new` at round 2). Left open: D24, whether a round waiting on the user ends the loop (the
-PRD does not say). E-ae7d3226 cleaned.
+183. **portfolio manage: rewrite to ~70% and one clean end-to-end check**
+    - Why: 2026-11-26~12-01 session (template-read `roles`, chapter write/review split, `chapter-review`
+      gate, roles history/over shipped `78e82a67`…`051a3877`). User: "너무 모든걸 다하고 완벽할 수
+      없어서 적당히". manage SKILL.md is 250 lines / 23KB with dated reason brackets.
+    - Acceptance: manage SKILL.md ~70% of today's size, unfollowed prose moved to the engine or cut,
+      no new sentences; one run on a fresh copy of the workspace through skeleton → deck → render →
+      render-review, judged by a separate agent, then the user. Known gaps, fix only if the rewrite
+      hits them: a chapter closed on the 3-review cap still passes step 3; "chapter" undefined when
+      one project has two results; who writes `## 남은 검수`; NFD names unreadable to agents.
 
-Order of the cards below (user, 2026-11-10: "1. 일단 포폴쪽만 먼저하고 2. resume는 조금 천천히
-3. 각 스킬 점검하고 / feedback은 성능을 향상시키는 방향으로"): 136 (renderer, later:
-"렌더러 종속성은 나중에"), then 139. Cards 141-144 shipped 2026-11-11 in portfolio 2.15.0 (manage
-`sync`/`verify-build`, only structure waits, manage 106/106; material `update`/`item-pages`, 28/28;
-pattern two-version fixed keys read by `compare`, 6/6; rewrite untagged figures, mock-interview
-question-list mode, workflow routes a deck to manage; one real `claude -p` run each, fictional
-workspaces). Left from them: the "피드백 써줘" collision with `write:plans` is unprobed; `material
-update` takes ledger items only, not `material/<id>/` folders; a skeleton slot is assumed to be a
-`key: value` line under a `## … @sN` heading (confirm on the real workspace); the "five skills with no
-description" listing symptom is unexplained (all 12 have one, 175-249 chars). Card 138 (check each portfolio skill) closed 2026-11-10: two read-only
-opus audits of all ten skills against the workspace and its sessions; `check-skeleton.mjs` 0 problems
-for portfolio; every gap went into 136, 137 and 139-144. Shipped by hand 2026-11-10 (user: "teams 없이
-직접"), on main unreleased: 140 `cbe5fef4` (manage reads NFD-named files; real workspace confirmed facts
-0 → 35), 137 `a603630b` `6ed273f6` (feedback: claims vs material, S·I·O lenses, fix table; blind bench
-actionable 16% → 93%, planted defects 10/11 → 11/11), 136 minus the renderer `63a459ce` (`place:`, run
-colour and `sup`, `captions:`/`panel_margin:`, UNO render with the East Asian / Latin spacing off —
-real deck lone commas 316 → 0, engine version printed).
-
-151. **portfolio 3.0.0: the skill alone builds a deck and resume as good as the hand-finished workspace's**
-    - Why: user, 2026-11-11, after a fresh skeleton from their workspace left 6 claims problems: "6건의
-      문제도 계속 줄일 수 있게 하자 이 스킬을 강화하자 3.0.0까지해서 깔끔하게, 원본 workspace build
-      결과물 급을 목표로". The hand-finished build still leans on workspace scripts (layout, resume
-      formatting, alt text, AI-trace check) the plugin does not replace (cards 136, 139).
-    - Acceptance: on a copy of the workspace with its scripts removed, the skill alone runs skeleton →
-      revise → deck → render → resume → final-check; a blind judge (different tier) compares its
-      build pages with the hand-finished build page by page and finds no gap the plugin could close;
-      claims leaves only `[확인 필요]` lines; tests with counts; no workspace content in the repo.
-    - Shipped 2026-11-12 in portfolio 3.0.0 (by hand, user: "고고"): three blind opus judgments of the
-      page images (kept local, never in the repo), the last 35 (skill alone) to 29 (hand-finished); claims 10 → 0,
-      sync 0 → 261 slots read, verify-build absent 70 → 0. Left, all [tool] from the last judgment:
-      figure text 5–6pt on body pages (check warns; the figures are the workspace's own), a figure
-      table header wider than its cell, contents rows not `distribute:`d by the skill, a smaller run in
-      the cover's "(N개월)" next to its date, resume meta lines with no label contrast unless the
-      workspace sets `look:` (shipped after that run).
-    - 3.1.0 (2026-11-13): contents rows past the safe area are now spread by themselves; two full
-      `claude -p --model opus` runs on a fictional person and template (no docker, the cached
-      renderer) left no engine workaround but one: `compare` against claims saved before the
-      material ledger changed reports a lost ground (worked around by re-running claims on the old
-      skeleton; unverified cause: the saved claims carry the old ledger's ids). Still left: the three
-      figure/cover items above (the workspace's own figures and template).
-
-154. **portfolio says where to cut and why a figure is small, and scaffold reports what its renames left dangling**
-    - Why: 2026-11-17, portfolio 3.2.0 run on a local copy of a real workspace (user: "스킬을 고치는건데").
-      (1) resume `render` gives only `over_lines` (36); the 8 lines cut by hand were all paragraphs whose
-      last line held a few characters, found by eye. (2) deck `check` warns "figure text ~4.5pt … enlarge
-      the picture, cut text" 40 times, but the cause is the SVG's own `font-size` (5.6) and the page has
-      no room to enlarge. (3) `scaffold` renamed `template/다음렌더-지침.md` → `next-render.md` on open
-      and `template/NOTES.md` still names the old file.
-    - Acceptance: `render` (resume, and the deck's text frames where it applies) lists short-tail
-      paragraphs ranked by characters to cut for one line saved, and on the real copy names the bullets
-      cut by hand; the figure warning for an SVG states its smallest `font-size`, the placement scale and
-      the `font-size` that reaches 8pt; `scaffold` returns the workspace files that still reference an
-      old name (report only, user files untouched); tests with counts (`test_resume.py`, `test_deck.py`,
-      `test-manage.mjs`).
-    - Scope (user, 2026-11-17: "워크스페이스 빌드 내가 마지막으로 픽한거니까"): the workspace's last
-      build (deck 31 pages, resume 3 pages, 2026-11-13) is the user's pick and the target; (1) and (2)
-      do not move the skill toward it and wait; (3) is a bug either way. What the skill still lacks is
-      measured against that build (skill alone vs the pick, blind), and those gaps come first.
-    - Measured 2026-11-17 (two blind opus judges per round, page pairs shuffled, keys kept apart):
-      the same deck source built by the skill alone lost 15 of 31 pages to the pick (figures small
-      under a gap, footnote marks inline, three pages of shape positions) — all of it done by the
-      workspace's own scripts. With that layout written into the copy's `deck.mdx` in skill terms
-      (`captions: into-picture`, `panel_margin: 10`, `place:` from the scripts' table, `[1)]{sup}`)
-      the skill was better on 11 pages and worse on 3 (one a slot mapping error of the migration, one
-      the closing slide's colours the scripts set, one a picture `place:` pushed past the slide). Shipped
-      in 3.2.1: a resume head (설명·기술·역할) holds with its first bullet; `check` ignores `!drop`ped
-      shapes as neighbours and gives a `place:` `h=` its extra lines; build names a frame placed past
-      the slide. Resume: the skill's output read better to the judges than the pick's grey label lines;
-      the pick's look is reachable with `look:` (the user's choice).
-    - Shipped in 3.2.2: (3) (`scaffold` `stale_refs`), `layout` `scripts` (each post-build script and
-      the line that does its job), `deck.py shapes`, a `place:` `h=` frame measured on its height, and
-      `render` setting `panel_margin:` pictures 10pt under the text it measured. A fresh sonnet agent given
-      only the skill moved a copy of the workspace off its scripts; blind against the pick: better 9,
-      worse 1 (17: a 12.7pt gap where the pick left 23.5), same 21.
-    - Left: (1) and (2) wait (scope above); (2)'s figure text is now raised by render (3.2.6). The
-      placed-picture size and slot-level colour shipped in 3.2.7 (`place:` fits a grown picture into
-      the safe area; `color:` per shape). Render findings
-      on the migrated copy: all closed — the split number and lone word glued (3.2.5), the
-      footnote-gap drift evened by lifting the centre-anchored footnote and page 3's false zone hit
-      (two frames merged in one rendered block) gone (3.2.8; layout clean; blind 11·17 4/4 better).
-      Figure text: Step 3b redraws until check passes, facts kept (3.2.9; a skill-only sonnet run took
-      40 warnings to 0; blind 18 pages vs the pick: round 1 (words cut, facts dropped) 32/3/1, round 2
-      (facts listed and kept) 34 better, 0 worse, 2 same).
-      Colour (3.2.10, user 2026-11-20 "도식내 빨간글자 존나 조화롭지 못하네"): catalog tints, check warns
-      on loud text/lines/boxes; a skill-only run took 27 colour warnings to 0; blind 16 pages vs the
-      pick 32 better, 0 worse (colour notes all low, P judged harsher).
-      Facts and check (3.2.11): `deck.py facts` old-vs-new word check in Step 3b; check reads anchors,
-      no-wrap slots, footnote band, labels, placed pictures (46 → 11 warnings, render clean). Skill-only
-      run from the original copy: 105 → 11 warnings, facts clean on all 40 figures; blind 18 pages vs
-      the pick 35 better, 1 worse (19: right flow text squeezed), 0 same.
-      Page facts (3.2.12): reader-needed facts stay on the slide, not `notes:`; check warns on a label
-      within 1pt of its box; facts counts bullet lists and sibling figures. Skill-only run: 105 → 11,
-      1 fact to notes (was 9 slides); blind 18 pages vs the pick 36 better, 0 worse — pages 7 and 19
-      no dropped fact or clipped label.
+154. **resume `render` lists the short-tail paragraphs to cut for a line saved**
+    - Why: 2026-11-17, resume `render` gave only `over_lines` (36); the 8 lines cut by hand were all
+      paragraphs whose last line held a few characters, found by eye. (The rest of this card shipped
+      in 3.2.2–3.2.12.)
+    - Acceptance: `render` lists short-tail paragraphs ranked by characters to cut for one line saved;
+      `test_resume.py` with counts.
 
 153. **The deck render is checked against PowerPoint, and the 3.2.0 audits catch what they missed**
     - Why: after portfolio 3.2.0 (2026-11-14) the deck renderer is checked only against Word's saved
@@ -156,124 +73,6 @@ real deck lone commas 316 → 0, engine version printed).
       works with the spacing off; `test_render.py` and `test_office_render.py` with counts there.
       Carried: the real workspace drops its `postbuild_layout.py` once its deck.mdx moves to
       `place:`, `{sup}` and the two options (the user's call).
-
-102. **portfolio checks the deck's claims against the material in an engine, both ways**
-    - Why: debate 2026-10-29 (10 personas + noah), verified in code: material marks `근거 없음` /
-      `user-stated` (material/SKILL.md:49, parts.md:31-32) but manage's skeleton step only says "each
-      claim citing its material item" (manage/SKILL.md:65-67); `verify` checks only heading order and
-      page refs (manage.mjs:249-259); feedback counts "30분 → 4분" as a complete claim by shape alone
-      (claim-and-consistency.md:66-67); 9b compares scores only (manage.mjs:262-269); the decision
-      gate and "plausible cause → `[확인 필요]`" are prose only (manage/SKILL.md:76-80, principles.md).
-      The user's own rejections in real deck work: sentences giving a reason or solution they never
-      said ("얘기한 적이 없어"), judgment lines with no ground ("왜?!"), AI tone; and the other way,
-      real work left out because it had no document ("기록을 안 남긴 것뿐").
-    - Acceptance: an engine check (node, tested) over skeleton/deck.mdx and `material/`:
-      1. every claim line names a material id; a number not in that item, or marked `근거 없음`, fails;
-      2. a third state `본인 확인(기록 없음)` passes and is listed, never dropped as unsupported;
-      3. a reason/cause/solution sentence with no source in the item is listed `[확인 필요]`;
-      4. the reverse list: results in included material items that no page carries;
-      5. 9b `compare` reports a claim that lost its ground as worse, whatever the score;
-      6. a narrow tone check (AI-tone phrases and judgment lines not in the material), not a full rewrite;
-      7. structure decisions in `확정사실.md` (blocks never mixed, a writing basis such as "write the
-         in-progress chapter as if done") are not re-raised by feedback or drift checks.
-      Fictional fixtures only; manage tests with counts; one real run on a fictional workspace.
-    - Shipped 2026-10-30 by hand (`manage claims`, `compare --claims-before/--claims-after`, material
-      label `본인 확인`): manage 29/29, material 23/23; real CLI run on a fictional workspace copy found
-      the `근거 없음` figure, the reason the item does not give, and the item no page cites. deck.mdx
-      checked too since 2026-10-30 (`claims --file deck.mdx`, cites in the slide comment; manage 37/37;
-      real CLI run caught the `근거 없음` figure on slide 2). Left: a feedback finding against a
-      `settled` line is dropped by the SKILL step, not by the engine; reason grounding is a word-stem
-      share (≥ half), a heuristic.
-    - `manage settle --findings <file>` shipped 2026-11-02 (E-1476d4db, redo of E-54884e0c P2): a
-      line of under 3 stems never matches, settled needs >= 3 shared stems and >= half the line;
-      bad entries error with their index, a path outside the workspace is refused; manage 48/48; real
-      CLI run on a fictional workspace settled two paraphrases, kept the unrelated, the 2-stem-line and
-      the `## 정정` findings. Left: a finding that reports the deck *breaking* a settled rule ("두 업무가
-      한 블록에 섞여 있다") is settled too, since stems cannot tell a violation from a re-raise; the
-      SKILL shows `settled` to the user so it can be put back. P3's runbook stays on
-      `rescue/e54884e0c-integration` (card 49).
-
-54. **portfolio runs one flow on managed material: collect → write → render → feedback**
-    - Why: user, 2026-10-18: "포트폴리오 스킬에 매니징 있니? 그니까 글감을 모으고 관리하고 그걸 바탕으로
-      내 문제로 쓰고 그걸 deckbuilder로 렌더링하고 다시 그걸 portfolio feedback으로 하고 이런 플로가
-      있어야 할거 같은데 글감 관리 못하고 그냥 무작위로 하니까 계속 헛짓거리를 하던데". Today portfolio
-      has deck-builder, feedback, fit, rewrite, pattern, interview skills but nothing keeps the material
-      (episodes, problems, numbers, evidence) between sessions, and no skill chains the four steps.
-    - Acceptance: a design doc first (brainstorm → approval); material is collected and kept in one
-      store the later steps read (no re-asking, no random picks); writing draws each problem from that
-      store; deck-builder renders it; feedback findings go back onto the material and the loop repeats;
-      one user-facing entry, internals hidden (card 34 principle); one real run end to end.
-    - Decided (user, 2026-10-18): "내가 준 재료를 바탕으로 글감 모으고 각 글감을 기록하는 형식을 만들자
-      포트폴리오 온리니까" — material comes only from what the user hands over; one record format per
-      material item; the store belongs to portfolio, not knowledge.
-    - Format (user, same day): "글감마다 폴더, 세부 내용마다 md로" — `material/<id>/` per item, one md
-      per part (meta, problem, decision, result, learned, gaps, history). Nice to have later: knowledge
-      can build over these folders. Order: "글감모으기부터 시작" — collection first.
-    - Step 1 shipped 2026-10-21 (`portfolio:material`, `666b7283`): tests 17/17; real run on fictional
-      material made 2 items × 7 parts + index, re-run changed nothing. Its six leftovers fixed
-      2026-10-22 (id no longer repeats the title, index links folders, a figure citing a document not
-      handed over is `근거 없음`, `gaps` counts open questions, `수치 없음` line for no-figure episodes,
-      a merged second source is recorded and matches `same`): tests 20/20, real run confirmed each.
-    - Step 2 shipped 2026-10-21 (`portfolio:manage`, the one entry; history in git) and fixed for the
-      user's own workspace in portfolio 2.9.3 (manage 15/15). Left for the user's workspace (v4.5.1):
-      `version:` line, one `## N` heading per appendix page 22-27; then re-run `verify` there.
-    - Flow (user, 2026-10-30, design doc above): "1. 글감 수집 2. 글감 정리(뭘 쓰고 안쓰고 각 글감의
-      대표를 뭘로 잡을거고) 3. 초안 작성(skeleton) 4. 퇴고(다양한 시점에서 퇴고 진행) 5. template분석
-      (palette, style …) 6. deck으로 작성(세부 스타일 조정) 7. 렌더(pptx + pdf: 검토, 재렌더) 8. 피드백
-      진행". Missing today and added here:
-      - step 2 `select`: `sources/선정.md` (글감 · 쓰임 본문/부록/제외 · 쪽 · 이유 · 대표), material
-        status `raw → selected | excluded`; exclusions live only there, not in `확정사실.md`; draft reads
-        only selected items;
-      - step 4: viewpoints in order (recruiter 6초 → engineer 30초 → interviewer attack via
-        `mock-interview` → the user's bar via noah), each a numbered edit list;
-      - step 5: `template/분석.md` from catalog's Palette/Type/Voice plus style rules; `write:diagram`
-        figures take its colours;
-      - step 7: PNG previews under `build/preview/`, `build/검토.md` per page (쪽 · 본 것 · 문제 →
-        다음렌더-지침); a re-render applies every 지침 row first;
-      - step 8: `feedback` on the rendered PDF saved to `snapshot/feedback/deck-vX.Y.Z.md`; an
-        indefensible claim goes onto its item's `gaps`, a restored real result onto the item as
-        `본인 확인(기록 없음)`; the next round starts at 2 or 4. Kept small (no three-level follow-up
-        tree: "과한데?"). feedback proposes no cut or merge without a ground ("왜 줄여야 하는거야?") and
-        cites no market generalities ("과장하지마");
-      - `layout` lists the new files as missing (created on request); manage's Process renumbered 1–8.
-      First-page numbers (V1, user 2026-10-29): the summary line need not carry a number; measured
-      numbers sit in the evidence lines; small-scale numbers are dropped; feedback stops counting a
-      number-free first line as a defect.
-    - Flow shipped 2026-10-30 by hand: manage Process is the eight steps; `scaffold`, `selection`,
-      `keep-render` (previews live in `build/pages/`, regenerated per build, so they are kept under
-      `snapshot/render/deck-vX.Y.Z/` with `검토.md`, not `build/`), claims reads `선정.md`
-      (`excluded`, `unselected`); material statuses `selected`/`excluded`; feedback: no cut without a
-      ground, no market generalities, no number required on a deck's first line. manage 36/36,
-      material 24/24; real CLI run on a fictional scratch workspace (scaffold → material init and
-      `selected` → selection → keep-render). Left: one run end to end on the user's own workspace
-      (v4.5.1 `version:` line and appendix headings first, as above); viewpoints, template analysis
-      and deck feedback are SKILL steps, run by the model, not engine checks.
-
-104. **portfolio writes a resume from the built deck and its sources: a Word template, docx, then pdf**
-    - Why: user, 2026-10-30: "deck build 된거 기준으로 source랑 같이 resume로 가는 것도 만들면 좋을 듯
-      똑같이 template 바탕으로 word 형식으로 쓰고 pdf로 내보내는". Today the deck flow ends at
-      deck.pptx/pdf; a resume is written apart, from scratch, with no tie to the deck's settled
-      claims or the material.
-    - Decided (user, 2026-10-30: "manage 네"): a `manage` step 9, not a separate skill; it reuses the
-      material, `선정.md` and `claims`.
-    - Acceptance: a design note first (brainstorm → approval: what the
-      resume carries from the deck vs from `sources/`); the user's own `.docx` template is the base,
-      as `template.pptx` is for the deck (catalog its styles, never a built-in look); every resume
-      claim cites its material item and passes the same `claims` check (`선정.md` decides what goes
-      in); `resume.docx` written into `build/`, exported to `resume.pdf` (LibreOffice, as `render`);
-      the resume conventions in `feedback/references/resume-conventions.md` checked; tests with
-      counts on a fictional template and workspace; one real run end to end.
-    - Shipped 2026-10-30 by hand (design `_repo/docs/plans/2026-10-30-portfolio-resume.md`, approved
-      "확인"): `scripts/resume.py` catalog / build / render (deck-builder's renderer), `claims --file
-      resume.md`; test_resume 17/17 with the PDF rendered in docker (deck-render-kr), manage 38/38.
-      User, same day: "docx를 올리면 안된다고", "내가 준 실제 자료를 올리면 안된다고", "pptx도 이전에
-      준거 올리지 말라구" — `.gitignore` takes `*.docx`, `*.pptx`, `*.pdf`; resume.py refuses a template,
-      resume.md or output a git repository would carry (tested); no real material was ever in the repo
-      (history checked: the one tracked `template.pptx` is an empty fixture). Defaults taken: 2 pages,
-      Korean only. User, same day: "like-me 쓰고 똑같이" — skeleton, deck.mdx and resume.md lines all go
-      through `write:like-me` (`d1b2cf8f`, SKILL only). Left: the user's own template, two texts they
-      wrote alone, and one real run on their workspace; the
-      resume-conventions check is the model's (feedback), not an engine check.
 
 ### Mods and naming — UI first (design: `_repo/docs/plans/mod/2026-10-16-mod-detail-and-parallel-runs.md`)
 
@@ -628,7 +427,6 @@ Design: `_repo/docs/plans/2026-11-19-knowledge-*` (PRDs F1–F4, shipped in know
 
 ### portfolio plugin
 
-(cards 102, 103 and 54 moved to the top, 2026-10-30)
 
 ### Skeleton and length (one card per skill, next edit)
 
