@@ -66,6 +66,22 @@ test('the server ctx (exec: execAws) still uses aws login when the CLI supports 
   assert.match(src, /ctx\.exec && ctx\.exec !== execAws/);
 });
 
+test('keys in <configDir>/keys/<profile> go to Keychain and the file is deleted', async () => {
+  const { mkdirSync, writeFileSync, existsSync } = await import('node:fs');
+  const dir = mkdtempSync(join(tmpdir(), 'awsro-'));
+  mkdirSync(join(dir, 'keys'));
+  const f = join(dir, 'keys', 'p');
+  writeFileSync(f, '[p]\naws_access_key_id = AKIAFAKEFAKEFAKE0000\naws_secret_access_key = fakeSecretFakeSecret0000\n');
+  const keychain = memKeychain();
+  const profiles = createProfiles({ dir, keychain });
+  const exec = async () => ({ code: 0, stdout: JSON.stringify({ Account: '123456789012', Arn: 'arn:aws:iam::123456789012:user/x' }), stderr: '' });
+  const ctx = { profiles, keychain, exec, env: { AWSRO_CONFIG_DIR: dir, PATH: '/bin' }, resolveAws: () => ({ bin: 'aws', login: false, found: [] }), dialog: async () => { throw new Error('dialog must not open'); } };
+  const r = await login.handler({ profile: 'p', region: 'ap-northeast-2' }, ctx);
+  assert.doesNotMatch(text(r), /dialog must not open/);
+  assert.equal(existsSync(f), false);
+  assert.match(await keychain.get('p'), /./);
+});
+
 test('a timed-out browser sign-in saves nothing', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'awsro-'));
   const keychain = memKeychain();

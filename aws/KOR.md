@@ -93,3 +93,4 @@ MFA 일련번호, 1Password `vault`/`item`/`otp_item`을 넘깁니다. 프로필
 0.3.1: 실제 서버에서도 브라우저 로그인(`aws login`)을 씁니다. 0.3.0은 서버에서 액세스 키 입력창으로 빠졌습니다.
 0.3.2: MFA serial이나 1Password 항목이 있는 프로필(인자나 저장값)은 `aws login`을 지원하는 CLI에서도 액세스 키 방식을 씁니다.
 0.3.3: 1Password 항목의 username이 콘솔 이메일(AKIA/ASIA가 아님)이면 키를 `access key id`, `secret access key` 필드에서 읽습니다.
+0.3.4: 1Password가 없으면 키 파일 `~/.config/aws-readonly-mcp/keys/<profile>`(`aws_access_key_id`, `aws_secret_access_key`)을 읽어 Keychain에 넣고 지웁니다. aws:login은 `op`가 있으면 1Password 필드를, 없으면 키 파일을 안내합니다.

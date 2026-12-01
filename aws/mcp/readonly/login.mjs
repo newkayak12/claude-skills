@@ -9,7 +9,21 @@
 import { ok, err, header, defineTool } from './contract.mjs';
 import { execAws, childEnv, consoleEnv, resolveAws } from './awsexec.mjs';
 import { keyAccount } from './keychain.mjs';
-import { assertName, assertRegion, assertAccount, assertOpRef, maskRef } from './profiles.mjs';
+import { assertName, assertRegion, assertAccount, assertOpRef, maskRef, configDir } from './profiles.mjs';
+import { readFileSync, rmSync } from 'node:fs';
+import { join as joinPath } from 'node:path';
+
+// <configDir>/keys/<profile>: aws_access_key_id = … / aws_secret_access_key = … (credentials-file lines).
+// Read once into Keychain, then the file is deleted.
+export const keyFile = (env, profile) => joinPath(configDir(env), 'keys', profile);
+function readKeyFile(path) {
+  let text;
+  try { text = readFileSync(path, 'utf8'); } catch { return null; }
+  const val = (k) => text.match(new RegExp(`^\\s*${k}\\s*=\\s*(\\S+)`, 'mi'))?.[1] ?? null;
+  const id = val('aws_access_key_id');
+  const secret = val('aws_secret_access_key');
+  return id && secret ? { AccessKeyId: id, SecretAccessKey: secret } : null;
+}
 import { hiddenDialog } from './dialog.mjs';
 import * as realOp from './op.mjs';
 
@@ -248,6 +262,16 @@ export const login = defineTool({
         assertKeyPair(keys);
       } else {
         keys = parseKeys(await keychain.get(keyAccount(profile)));
+        const file = keys ? null : keyFile(d.env, profile);
+        const fromFile = file ? readKeyFile(file) : null;
+        if (fromFile) {
+          keys = fromFile;
+          d.secrets.push(keys.AccessKeyId, keys.SecretAccessKey);
+          assertKeyPair(keys);
+          await keychain.set(keyAccount(profile), b64(keys));
+          written = true;
+          try { rmSync(file); } catch {}
+        }
         if (!keys) {
           const ask = (prompt) =>
             d.dialog(prompt).catch((e) => {

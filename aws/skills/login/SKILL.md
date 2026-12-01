@@ -59,8 +59,16 @@ Browser sign-in when the installed aws CLI supports `aws login` (2.32+): the con
    - 1Password: `vault` and `item` → the server reads only `username` + `password` of that item
      (case-insensitive). With `mfa_serial` the one-time code comes from `op item get --otp` on `otp_item` (same
      vault) when given, else on `item`. `otp_item` without `mfa_serial` is saved and ignored.
+   - Else a key file `~/.config/aws-readonly-mcp/keys/<profile>` (lines `aws_access_key_id = …`,
+     `aws_secret_access_key = …`) is read into Keychain and deleted.
    - Else the server opens a macOS hidden dialog for the username and the password; they go to
      Keychain (service `readonly-aws`, account `<profile>`).
+   - Before a first key login with nothing saved, run `command -v op`:
+     - found → tell the person to add two fields to the 1Password login item (Edit → + add more): Text
+       `access key id` = the `AKIA…` id, Password `secret access key` = the secret (username and password
+       stay the console email and password), then ask for the vault and item.
+     - missing → tell the person to create the key file above with their editor (never paste keys in chat),
+       then call `login`.
    - The person offers a username or password in chat → decline in one line, name the dialog and 1Password, call `login` without them.
 5. **MFA session.** With `mfa_serial`, the server calls `sts get-session-token` for 129600 s (36 h),
    falling back to 43200 then 3600 if refused, and stores the session in Keychain (account

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // readonly-aws MCP server, bundled by build.mjs — do not edit; edit the sources and run npm run build.
-// sources: 98cd809039968017
+// sources: 87d8ec21608eeedc
 import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);
 var __create = Object.create;
 var __defProp = Object.defineProperty;
@@ -17525,6 +17525,10 @@ function execAws(argv, env, { timeoutMs = 6e4, capBytes = 1048576, execFile: exe
   });
 }
 
+// login.mjs
+import { readFileSync as readFileSync2, rmSync } from "node:fs";
+import { join as joinPath } from "node:path";
+
 // dialog.mjs
 import { execFile } from "node:child_process";
 var TITLE = "readonly-aws";
@@ -17608,6 +17612,19 @@ async function otp(vault, item, { otp_item, run = execFile2 } = {}) {
 }
 
 // login.mjs
+var keyFile = (env, profile) => joinPath(configDir(env), "keys", profile);
+function readKeyFile(path) {
+  let text;
+  try {
+    text = readFileSync2(path, "utf8");
+  } catch {
+    return null;
+  }
+  const val = (k) => text.match(new RegExp(`^\\s*${k}\\s*=\\s*(\\S+)`, "mi"))?.[1] ?? null;
+  const id = val("aws_access_key_id");
+  const secret = val("aws_secret_access_key");
+  return id && secret ? { AccessKeyId: id, SecretAccessKey: secret } : null;
+}
 var DURATIONS = [129600, 43200, 3600];
 var WINDOW_MS = 3e4;
 var SERIAL_RE2 = /^arn:aws[a-z-]*:iam::\d{12}:(mfa|sms-mfa)\/\S+$/;
@@ -17814,6 +17831,19 @@ var login = defineTool({
         assertKeyPair(keys);
       } else {
         keys = parseKeys(await keychain.get(keyAccount(profile)));
+        const file = keys ? null : keyFile(d.env, profile);
+        const fromFile = file ? readKeyFile(file) : null;
+        if (fromFile) {
+          keys = fromFile;
+          d.secrets.push(keys.AccessKeyId, keys.SecretAccessKey);
+          assertKeyPair(keys);
+          await keychain.set(keyAccount(profile), b64(keys));
+          written = true;
+          try {
+            rmSync(file);
+          } catch {
+          }
+        }
         if (!keys) {
           const ask = (prompt) => d.dialog(prompt).catch((e) => {
             throw new Fail(`${e?.message ?? "Hidden-answer dialog failed"}. ${DIALOG_FAILED_NEXT}`);
