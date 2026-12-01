@@ -91,3 +91,4 @@ MFA 일련번호, 1Password `vault`/`item`/`otp_item`을 넘깁니다. 프로필
 0.2.2: Codex에서도 같은 서버와 스킬을 씁니다(`.codex-plugin/plugin.json`).
 0.2.3: 로그인 안내가 "access key" 대신 "사용자 이름"과 "비밀번호"라고 말합니다. 숨김 입력창에서 취소를 누르면 "Hidden-answer dialog failed" 대신 취소로 처리됩니다.
 0.3.1: 실제 서버에서도 브라우저 로그인(`aws login`)을 씁니다. 0.3.0은 서버에서 액세스 키 입력창으로 빠졌습니다.
+0.3.2: MFA serial이나 1Password 항목이 있는 프로필(인자나 저장값)은 `aws login`을 지원하는 CLI에서도 액세스 키 방식을 씁니다.

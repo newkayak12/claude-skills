@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // readonly-aws MCP server, bundled by build.mjs — do not edit; edit the sources and run npm run build.
-// sources: d20cbe27b964ce51
+// sources: 6ef89fc929716b21
 import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);
 var __create = Object.create;
 var __defProp = Object.defineProperty;
@@ -17779,7 +17779,8 @@ var login = defineTool({
       const hasItem = args?.item !== void 0;
       if (hasVault !== hasItem) throw new Fail("vault and item go together");
       const cli = d.resolve({ env: d.env });
-      if (cli.login) {
+      const keyPath = args?.mfa_serial != null || hasVault || old?.mfa_serial != null || old?.op && typeof old.op === "object";
+      if (cli.login && !keyPath) {
         const env = consoleEnv(profile, region, d.env);
         const r = await runEnv(d, ["login", "--profile", profile, "--region", region], env, { timeoutMs: 3e5, bin: cli.bin });
         if (r.timedOut) throw new Fail("browser sign-in was not finished within 5 minutes; nothing saved. Run aws:login again and finish the sign-in in the browser");

@@ -210,7 +210,9 @@ export const login = defineTool({
       // Browser sign-in whenever an installed aws CLI supports `aws login`; the access-key path below
       // runs only on an older CLI.
       const cli = d.resolve({ env: d.env });
-      if (cli.login) {
+      // MFA serial or 1Password given (now or saved) → the access-key path, even on a CLI with aws login
+      const keyPath = args?.mfa_serial != null || hasVault || old?.mfa_serial != null || (old?.op && typeof old.op === 'object');
+      if (cli.login && !keyPath) {
         const env = consoleEnv(profile, region, d.env);
         const r = await runEnv(d, ['login', '--profile', profile, '--region', region], env, { timeoutMs: 300_000, bin: cli.bin });
         if (r.timedOut) throw new Fail('browser sign-in was not finished within 5 minutes; nothing saved. Run aws:login again and finish the sign-in in the browser');
