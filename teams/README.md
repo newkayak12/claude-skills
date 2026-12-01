@@ -200,6 +200,7 @@ stateDiagram-v2
   running --> complete: report written, everything delivered
   running --> partial: report written, something missing
   complete --> [*]
+  partial --> running: tm_retry (reopen)
   partial --> [*]
 ```
 
@@ -209,7 +210,7 @@ stateDiagram-v2
 | `waiting_human` | A card needs you: an `ask` question, a stage you took with `teams:take`, or a `human_gates` verdict. See `teams:inbox`. |
 | `blocked` | It stopped with work left and nothing it can run on its own, for example a spent retry budget, a driver that kept dying, or a usage limit. `tm_retry` opens a fresh attempt. When the task daemon itself died and used up its restarts (`driver_restarts`), a bare `tm_retry({task_id})` resets the budget and starts the daemon again on the same run: nothing is re-planned and no shape is re-run. |
 | `complete` | The report is written and everything was delivered. |
-| `partial` | **New.** The report is written but something was not delivered: a package not accepted or never dispatched, integrate failed, QA or audit gave no verdict, `gate:goal` did not pass, or nodes were settled/unreachable. `partial_reasons: [...]` says what. |
+| `partial` | **New.** The report is written but something was not delivered: a package not accepted or never dispatched, integrate failed, QA or audit gave no verdict, `gate:goal` did not pass, or nodes were settled/unreachable. `partial_reasons: [...]` says what. A bare `tm_retry({task_id})` reopens it on the same run and worktree: size S gets a repair round over its last goal gate with the gaps as feedback and a fresh driver; size L continues the packages, integrate or goal gate that did not pass with one more retry round. A cancelled task, a `tm_clean`'ed task (even if its directory remains) or a size-S task whose worktree is gone is refused. The push hold holds again until the new attempt's report. |
 
 ## Quick start
 

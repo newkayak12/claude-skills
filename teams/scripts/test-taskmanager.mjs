@@ -12657,4 +12657,207 @@ test('card169 guard: a size-S fallback run without providers.json has no harness
     assert.equal('providers' in st.harness, false, JSON.stringify(st.harness));
   });
 });
+
+// tm_retry reopens a SETTLED task: a repair round over the last goal gate on the same run.
+const settledS = async (ctx, opts = { accept: false, report: true }) => {
+  const run = graphRunFixture(ctx.cwd, ctx.task_id, opts);
+  writePointer(ctx.root, ctx.task_id, run);
+  return run;
+};
+const runFilePath = (run) => join(run.cwd, '.harness-run', 'broker', 'runs', `${run.run_id}.json`);
+const snapshot = (ctx, run) => ({
+  ledger: readLedger(ctx.root, ctx.task_id).length,
+  task: readFileSync(join(ctx.root, ctx.task_id, 'task.json'), 'utf8'),
+  run: run && existsSync(runFilePath(run)) ? readFileSync(runFilePath(run), 'utf8') : null,
+});
+
+test('tm_retry reopens a SETTLED task: size S settled -> repair round, running again, ledger reopen after the old daemon_done', async () => {
+  await withSizeS(async (ctx) => {
+    const { tm, root, task_id } = ctx;
+    const run = await settledS(ctx);
+    assert.equal((await tm.call('tm_status', { task_id })).state, 'partial');
+    appendFileSync(join(root, task_id, 'ledger.jsonl'), `${JSON.stringify({ event: 'daemon_done', task_id, ts: new Date().toISOString() })}\n`);
+    const retry = await tm.call('tm_retry', { task_id });
+    assert.equal(retry.retried, true, JSON.stringify(retry));
+    assert.equal(retry.reopened, true);
+    assert.equal((await tm.call('tm_status', { task_id })).state, 'running');
+    const disk = JSON.parse(readFileSync(runFilePath(run), 'utf8'));
+    const repair = disk.nodes.find((n) => n.node_id === 'repair:1');
+    assert.equal(repair.state, 'pending');
+    assert.match(repair.feedback, /the export is missing/);
+    assert.ok(disk.nodes.find((n) => n.node_id === 'gate:goal:2'));
+    const report = disk.nodes.find((n) => n.node_id === 'report');
+    assert.equal(report.state, 'pending');
+    assert.ok(report.after.includes('gate:goal:2'));
+    const ledger = readLedger(root, task_id);
+    const relevant = ledger.filter((e) => ['daemon_done', 'tm_retry', 'clean'].includes(e.event));
+    assert.equal(relevant.at(-1).event, 'tm_retry');
+    assert.equal(relevant.at(-1).reopen, true);
+    assert.ok(ledger.findIndex((e) => e.event === 'tm_retry' && e.reopen) > ledger.findIndex((e) => e.event === 'daemon_done'));
+    assert.ok(ledger.some((e) => e.event === 'tm_retry_harness'));
+    const task = readTask(root, task_id);
+    assert.equal(task.harness_run.finished_at, undefined);
+    assert.equal(task.harness_run.exhausted, undefined);
+    assert.equal(task.harness_run.stuck, undefined);
+    assert.equal(epicTicketState(task), 'IN_PROGRESS');
+  });
+});
+
+test('tm_retry reopens a SETTLED task: a task tm_clean released is refused naming the worktree, nothing written', async () => {
+  await withSizeS(async (ctx) => {
+    const { tm, task_id } = ctx;
+    const run = await settledS(ctx);
+    assert.equal((await tm.call('tm_status', { task_id })).state, 'partial');
+    await tm.call('tm_clean', { task_id });
+    const before = snapshot(ctx, run);
+    const retry = await tm.call('tm_retry', { task_id });
+    assert.equal(retry.retried, false, JSON.stringify(retry));
+    assert.match(retry.reason, /tm_clean/);
+    assert.match(retry.reason, /worktree/);
+    assert.deepEqual(snapshot(ctx, run), before);
+    if (before.run) assert.ok(!JSON.parse(before.run).nodes.some((n) => n.stage === 'repair'));
+  });
+});
+
+test('tm_retry reopens a SETTLED task: worktree gone (run file removed) is refused, no throw, nothing written', async () => {
+  await withSizeS(async (ctx) => {
+    const { tm, root, task_id } = ctx;
+    const tmp = mkdtempSync(join(tmpdir(), 'tm-gone-'));
+    const run = graphRunFixture(tmp, task_id, { accept: false, report: true });
+    writePointer(root, task_id, run);
+    assert.equal((await tm.call('tm_status', { task_id })).state, 'partial');
+    rmSync(tmp, { recursive: true, force: true });
+    const before = snapshot(ctx, run);
+    const retry = await tm.call('tm_retry', { task_id });
+    assert.equal(retry.retried, false, JSON.stringify(retry));
+    assert.match(retry.reason, /worktree/);
+    assert.match(retry.reason, /gone/);
+    // the tm_next that every reply carries may log the stale pointer (harness_pointer_refused); the retry itself writes nothing
+    // (accepted behaviour of the toolRetry wrapper). Direct check: no tm_retry*/repair line was added.
+    const added = readLedger(root, task_id).slice(before.ledger).filter((e) => e.event !== 'harness_pointer_refused' && e.event !== 'scope_verdict');
+    assert.deepEqual(added, []);
+    assert.ok(!readLedger(root, task_id).slice(before.ledger).some((e) => /^tm_retry|repair/.test(e.event)));
+    const stable = (s) => { const t = JSON.parse(s); delete t.harness_run.refused_pointer; return t; };
+    assert.deepEqual(stable(snapshot(ctx, run).task), stable(before.task));
+  });
+});
+
+test('tm_retry reopens a SETTLED task: malformed avoid_executors throws before any write', async () => {
+  await withSizeS(async (ctx) => {
+    const { tm, task_id } = ctx;
+    const run = await settledS(ctx);
+    assert.equal((await tm.call('tm_status', { task_id })).state, 'partial');
+    const before = snapshot(ctx, run);
+    const out = await tm.call('tm_retry', { task_id, avoid_executors: 'x' });
+    assert.match(out.error, /avoid_executors/);
+    assert.deepEqual(snapshot(ctx, run), before);
+    assert.ok(!JSON.parse(before.run).nodes.some((n) => n.node_id === 'repair:1'));
+  });
+});
+
+test('tm_retry reopens a SETTLED task: cancelled stays refused, nothing written', async () => {
+  await withSizeS(async (ctx) => {
+    const { tm, task_id } = ctx;
+    assert.equal((await tm.call('tm_cancel', { task_id })).state, 'cancelled');
+    const run = await settledS(ctx);
+    const before = snapshot(ctx, run);
+    const out = await tm.call('tm_retry', { task_id });
+    assert.match(out.error, /task cancelled/);
+    assert.deepEqual(snapshot(ctx, run), before);
+  });
+});
+
+test('tm_retry reopens a SETTLED task: a DONE task is refused, nothing written', async () => {
+  await withSizeS(async (ctx) => {
+    const { tm, task_id } = ctx;
+    const run = await settledS(ctx, { accept: true, report: true });
+    assert.equal((await tm.call('tm_status', { task_id })).state, 'complete');
+    const before = snapshot(ctx, run);
+    const retry = await tm.call('tm_retry', { task_id });
+    assert.equal(retry.retried, false);
+    assert.match(retry.reason, /complete/);
+    assert.deepEqual(snapshot(ctx, run), before);
+  });
+});
+
+// Size L: the same reopen over the manager graph.
+const relevantLedger = (root, task_id) => readLedger(root, task_id).filter((e) => ['daemon_done', 'tm_retry', 'clean'].includes(e.event));
+const seedDaemonDone = (root, task_id) => appendFileSync(join(root, task_id, 'ledger.jsonl'), `${JSON.stringify({ event: 'daemon_done', task_id, ts: new Date().toISOString() })}\n`);
+
+test('tm_retry reopens a SETTLED task: size L settled by a spent package budget -> a fresh attempt, running again', async () => {
+  await withTask(async ({ tm, g, root, task_id }) => {
+    await throughCritique(tm, task_id);
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      const nx = attempt === 1 ? await tm.call('tm_next', { task_id }) : await tm.call('tm_retry', { task_id, package_id: 'P1' });
+      const child = nx.children.find((c) => c.node_id === `dispatch:P1:${attempt}`);
+      await completeChild(g, child, { accept: false });
+      assert.equal((await tm.call('tm_submit', { task_id, node_id: `dispatch:P1:${attempt}` })).state, 'failed');
+    }
+    assert.equal((await tm.call('tm_retry', { task_id, package_id: 'P1' })).retried, false);
+    await tm.call('tm_submit', { task_id, node_id: 'report', payload: ok({ handoff: 'partial' }) });
+    assert.equal((await tm.call('tm_status', { task_id })).state, 'partial');
+    assert.equal(epicTicketState(readTask(root, task_id)), 'SETTLED');
+    seedDaemonDone(root, task_id);
+    const retry = await tm.call('tm_retry', { task_id });
+    assert.equal(retry.retried, true, JSON.stringify(retry));
+    assert.equal(retry.reopened, true);
+    assert.equal(retry.attempt, 4);
+    assert.equal((await tm.call('tm_status', { task_id })).state, 'running');
+    const st = await tm.call('tm_status', { task_id, full: true });
+    const fresh = st.nodes.find((n) => n.node_id === 'dispatch:P1:4');
+    assert.ok(fresh && ['pending', 'running'].includes(fresh.state), JSON.stringify(fresh));
+    assert.equal(st.nodes.find((n) => n.node_id === 'report').state, 'pending');
+    for (const id of ['integrate:1', 'gate:goal:1']) assert.notEqual(st.nodes.find((n) => n.node_id === id).state, 'unreachable', id);
+    assert.equal(epicTicketState(readTask(root, task_id)), 'IN_PROGRESS');
+    const rel = relevantLedger(root, task_id);
+    // The package route's own tm_retry line follows the reopen line; the hold reads the last one.
+    assert.equal(rel.at(-1).event, 'tm_retry');
+    const reopen = rel.findIndex((e) => e.event === 'tm_retry' && e.reopen === true && e.size === 'L' && e.from === 'partial');
+    assert.ok(reopen > rel.findIndex((e) => e.event === 'daemon_done'), JSON.stringify(rel));
+  }, { auto_reassign: false });
+});
+
+test('tm_retry reopens a SETTLED task: size L settled by the goal gate alone -> a repair package carrying its reason', async () => {
+  await withTask(async ({ tm, g, root, task_id }) => {
+    await toIntegrate(tm, g, task_id);
+    await tm.call('tm_submit', { task_id, node_id: 'integrate:1', payload: ok({ verified: true, checks: ['build -> ok'] }) });
+    await tm.call('tm_submit', { task_id, node_id: 'gate:goal:1', payload: ok({ accept: false, match_pct: 40, gaps: ['the seam is broken'], reason: 'distinctive-goal-refusal-reason' }) });
+    // The refusal settles (no repair left to try) before the report is released: mark it as that settling does.
+    const file = join(root, task_id, 'task.json');
+    const settled = JSON.parse(readFileSync(file, 'utf8'));
+    settled.nodes.find((n) => n.node_id === 'gate:goal:1').final = true;
+    writeFileSync(file, JSON.stringify(settled, null, 2));
+    await tm.call('tm_submit', { task_id, node_id: 'report', payload: ok({ handoff: 'partial' }) });
+    assert.equal((await tm.call('tm_status', { task_id })).state, 'partial');
+    seedDaemonDone(root, task_id);
+    const retry = await tm.call('tm_retry', { task_id });
+    assert.equal(retry.retried, true, JSON.stringify(retry));
+    assert.equal(retry.reopened, true);
+    assert.equal(retry.repair, true);
+    const task = readTask(root, task_id);
+    const repair = task.spec.packages.find((p) => p.repair);
+    assert.ok(repair, 'a repair package opened');
+    assert.match(repair.brief, /distinctive-goal-refusal-reason/);
+    const byId = (id) => task.nodes.find((n) => n.node_id === id);
+    assert.equal(byId('gate:goal:1').state, 'pending');
+    assert.equal(byId('report').state, 'pending');
+    assert.equal((await tm.call('tm_status', { task_id })).state, 'running');
+    assert.equal(epicTicketState(task), 'IN_PROGRESS');
+    const rel = relevantLedger(root, task_id);
+    assert.deepEqual([rel.at(-1).event, rel.at(-1).reopen, rel.at(-1).size], ['tm_retry', true, 'L']);
+  }, { auto_reassign: false });
+});
+
+test('tm_retry reopens a SETTLED task: a DONE size-L task is refused, nothing written', async () => {
+  await withTask(async ({ tm, g, root, task_id }) => {
+    await toReport(tm, g, task_id);
+    assert.equal((await tm.call('tm_status', { task_id })).state, 'complete');
+    const nodes = JSON.stringify(readTask(root, task_id).nodes);
+    const retry = await tm.call('tm_retry', { task_id });
+    assert.equal(retry.retried, false, JSON.stringify(retry));
+    assert.equal(retry.reopened, undefined);
+    assert.equal(readLedger(root, task_id).filter((e) => e.event === 'tm_retry').length, 0);
+    assert.equal(JSON.stringify(readTask(root, task_id).nodes), nodes);
+  });
+});
 flush();

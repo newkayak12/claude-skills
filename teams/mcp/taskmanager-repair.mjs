@@ -2,6 +2,7 @@
 import { loadRun, nextIndex, node, pushChain, saveRun, settleFailure } from './graph.mjs';
 import { docPaths, latestBySubgoal, livePlanningPkgs, packageFiling, phaseOfId, planningPkgs, planningStories, qaPkgs, storyLabel } from './tickets.mjs';
 import { clearHold, record, resolveHarnessRun } from './taskstate.mjs';
+import { blockedNode } from './resume.mjs';
 import { spawnSync } from 'node:child_process';
 import { TEAM_DEFAULTS } from './teamconfig.mjs';
 import { existsSync } from 'node:fs';
@@ -155,7 +156,9 @@ export function reintegrateExhausted(task) {
 // integrate behind it - the same move retryPackage makes when a package it retried was the one
 // an integrate blamed. The old integrate stays failed as evidence, superseded, and the goal
 // gate and report move behind the new one.
-function openRepair(task, integ) {
+// why: what the repair brief names as the refusal; defaults to the integrate's own verdict (a
+// reopened settled task passes the goal gate's, which is what refused).
+function openRepair(task, integ, why) {
   const packages = (task.spec && task.spec.packages) || [];
   const priors = packages.filter((p) => p.repair);
   if (priors.length > task.max_retries) {
@@ -165,7 +168,7 @@ function openRepair(task, integ) {
   }
   const round = Number(String(integ.node_id).split(':')[1] || 1);
   const id = `R${priors.length + 1}`;
-  const r = integ.result || {};
+  const r = why || integ.result || {};
   const deferred = Array.isArray(r.deferred_conflicts) ? r.deferred_conflicts : [];
   const brief = [
     `This package works on the COMBINED tree of every package in this task - its worktree is the integration worktree, with all package branches already merged - and its whole job is to make the integration checks below pass.`,
@@ -202,6 +205,46 @@ function openRepair(task, integ) {
   const fb = [r.reason, ...(r.gaps || []), ...(r.checks || [])].filter(Boolean).join('\n- ');
   const fresh = reintegrateBehind(task, integ.node_id, [accept], fb);
   return { task: saveRun(task), package_id: id, integrate: fresh, reason: '' };
+}
+
+// tm_retry on a SETTLED size-L task (report done, work left): one more round on the same graph.
+// Unreachable nodes come back pending, a final failure becomes retryable (the caller's route -
+// retryPackage, openRepair - continues from it as mid-run), a goal gate that alone refused gets a
+// repair over the integrate, and every done node that now waits on unfinished work re-runs.
+// Returns {opened, package_id}; the caller throws when no route continues, aborting the transaction.
+export function reopenSettled(task) {
+  task.max_retries += 1; // every budget (package, repair, shape) then allows exactly one more
+  const repend = (n) => { n.state = 'pending'; n.result = null; n.reopened = (n.reopened || 0) + 1; n.ticket = null; for (const k of ['assignment', 'executor', 'model', 'finished_at', 'final']) delete n[k]; };
+  for (const n of task.nodes) {
+    if (n.state === 'unreachable') repend(n);
+    else if (n.state === 'failed' && n.final) delete n.final;
+  }
+  const ex = task.exhausted;
+  if (ex && ex.reintegrated) {
+    const accepts = ((task.spec && task.spec.packages) || []).filter((p) => !p.repair)
+      .map((p) => latestBySubgoal(task, String(p.id), 'accept')).filter(Boolean).map((n) => n.node_id);
+    reintegrateBehind(task, ex.reintegrated, accepts, 'reopened by tm_retry: every package integrated again');
+  }
+  delete task.exhausted;
+  let opened = null;
+  const goal = task.nodes.filter((n) => n.stage === 'gate' && n.subgoal_id == null && String(n.node_id).startsWith('gate:goal')).pop();
+  const integ = task.nodes.filter((n) => n.stage === 'integrate' && n.state === 'done' && !task.nodes.some((x) => x.supersedes === n.node_id)).pop();
+  if (goal && goal.state === 'failed' && integ && !blockedNode(task)) {
+    opened = openRepair(task, integ, goal.result || {});
+    repend(goal);
+  }
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const n of task.nodes) {
+      if (n.state !== 'done') continue;
+      const waits = [...n.deps, ...(n.after || [])].map((d) => task.nodes.find((x) => x.node_id === d));
+      if (!waits.some((x) => x && (x.state === 'pending' || x.state === 'running'))) continue;
+      repend(n);
+      grew = true;
+    }
+  }
+  saveRun(task);
+  return { opened: !!(opened && opened.package_id), package_id: opened ? opened.package_id : null };
 }
 
 // The daemon's own route out of a failed package - the move tm_retry({package_id}) makes for a

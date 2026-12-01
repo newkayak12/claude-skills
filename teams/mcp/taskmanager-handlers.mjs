@@ -15,10 +15,11 @@ import { writeDocs } from './docs.mjs';
 import { askTimeoutMs } from './taskmanager-asks.mjs';
 import { budgetStatus, ensureAutoParallel } from './taskmanager-budget.mjs';
 import { cleanTask, noDriver, packageOf } from './taskmanager-worktree.mjs';
-import { clearCapacity, fileDefects, integrateToRepair, openRepair } from './taskmanager-repair.mjs';
+import { clearCapacity, fileDefects, integrateToRepair, openRepair, reopenSettled } from './taskmanager-repair.mjs';
 import { createTask, mustFindTask, sharedSizeSNote, withTask } from './taskmanager-stages.mjs';
 import { daemonExhaustedNext, driverStderrTail, managerState, nextSpawnAttempt, noDaemon, resumeDaemon, serviceDaemon, taskState } from './taskmanager-drivers.mjs';
 import { blockedNode } from './resume.mjs';
+import { reopenGoalGate } from './broker-independence.mjs';
 import { finish, verdict } from './taskmanager-finish.mjs';
 import { harnessInfo, openHarnessRun, serviceHarnessRun, spawnHarnessDriver, toolNextHarness } from './taskmanager-harness.mjs';
 import { knownIds, retryAreas, retryPackage, retryShape, shapeAnalysis, shapeFeedback } from './taskmanager-plan.mjs';
@@ -967,7 +968,54 @@ function toolRetry(a) {
   return { ...res, ...toolNextUnlessHeld({ task_id: res.task_id }) };
 }
 
+// A task that is not running cannot be reopened once tm_clean released its worktree. For size S the
+// run directory must still exist; the graph run file is checked only on the graph route with a
+// recorded run (a fallback run never has one, and a driver that died before recording a run keeps
+// the fresh-driver path). Returns the refusal reason, or null.
+function reopenGone(task, a) {
+  if (taskState(task).state === 'running') return null;
+  const s = task.harness_run && a.package_id == null;
+  const dir = s ? task.harness_run.cwd : task.cwd;
+  if (lastRelevantEvent(task.run_id) === 'clean') {
+    return `the task was tm_clean'ed and its worktree ${dir} ${existsSync(dir) ? 'was released' : 'is gone'}: nothing to reopen on this run - open a new task`;
+  }
+  if (!s) return null;
+  const run = task.harness_run.run;
+  const missing = !existsSync(dir) || (run && run.route === 'graph' && !existsSync(graphRunPath(run.cwd, run.run_id)));
+  return missing ? `the worktree or run file under ${dir} is gone: nothing to reopen on this run - open a new task` : null;
+}
+
+// SETTLED size S: one more repair round over the last goal gate, on the same run. Refusals leave
+// the run file and task untouched; reasons keep "partial".
+function reopenHarness(task) {
+  const h = task.harness_run;
+  const run = resolveHarnessRun(task);
+  if (!run) return { ok: false, reason: 'the harness run is partial and its run record cannot be read' };
+  if (run.route !== 'graph') return { ok: false, reason: 'the harness run is partial on the fallback route: it has no goal-gate round to repair' };
+  if (task.budget_stopped && task.budget_stopped.harness_killed) return { ok: false, reason: 'the harness run is partial: budget_usd/timebox stopped it' };
+  const path = graphRunPath(run.cwd, run.run_id);
+  const out = mutateRun(path, (disk) => {
+    disk.store_path = path;
+    try { return reopenGoalGate(disk); } finally { delete disk.store_path; }
+  });
+  if (!out.attempt) return { ok: false, reason: `the harness run is partial: ${out.reason}` };
+  for (const k of ['finished_at', 'accepted', 'finished_via', 'scope', 'gate', 'exhausted', 'stuck']) delete h[k];
+  if (task.daemon) task.daemon.exhausted = false;
+  record(task, { event: 'tm_retry', task_id: task.run_id, reopen: true, size: 'S', from: 'partial', round: out.round, repair_id: out.repair_id, attempt: out.attempt });
+  return { ok: true, repair_id: out.repair_id, round: out.round };
+}
+
+// A reopened settled size-L task must continue or leave the task untouched: a route that opens
+// nothing throws, which aborts the withTask transaction (graph, ledger and task.json unwritten).
 function retryTask(task, a) {
+  const ctx = {};
+  const out = retryNode(task, a, ctx);
+  if (!ctx.reopened) return out;
+  if (!out.retried) throw new Error(`tm_retry refused: reopened but nothing could continue: ${out.reason || 'no route'}`);
+  return { ...out, reopened: true };
+}
+
+function retryNode(task, a, ctx) {
   if (task.cancelled) throw new Error('task cancelled');
   if (personHeld(task)) throw new Error(`tm_retry refused: the task is held by a person (${task.hold.reason}); tm_hold resume starts work again`);
   // A driver parked waiting_capacity after a usage-limit death spent no restart; the way back
@@ -980,13 +1028,21 @@ function retryTask(task, a) {
     record(task, { event: 'tm_reset_capacity', task_id: task.run_id, resumed });
     return { task_id: task.run_id, retried: resumed.length > 0, resumed, reason: resumed.length ? '' : 'nothing in this task is waiting on provider capacity' };
   }
+  const gone = reopenGone(task, a);
+  if (gone) return { task_id: task.run_id, retried: false, reason: gone };
   // A size-S task whose harness driver died past its budget: a fresh driver on the same run,
   // with a fresh restart budget - the same move tm_retry makes for a spent package.
+  // A SETTLED one (partial) is reopened first: a repair round over its last goal gate.
+  let reopened = null;
   if (task.harness_run && a.package_id == null) {
     const h = task.harness_run;
     const st = taskState(task);
-    if (st.state !== 'blocked') return { task_id: task.run_id, retried: false, reason: `the harness run is ${st.state}` };
+    // Validate before any run-file or ledger write: a throw after reopenHarness would leave a half-reopened run.
     if (a.avoid_executors != null && !Array.isArray(a.avoid_executors)) throw new Error('avoid_executors must be an array of executor names');
+    if (st.state === 'partial') {
+      reopened = reopenHarness(task);
+      if (!reopened.ok) return { task_id: task.run_id, retried: false, reason: reopened.reason };
+    } else if (st.state !== 'blocked') return { task_id: task.run_id, retried: false, reason: `the harness run is ${st.state}` };
     // Stuck on a failed report: re-pend just that node on the run (the graph run file is the
     // source of truth), then give it a driver. Subgoal nodes are not touched.
     let retriedNode = null;
@@ -1019,12 +1075,17 @@ function retryTask(task, a) {
       record(task, { event: 'tm_retry_harness', task_id: task.run_id, pid: h.driver && h.driver.pid, ...(retriedNode ? { node: retriedNode } : {}) });
     }
     saveRun(task);
-    return { task_id: task.run_id, retried: true };
+    return { task_id: task.run_id, retried: true, ...(reopened ? { reopened: true, repair_id: reopened.repair_id, round: reopened.round } : {}) };
   }
   // A size-L task whose daemon died past driver_restarts with its manager graph still running:
   // nothing is wrong with the shape, so a bare tm_retry gives the daemon a fresh budget on the
   // same run instead of re-planning. A graph that is itself blocked continues from the node that
   // stopped it (blockedNode), below.
+  // A SETTLED one (partial): one more round on the same graph, then the routes below continue it.
+  if (!task.harness_run && !task.s_run && taskState(task).state === 'partial') {
+    ctx.reopened = reopenSettled(task);
+    record(task, { event: 'tm_retry', task_id: task.run_id, reopen: true, size: 'L', from: 'partial', max_retries: task.max_retries, ...(ctx.reopened.opened ? { package_id: ctx.reopened.package_id } : {}) });
+  }
   const noSelector = a.package_id == null && a.repair !== true && !(Array.isArray(a.repackage) && a.repackage.length);
   const at = blockedNode(task);
   // Every retried route ends here: the person acted, so the daemon runs again (a settled graph
@@ -1035,6 +1096,12 @@ function retryTask(task, a) {
     saveRun(task);
     return { ...reply, ...(node_id ? { node_id } : {}), daemon };
   };
+  // Reopened with no failed node to retry: the goal gate alone refused (a repair opened behind it)
+  // or only unreachable nodes came back; the graph runs again.
+  if (ctx.reopened && noSelector && !at && managerState(task).state === 'running') {
+    const pkg = ctx.reopened.package_id;
+    return withDaemon({ task_id: task.run_id, retried: true, ...(pkg ? { target: pkg, package_id: pkg, repair: true } : {}) });
+  }
   if (noSelector && !task.s_run && !task.harness_run && task.daemon
     && !driverAlive(task.daemon) && managerState(task).state === 'running') {
     const daemon = resumeDaemon(task, { reason: 'tm_retry', node_id: undefined });

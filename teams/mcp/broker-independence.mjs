@@ -35,6 +35,7 @@ import {
   computeWriteScope,
   stopRule,
 } from './graph.mjs';
+import { nextRepairIndex } from './graph-goalgate.mjs';
 import { composePrompt } from './prompts.mjs';
 import { brokerDir, record, syncOpenNodes } from './broker-vendors.mjs';
 import { applyRollback, attributionBase, crossCheck, gitChanged } from './broker-checkpoint.mjs';
@@ -221,6 +222,37 @@ export function repairBriefing(run, consensus) {
   }
   lines.push('Fix across the tree at the seams these gaps point to - several subgoals may own the files involved, which is the point: a gap here is usually in what is between them, not inside any one of them. Do not restate the goal-level acceptance criteria to fit what already exists; the gate that follows judges them unchanged.');
   return lines.join('\n');
+}
+
+// tm_retry on a settled size-S run: the last goal-gate round rejected and the run reported past
+// it. Opens one more repair round over that round with its gaps as feedback and puts the done
+// report nodes behind the fresh gate again. Does not need consensus.settled: a judge that could
+// not judge (stage_ok false) makes routing_failure true, yet the run did report past it.
+export function reopenGoalGate(run) {
+  const rounds = run.nodes.filter((n) => n.stage === 'gate' && n.subgoal_id === null)
+    .map((n) => goalRoundOf(n.node_id)).filter((r) => r != null);
+  if (!rounds.length) return { attempt: null, reason: 'no goal-gate round to repair' };
+  const round = Math.max(...rounds);
+  const siblings = goalGateSiblings(run, round);
+  if (siblings.some((n) => n.state !== 'done' && n.state !== 'failed')) return { attempt: null, reason: `goal gate round ${round} is still judging` };
+  const consensus = goalConsensus(run, round);
+  if (consensus.accept) return { attempt: null, reason: `goal gate round ${round} already accepted` };
+  for (const s of siblings) if (s.state === 'failed') s.final = true;
+  run.max_retries = Math.max(Number.isInteger(run.max_retries) ? run.max_retries : 0, nextRepairIndex(run));
+  const out = openRepair(run, round, repairBriefing(run, consensus), run.goal_judges || siblings.length);
+  if (!out.attempt) return { attempt: null, reason: out.reason };
+  const oldIds = new Set(siblings.map((s) => s.node_id));
+  for (const n of run.nodes) {
+    if (n.stage !== 'report' || (n.state !== 'done' && !(n.state === 'failed' && n.final))) continue;
+    n.state = 'pending';
+    n.result = null;
+    n.ticket = null;
+    for (const k of ['assignment', 'executor', 'model', 'finished_at', 'final']) delete n[k];
+    n.after = [...new Set([...(n.after || []).filter((d) => !oldIds.has(d)), ...out.gate_ids])];
+    n.reopened = (n.reopened || 0) + 1;
+  }
+  saveRun(run);
+  return { attempt: out.attempt, repair_id: out.repair_id, round, gate_ids: out.gate_ids };
 }
 
 // The goal-gate branch of autoReassign. A rejected subgoal gate reassigns the subgoal;

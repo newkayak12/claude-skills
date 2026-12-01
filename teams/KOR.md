@@ -197,6 +197,7 @@ stateDiagram-v2
   running --> complete: report written, everything delivered
   running --> partial: report written, something missing
   complete --> [*]
+  partial --> running: tm_retry (reopen)
   partial --> [*]
 ```
 
@@ -206,7 +207,7 @@ stateDiagram-v2
 | `waiting_human` | 사람이 처리할 카드가 있습니다. `ask` 질문, `teams:take`로 가져간 단계, `human_gates` 판정 중 하나입니다. `teams:inbox`에서 확인하세요. |
 | `blocked` | 할 일이 남았는데 스스로 돌릴 수 있는 것이 없어 멈췄습니다. 재시도 예산 소진, 계속 죽는 드라이버, 사용량 한도 같은 경우입니다. `tm_retry`로 새 시도를 엽니다. 작업 데몬이 죽어 재시작 횟수(`driver_restarts`)를 다 쓴 경우에는 `tm_retry({task_id})`만 호출하면 예산을 되돌리고 같은 실행 폴더에서 데몬을 다시 띄웁니다. 계획을 다시 세우지도, shape를 다시 돌리지도 않습니다. |
 | `complete` | 보고서가 쓰였고 모든 것이 전달됐습니다. |
-| `partial` | **신규.** 보고서는 쓰였지만 전달되지 않은 것이 있습니다. 받아들여지지 않았거나 아예 내보내지 못한 패키지, 실패한 integrate, 판정 없이 끝난 QA나 audit, 통과하지 못한 `gate:goal`, 확정 실패·도달 불가 노드 등입니다. 무엇이 빠졌는지는 `partial_reasons: [...]`에 있습니다. |
+| `partial` | **신규.** 보고서는 쓰였지만 전달되지 않은 것이 있습니다. 받아들여지지 않았거나 아예 내보내지 못한 패키지, 실패한 integrate, 판정 없이 끝난 QA나 audit, 통과하지 못한 `gate:goal`, 확정 실패·도달 불가 노드 등입니다. 무엇이 빠졌는지는 `partial_reasons: [...]`에 있습니다. `tm_retry({task_id})`만 호출하면 같은 실행 폴더와 worktree에서 다시 엽니다. size S는 마지막 goal gate에 대한 repair 라운드를 그 gap을 피드백으로 삼아 새 드라이버로 돌리고, size L은 통과하지 못한 패키지·integrate·goal gate를 재시도 한 라운드를 더 얻어 이어 갑니다. 취소된 태스크, `tm_clean`된 태스크(디렉터리가 남아 있어도), worktree가 사라진 size S 태스크는 거부됩니다. 푸시 보류는 새 시도의 보고서가 나올 때까지 다시 걸립니다. |
 
 ## 빠른 시작
 
