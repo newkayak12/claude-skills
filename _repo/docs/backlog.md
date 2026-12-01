@@ -149,10 +149,6 @@ toasts).
 
 ### Subagents and parallel runs — use and clean up (user, 2026-10-17)
 
-183. **agents:worktree-cleanup removes merged worktrees and branches in any repo, keeps unmerged work** — in E-82896678
-   - Why: 2026-12-01, user asked for a worktree 정리 skill, chose a general plugin skill ("b)").
-   - Acceptance: validate_plugins.py and check-copies.mjs pass; check-skeleton.mjs lists no problem for it; a temp-repo run removes only merged and cherry-picked worktrees, keeps dirty and unmerged ones, prints the kept/removed table.
-
 ### teams plugin bugs
 
 Order (user, 2026-11-06: "125, 130, 129 128순으로"): 125 → 130 → 129 → 128's leftovers.
