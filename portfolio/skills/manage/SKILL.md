@@ -35,18 +35,18 @@ Engine, run from the workspace root: `node ${CLAUDE_PLUGIN_ROOT}/skills/manage/s
 
 ```
 CLAUDE.md               the guide every session loads: these names, `scaffold` first
-portfolio-skeleton.md   the portfolio design: every wording change starts here (`version: vX.Y.Z` at the top)
+portfolio-skeleton.md   the portfolio design: every wording change starts here (`version: vX.Y.Z` on top)
 portfolio-deck.mdx      its build source (output: build/deck.pptx)
-resume-skeleton.md      the resume design (step 9), facts from portfolio-skeleton; resume-deck.mdx its build source
+resume-skeleton.md      the resume design (step 9); resume-deck.mdx its build source
 template/               template.pptx, resume template (.docx), NOTES.md, analysis.md (step 5), next-render.md (step 7)
 deck.catalog.md         slot ids and character budgets — regenerated only
 build/                  deck.pptx, deck.pdf, resume.docx, resume.pdf, pages/ — regenerated
-snapshot/               skeleton-vX.Y.Z/, deck/deck-vX.Y.Z/, scores/, render/deck-vX.Y.Z/ (pages/, 검토.md),
-                        README.md; rounds/round-NN/ = one round's record
+snapshot/               skeleton-vX.Y.Z/, deck/deck-vX.Y.Z/, scores/, render/deck-vX.Y.Z/ (pages/, 검토.md), README.md;
+                        rounds/round-NN/ = one round's record
 stable/                 YYYY-MM-DD-skeleton-vX.Y.Z/ frozen baseline; never edited
 style/                  문체.md 표기규칙.md 레이아웃.md 이력서-서식.md — the user's fixed rules
 consensus/ decisions/   debate transcripts kept unedited; decisions `NN-<topic>.md`
-analysis/ feedback/     link to the user's raw archive (read-only); YYYY-MM-DD.md, one `feedback` review a day
+analysis/ feedback/     the user's raw archive (read-only); one `feedback` review a day
 sources/                material/<id>/ items, or a ledger NN_프로젝트/A1….md; 선정.md (step 2 — the one place an exclusion lives)
 docs/확정사실.md        settled facts, corrections; `## 서술 기준` and `## 구조` lines no check raises again — read before any work
 docs/확인할-것.md       questions a round could not settle (`questions`)
@@ -102,20 +102,20 @@ source, the snapshot) goes ahead on the proposal, reported under "기본값으�
    here, not in `확정사실.md`. `selection` reads the table back; its `fact_only` results are carried into
    their item first (`material update`). Where 확정사실 lines differ, the later date wins, never asked.
 3. **Draft.** A new skeleton or a new project's chapters → write from the `본문`/`부록` items only: one
-   project as why → the user's role and decision → result.
-   **Roles first:** `roles` checks `template/roles.md` (page kind → `@sK`; § Draft detail); only `over` and `unmatched` go to the user once, answer in `확정사실.md`; every page heading then names its archetype, `## N쪽 · @sK · 제목` (without it `sync` and `verify-build` match nothing).
+   project as why → the user's role and decision → result; strengths chosen from the evidence.
+   **Roles first:** `roles` checks `template/roles.md` (page kind → `@sK`; `references/principles.md` § Draft detail); only `over` and `unmatched` go to the user once, answer in `확정사실.md`; every page heading then names its archetype, `## N쪽 · @sK · 제목` (without it `sync` and `verify-build` match nothing).
    **The session only coordinates; one chapter at a time, closed before the next.** A new writing subagent gets that chapter's items, `확정사실.md` and the roles table and writes its cover, pages and results page; `claims` runs on it; a new reviewer subagent gets only that chapter, its cited items, `확정사실.md` and
    the rubric (`판정기준.md`, else the rules below) and returns findings, one per line starting with an ID (R1…), or `없음`.
    Record each review: `chapter-review --round N --chapter K --pages A-B --mode subagent|single-context --findings <file>`.
    A fix goes to a new writing subagent with the findings, never a continued one. A chapter closes with no findings or after three reviews; the
    first review walks every rubric rule against every page; later ones check the edits only.
    Third-review findings are not edited but listed under `## 남은 검수`; `docs/확인할-것.md` holds only facts the user alone knows; a grade, title or placement the material settles is decided and written, never asked
-   (§ Chapters, § Draft detail). Assemble after the last chapter, then a separate agent reviews the
-   whole once for what spans chapters. Each page that carries a figure or a reason cites its items on one line under its heading, `글감: <id>, <id>`; a reason the item does not give is written `[확인 필요: …]`, never filled in, and the marker stays in the skeleton only (the deck source drops the sentence's unconfirmed part, footnote or cell).
+   (`references/principles.md` § Chapters, § Draft detail). Assemble after the last chapter, then a separate agent reviews the
+   whole once for what spans chapters; `step` passes step 3 only when every chapter is closed and unchanged since its last review. Each page that carries a figure or a reason cites its items on one line under its heading, `글감: <id>, <id>`; a reason the item does not give is written `[확인 필요: …]`, never filled in, and the marker stays in the skeleton only (the deck source drops the sentence's unconfirmed part, footnote or cell).
    The draft ends with `claims`: each problem fixed (a `제외` item's lines go) or left `[확인 필요]`; a `no_figure`
    page gets the result the reader needs (§ Draft detail). Every project cover uses the same cover archetype, carries period, role and team (§ Draft detail), and cites its chapter's items. Structure (blocks, order, body vs appendix) is asked; wording is not. A written
    item is marked `material log --id <id> --note "skeleton <N>쪽" --status written --later-step manage`
-   (a ledger workspace: `material ledger-log --item <NN_프로젝트/A1>`; the ledger is never moved or rewritten).
+   (ledger: `material ledger-log --item <NN_프로젝트/A1>`; the ledger is never moved or rewritten).
 4. **Revise, from several viewpoints.** `claims` first (each problem is an edit; `본인 확인` stays),
    then recruiter/engineer (`feedback`, `pattern`) → interviewer (`mock-interview` question-list
    mode) → the user's own bar (noah), each viewpoint's findings through `settle`. `snapshot` before
@@ -124,7 +124,7 @@ source, the snapshot) goes ahead on the proposal, reported under "기본값으�
    Rules and the order of each: `references/revise.md`.
 5. **Template.** Once per template (again when it changes): `deck-builder catalog`, then
    `scaffold` copies its Palette, Type and Voice into `template/analysis.md`; add the style rules the
-   pages must keep (only what the template shows), the safe area and the figure colours. Every figure is
+   pages must keep (spacing, alignment, emphasis — only what the template shows), the safe area (the margins nothing crosses) and the figure colours. Every figure is
    drawn with `write:diagram`, never hand-written SVG, in the `## 그림 색` colours.
 6. **Deck.** Carry portfolio-skeleton into portfolio-deck.mdx: `sync` lists each skeleton slot missing or
    different and each slot dropped (`deck_only`: `!drop` or delete it), `sync --write` carries them; against `deck.catalog.md` budgets and
@@ -133,11 +133,10 @@ source, the snapshot) goes ahead on the proposal, reported under "기본값으�
    `snapshot --kind deck` only when asked (the note names its skeleton).
 7. **Build, render, review.** Build, then `verify-build`. `render` only when the user says; a render that
    lists `overlap`, `edge` or `clip` is not a finished round — fix the layout, render again. After a render run
-   `render-review` (deck and resume alike) in an agent other than the deck source's writer (`keep-render`). A problem seen there or in
-   PowerPoint goes into `template/next-render.md` (쪽 · 칸 · 증상 · 확인 · 적용), all applied before
+   `render-review` (deck, resume) in an agent other than the deck source's writer (`keep-render`). A problem seen there or in PowerPoint goes into `template/next-render.md` (쪽 · 칸 · 증상 · 확인 · 적용), all applied before
    the next render; fixed at once only when the user says. A frame the deck cannot
    move is fixed in the template only on the user's word (`template-edit.md`).
-8. **Feedback on the deck.** `feedback` on the rendered PDF, saved to `feedback/YYYY-MM-DD.md` with its fix table. Each finding goes back to material: a claim
+8. **Feedback on the deck.** `feedback` on the rendered PDF with the material and 확정사실 in reach, saved to `feedback/YYYY-MM-DD.md` with its fix table. Each finding goes back to material: a claim
    the deck cannot defend → its item's `gaps.md`; a result the user restores → `result.md` (`본인 확인`).
    The next round starts at 2 (selection changed) or 4 (wording).
 9. **Resume.** `resume-skeleton.md` (the template's section order, facts from portfolio-skeleton
@@ -147,11 +146,11 @@ source, the snapshot) goes ahead on the proposal, reported under "기본값으�
 
 Always, portfolio and resume alike:
 - **Safe area, readable.** Nothing crosses the margins (`layout`'s `safe_area`) or touches another box; type and
-  spacing stay the template's, one idea per line, no lone last word (`principles.md` § Never).
+  spacing stay the template's, one idea per line, no lone last word; cut text, never shrink type.
 - **In the user's voice.** Read `style/문체.md` and `style/표기규칙.md` before any rewrite; every sentence written into a
   skeleton or deck source goes through `write:like-me` (samples: `style/문체.md`'s paragraphs and what the user wrote
   alone, never AI-edited text); then `claims`. A resume follows `style/이력서-서식.md`.
-- **No traces.** Deliverables carry no AI or tool trace; the builders' final check catches it.
+- **No traces.** Deliverables carry no AI or tool trace.
 - **Corrections.** When the user corrects a fact, in the same turn: append to the material file
   `## 정정 — 본인 확인 YYYY-MM-DD` with their words verbatim; add one line to `확정사실.md`;
   `noah_collect` the words when noah is connected. The user's word beats the record.
@@ -172,7 +171,7 @@ Always, portfolio and resume alike:
 정하실 것
 1. 본인만 답할 수 있는 것만
 
-이번 라운드 <나아짐 | 나빠짐 | 섞임 | 그대로> — 항목: 이전 → 지금 (떨어진 항목은 이전 문구와 함께)
+이번 라운드 <나아짐 | 나빠짐 | 섞임 | 그대로> — 항목: 이전 → 지금 (떨어진 항목은 이전 문구도)
 확인한 것 (템플릿이나 원재료를 고쳤을 때: 백업 위치, check 결과)
 
 claims: 문제 <n> (종류별 n) · 본인 확인 <n> · 덱에 없는 성과 <n>
@@ -188,13 +187,13 @@ Not built → the built files are older. A remark read one way → say the readi
 
 | Claude | You |
 |---|---|
-| Runs the other portfolio skills as steps of one loop | Hand over material; answer only what only you know |
-| Proposes the selection table; structure is the only wait | Approve what goes in and what each item leads with |
-| Snapshots before editing, renumbers in one pass | Approve structure changes (page count, blocks, order) |
-| Runs a whole round; wording goes ahead and is reported | Correct facts in your own words; say when to render |
+| Runs the other portfolio skills as steps | Hand over material; answer what only you know |
+| Proposes the selection table | Approve what goes in and what each item leads with |
+| Snapshots, renumbers in one pass | Approve structure changes |
+| Runs a whole round | Correct facts; say when to render |
 
 ## Related Skills
 
-- `material` — step 1; `feedback`, `pattern`, `rewrite`, `mock-interview` — steps 4 and 8; `write:like-me` — the voice
-- `deck-builder` — steps 5-7; `resume-builder` — step 9; `render-review` — step 7 and the resume's render;
+- `material` — step 1; `feedback`, `pattern`, `rewrite`, `mock-interview` — steps 4, 8; `write:like-me` — voice
+- `deck-builder` — steps 5-7; `resume-builder` — step 9; `render-review` — step 7, resume render;
   `write:diagram` — figures; `job-application-workflow` — the whole application; `references/principles.md`
