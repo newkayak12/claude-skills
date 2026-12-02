@@ -324,7 +324,7 @@ function noteTurnTokens($: any, percent: number | undefined, threshold: number, 
 // Near the threshold, once per conversation key, off the turn. Fails closed: rows that cannot be read mean no fork.
 async function startPrewrite($: any, e: { agentId?: string }, raw: number, threshold: number) {
   try {
-    const rows = (await $.session.messages()) as { handle?: string; uuid?: string }[]
+    const rows = (await $.session.messages()) as { role?: string; text?: string }[]
     const key = precomputeKey(rows)
     // armed per compaction epoch of the session, not per key (the key changes every turn)
     const arm = `${String(await $.session.id())}#${compactionEpoch}`

@@ -77,22 +77,24 @@ test('compactOutcome: what the hook saw is the outcome; nothing seen is unobserv
   expect(new Set(seen.map(compactOutcome)).size).toBe(seen.length)
 })
 
-const row = (handle?: string, uuid?: string): KeyRow => ({ handle, uuid })
+const row = (text: string, role = 'user'): KeyRow => ({ role, text })
 
-test('precomputeKey: row count and the last row’s handle, else its uuid, else nothing', () => {
-  expect(precomputeKey([row('h1'), row('h2')])).toBe('2:h2')
-  expect(precomputeKey([row(undefined, 'u1')])).toBe('1:u1')
-  expect(precomputeKey([row('h1', 'u1')])).toBe('1:h1')
-  expect(precomputeKey([row()])).toBe('1:')
+test('precomputeKey: row count and a content print of the last row, never an id', () => {
+  const key = precomputeKey([row('a'), row('b')])
+  expect(key).toMatch(/^2:[0-9a-f]+$/)
+  expect(precomputeKey([row('b')])).toBe(`1:${key.slice(2)}`)
+  expect(precomputeKey([row('a'), row('b', 'assistant')])).not.toBe(key)
+  expect(precomputeKey([{ ...row('b'), handle: 'h2' } as KeyRow, { ...row('b'), uuid: 'u' } as KeyRow])).toBe(precomputeKey([row('b'), row('b')]))
+  expect(precomputeKey([{}]).split(':')[1]).not.toBe('')
   expect(precomputeKey([])).toBe('0:')
 })
 
-test('reusablePrecompute: the stored handoff while the key matches; stale after a new row or a changed last handle', () => {
-  const rows = [row('h1'), row('h2')]
+test('reusablePrecompute: the stored handoff while the key matches; stale after a new row or a changed last row', () => {
+  const rows = [row('a'), row('b')]
   const stored = { key: precomputeKey(rows), handoff: 'recap text' }
   expect(reusablePrecompute(stored, rows)).toBe('recap text')
-  expect(reusablePrecompute(stored, [...rows, row('h3')])).toBe(null)
-  expect(reusablePrecompute(stored, [row('h1'), row('h9')])).toBe(null)
+  expect(reusablePrecompute(stored, [...rows, row('c')])).toBe(null)
+  expect(reusablePrecompute(stored, [row('a'), row('z')])).toBe(null)
   expect(reusablePrecompute(stored, rows.slice(0, 1))).toBe(null)
   expect(reusablePrecompute(undefined, rows)).toBe(null)
   expect(reusablePrecompute(null, rows)).toBe(null)
@@ -214,7 +216,7 @@ test('prewriteAllowed: every false branch', () => {
   expect(prewriteAllowed(pw({ attempted: ['9:a'] }))).toBe(true)
 })
 
-const krows = (n: number): KeyRow[] => Array.from({ length: n }, (_, i) => ({ handle: `h${i}` }))
+const krows = (n: number): KeyRow[] => Array.from({ length: n }, (_, i) => ({ role: 'user', text: `t${i}` }))
 
 test('handoffFresh: equal, 1 and 3 newer rows are fresh; 4 newer is stale', () => {
   const stored = { key: precomputeKey(krows(10)) }
@@ -227,7 +229,7 @@ test('handoffFresh: equal, 1 and 3 newer rows are fresh; 4 newer is stale', () =
 test('handoffFresh: changed row, fewer rows, missing or bad key are stale', () => {
   const stored = { key: precomputeKey(krows(10)) }
   const changed = krows(11)
-  changed[9] = { handle: 'other' }
+  changed[9] = { role: 'user', text: 'other' }
   expect(handoffFresh(stored, changed)).toBe(false)
   expect(handoffFresh(stored, krows(9))).toBe(false)
   expect(handoffFresh(null, krows(10))).toBe(false)
@@ -236,8 +238,10 @@ test('handoffFresh: changed row, fewer rows, missing or bad key are stale', () =
   expect(handoffFresh({ key: '0:' }, krows(10))).toBe(false)
 })
 
-test('handoffFresh: rows with only a uuid', () => {
-  const rows: KeyRow[] = [{ uuid: 'u1' }, { uuid: 'u2' }, { uuid: 'u3' }]
-  expect(handoffFresh({ key: precomputeKey(rows.slice(0, 2)) }, rows)).toBe(true)
-  expect(handoffFresh({ key: '2:zzz' }, rows)).toBe(false)
+test('handoffFresh: the same content with and without a handle is fresh; a different print is stale', () => {
+  const plain = krows(3)
+  const withHandle = plain.map((r, i) => ({ ...r, handle: `h${i}` }))
+  expect(precomputeKey(withHandle)).toBe(precomputeKey(plain))
+  expect(handoffFresh({ key: precomputeKey(plain.slice(0, 2)) }, withHandle)).toBe(true)
+  expect(handoffFresh({ key: '2:zzz' }, plain)).toBe(false)
 })

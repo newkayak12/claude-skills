@@ -1,7 +1,7 @@
 import { test, expect } from 'claude-code/testing'
 
 import { ENABLED_FIELD, THRESHOLD_FIELD } from './compact.tsx'
-import { COMPACT_MARK, HANDOFF_INSTRUCTIONS, RECAP_HEADER } from './compact-logic.ts'
+import { COMPACT_MARK, HANDOFF_INSTRUCTIONS, precomputeKey, RECAP_HEADER } from './compact-logic.ts'
 import { bridgeFresh, hashRoot } from '../scripts/precompact-logic.mjs'
 import { guardWorld } from './testkit.ts'
 import { clockAt, memoryStore } from './testkit.ts'
@@ -139,15 +139,15 @@ const logWorld = (on: any, o: LogOpts = {}) => {
   on('session.surfaces', () => ({ value: headless ? [] : (o.surfaces ?? ['terminal']) }))
   on('session.root', () => ({ value: '/proj' }))
   const writes: { path: string; text: string }[] = []
-  // uuid rides only on a read that names `last` or `after`, as the real API does
+  // uuid rides only on a read that names `last` or `after`, and the unranged read carries no handle either, as the real API does
   if (o.convo) {
     on('session.messages', (_$: any, e: any) => {
-      const all = o.convo!() as { uuid?: string }[]
+      const all = o.convo!() as { handle?: string; uuid?: string }[]
       if (e?.last !== undefined || e?.after !== undefined) {
         if (o.ranged) return o.ranged() as never
         return { value: all.slice(-Number(e.last ?? all.length)) } as never
       }
-      return { value: all.map(({ uuid: _u, ...r }) => r) } as never
+      return { value: all.map(({ handle: _h, uuid: _u, ...r }) => r) } as never
     })
   }
   if (o.info) on('session.info', () => o.info!() as never)
@@ -641,7 +641,7 @@ test('F1-AC-6 a pre-write at threshold-5 forks once, keeps the recap with its ke
   await $.turn.complete(TURN)
   await settled(w)
   expect(w.forks()).toBe(1)
-  expect(w.store.get(RECAP)).toMatchObject({ text: 'GOAL: ship smart-compact', key: '4:a4', sessionId: w.sid })
+  expect(w.store.get(RECAP)).toMatchObject({ text: 'GOAL: ship smart-compact', key: precomputeKey(convo('a')), sessionId: w.sid })
   w.goHeadless()
   expect((await lastRecap($)).text).toContain('GOAL: ship smart-compact')
 })
@@ -718,7 +718,7 @@ test('F1-AC-8 a proven bridge is written at the hashed path and passes bridgeFre
   expect(w.writes[0]!.path).toBe(`/home/me/.claude/session/handoff/${hashRoot('/proj')}.json`)
   expect(w.reads[0]).toMatch(new RegExp(`${w.sid}\\.jsonl$`))
   const record = JSON.parse(w.writes[0]!.text)
-  expect(record).toMatchObject({ key: '4:h4', sessionId: w.sid, text: 'GOAL: ship smart-compact', lastUuid: 'h-u4', lineCount: 5 })
+  expect(record).toMatchObject({ key: precomputeKey(convo('h')), sessionId: w.sid, text: 'GOAL: ship smart-compact', lastUuid: 'h-u4', lineCount: 5 })
   expect(bridgeFresh(record, { session_id: w.sid, transcript_path: '/t' }, transcript, NOW)).toBe(true)
   await until(() => w.log().some(l => l.bridge === 'written'), 'bridge reason')
 })
@@ -951,7 +951,7 @@ const OURS: [string, object][] = [
 ]
 for (const [why, trigger] of OURS) {
   test(`F1-AC-13 ${why}, fresh stored handoff: 0 forks, the handoff and the tail`, async ($, on) => {
-    const w = logWorld(on, { usage: WINDOW_1000, fork: answered, store: stored('4:h4') })
+    const w = logWorld(on, { usage: WINDOW_1000, fork: answered, store: stored(precomputeKey(ROWS)) })
     const done = await compactWith($, { ...trigger, messages: ROWS })
     expect(w.forks()).toBe(0)
     expect(w.compacts()).toBe(0)
@@ -973,7 +973,7 @@ for (const [why, trigger] of OURS) {
     expect(done.messages[0].text).toBe(RECAP_HEADER + 'GOAL: ship')
   })
   test(`F1-AC-15 ${why} with smart-compact off goes to the engine, 0 forks`, { options: { [ENABLED_FIELD]: false } }, async ($, on) => {
-    const w = logWorld(on, { usage: WINDOW_1000, fork: answered, store: stored('4:h4') })
+    const w = logWorld(on, { usage: WINDOW_1000, fork: answered, store: stored(precomputeKey(ROWS)) })
     expect(await compactWith($, { ...trigger, messages: ROWS })).toEqual(SUMMARY)
     expect(w.compacts()).toBe(1)
     expect(w.forks()).toBe(0)
@@ -981,18 +981,50 @@ for (const [why, trigger] of OURS) {
 }
 
 test('a fresh reuse is logged compacted:handoff+<tail>', async ($, on) => {
-  const w = logWorld(on, { usage: WINDOW_1000, fork: answered, store: stored('4:h4') })
+  const w = logWorld(on, { usage: WINDOW_1000, fork: answered, store: stored(precomputeKey(ROWS)) })
   await compactWith($, { trigger: 'auto', messages: ROWS })
   await until(() => w.log()[0]?.outcome === 'compacted:handoff+2', 'handoff entry')
   expect(w.log()[0]).toMatchObject({ decision: 'auto-compact', project: '/proj' })
 })
 
 test('a stored handoff followed by 4 or more rows is stale', async ($, on) => {
-  const w = logWorld(on, { usage: WINDOW_1000, fork: answered, store: stored('4:h4') })
+  const w = logWorld(on, { usage: WINDOW_1000, fork: answered, store: stored(precomputeKey(ROWS)) })
   const more = [...ROWS, row('h5', 'user', 'a'), row('h6', 'assistant', 'b'), row('h7', 'user', 'c'), row('h8', 'assistant', 'd')]
   await compactWith($, { trigger: 'auto', messages: more })
   expect(w.forks()).toBe(1)
 })
+
+// ── live-shaped: the pre-write reads rows with no handle and no uuid; the compaction's rows carry handles ──
+const compacted = (w: { log: () => any[] }, kind: string) => w.log().find(l => l.decision === 'auto-compact' && String(l.outcome).startsWith(`compacted:${kind}+`))
+
+test('live-shaped precompute: an id-less pre-write is reused by the auto compaction over the same rows with handles', async ($, on) => {
+  const w = logWorld(on, { usage: at(67), convo: () => convo('lp1'), fork: answered })
+  await $.turn.complete(TURN)
+  await settled(w)
+  const before = w.forks()
+  expect(before).toBe(1)
+  await compactWith($, { trigger: 'auto', messages: convo('lp1') })
+  await until(() => compacted(w, 'handoff'), 'handoff reuse')
+  expect(w.forks()).toBe(before)
+  expect(compacted(w, 'handoff').outcome).toMatch(/^compacted:handoff\+\d+$/)
+})
+
+const CHANGED: [string, () => unknown[]][] = [
+  ['row n text changed', () => convo('lp2').map((r, i, all) => (i === all.length - 1 ? { ...r, text: 'edited' } : r))],
+  ['4 rows appended', () => convo('lp3', 8)],
+]
+for (const [why, rowsAfter] of CHANGED) {
+  test(`live-shaped precompute: ${why} after the pre-write runs a fresh recap fork`, async ($, on) => {
+    const w = logWorld(on, { usage: at(67), convo: () => convo(why === 'row n text changed' ? 'lp2' : 'lp3'), fork: answered })
+    await $.turn.complete(TURN)
+    await settled(w)
+    const before = w.forks()
+    await compactWith($, { trigger: 'auto', messages: rowsAfter() })
+    await until(() => compacted(w, 'recap'), 'fresh recap')
+    expect(w.forks()).toBe(before + 1)
+    expect(compacted(w, 'recap').outcome).toMatch(/^compacted:recap\+\d+$/)
+  })
+}
 
 // ── the cost of a pre-write lands on the next compaction in its project ──
 const PW = { id: 'pw', ts: 0, session: 's', percent: 67, threshold: 70, decision: 'prewrite', outcome: 'prewritten', arm: 'after', project: '/proj', recapCalls: 1, recapTokens: 7, discardedPrecomputes: 0 }
@@ -1008,7 +1040,7 @@ test('a pending prewritten entry is charged to the next compaction, as a discard
 })
 
 test('the pre-write a compaction reused is not counted as discarded', async ($, on) => {
-  const w = logWorld(on, { usage: WINDOW_1000, fork: answered, store: { [LOG]: [PW], ...stored('4:h4', { prewriteId: 'pw' }) } })
+  const w = logWorld(on, { usage: WINDOW_1000, fork: answered, store: { [LOG]: [PW], ...stored(precomputeKey(ROWS), { prewriteId: 'pw' }) } })
   await compactWith($, { trigger: 'auto', messages: ROWS })
   await until(() => w.log().some(l => l.outcome === 'compacted:handoff+2'), 'compaction entry')
   expect(w.log().find(l => l.outcome === 'compacted:handoff+2')).toMatchObject({ recapTokens: 7, recapCalls: 1, discardedPrecomputes: 0 })
@@ -1034,7 +1066,7 @@ test('F1-AC-20/21 an engine compaction logs compacted:engine and keeps a readabl
 })
 
 test('F1-AC-21 with no readable summary the pre-written handoff stays', async ($, on) => {
-  const { w, drop } = dropWorld(on, { convo: () => [], store: stored('4:h4') })
+  const { w, drop } = dropWorld(on, { convo: () => [], store: stored(precomputeKey(ROWS)) })
   await $.turn.complete(TURN)
   drop()
   await $.turn.complete(TURN)

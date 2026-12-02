@@ -73,12 +73,21 @@ export const compactOutcome = (observed: Observed): string => {
   }
 }
 
-// A precompute is the handoff made ahead plus the conversation it covered: row count and last row.
-export type KeyRow = { handle?: string; uuid?: string }
-export const precomputeKey = (rows: readonly KeyRow[]): string => {
-  const last = rows[rows.length - 1]
-  return `${rows.length}:${last?.handle ?? last?.uuid ?? ''}`
+// A precompute is the handoff made ahead plus the conversation it covered: row count and a print of the last row.
+// The print is of role and text only: the unranged read the handoff is keyed on and the compaction rows share
+// those and no id. Known limit: same role and text at the same index is one print; the count still bounds it.
+export type KeyRow = { role?: string; text?: string }
+// FNV-1a 32-bit over role, NUL, text, as hex (pure: the mod sandbox has no crypto).
+export const rowPrint = (row: KeyRow | undefined): string => {
+  let h = 0x811c9dc5
+  for (const c of `${row?.role ?? ''}\u0000${row?.text ?? ''}`) {
+    h ^= c.codePointAt(0) as number
+    h = Math.imul(h, 0x01000193) >>> 0
+  }
+  return h.toString(16)
 }
+export const precomputeKey = (rows: readonly KeyRow[]): string =>
+  rows.length ? `${rows.length}:${rowPrint(rows[rows.length - 1])}` : '0:'
 
 // The stored handoff while the conversation is the one it covered; null once a row was added or changed.
 export const reusablePrecompute = <T>(stored: { key: string; handoff: T } | null | undefined, rows: readonly KeyRow[]): T | null =>
@@ -109,15 +118,14 @@ export const prewriteAllowed = (i: PrewriteInput): boolean =>
   i.percent >= i.threshold - PREWRITE_MARGIN &&
   !(Array.isArray(i.attempted) ? i.attempted.includes(i.key) : (i.attempted as ReadonlySet<string>).has(i.key))
 
-// stored.key is a precomputeKey (`${n}:${last}`): fresh while the stored rows are a prefix of rows and fewer than FRESH_TAIL_ROWS follow.
+// stored.key is a precomputeKey (`${n}:${print of row n}`, a content print): fresh while the stored rows are a prefix of rows and fewer than FRESH_TAIL_ROWS follow.
 export const handoffFresh = (stored: { key: string } | null | undefined, rows: readonly KeyRow[]): boolean => {
   if (!stored) return false
   const at = stored.key.indexOf(':')
   if (at < 1) return false
   const n = Number(stored.key.slice(0, at))
   if (!Number.isInteger(n) || n < 1 || n > rows.length) return false
-  const row = rows[n - 1]
-  return (row?.handle ?? row?.uuid ?? '') === stored.key.slice(at + 1) && rows.length - n < FRESH_TAIL_ROWS
+  return rowPrint(rows[n - 1]) === stored.key.slice(at + 1) && rows.length - n < FRESH_TAIL_ROWS
 }
 
 export type SmartCompactArgs =
