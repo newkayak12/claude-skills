@@ -1,6 +1,6 @@
 {
   "name": "teams",
-  "version": "0.67.1",
+  "version": "0.68.0",
   "description": "Sibling of graph for requests too big for one pass: a TaskManager MCP sizes the request; L is planned, split into worktree packages, integrated, QA'd and gated by a daemon; S goes to the development harness. Entry skills teams:orchestrate/develop/document/plan/qa/sprint; board view tm_board, teams:board. Runs are kept in .teams_output/ and ~/.harness/tasks/.",
   "author": {
     "name": "newkayak12"
