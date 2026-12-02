@@ -433,6 +433,12 @@ FLOOR에서 행을 골라 들어가는 PHASE 페이지: Phase마다 막대, 걸�
 ![pane-phase-110](docs/images/pane-phase-110.png)
 110열의 같은 PHASE 페이지, 열은 그대로 맞춰집니다.
 
+![pane-story](docs/images/pane-story.png)
+행을 열면 나오는 STORY 페이지(tmux 190열 실제 캡처, 가상 데이터): 지금 구역은 일하는 작업자의 단계·모델·경과와 그 아래 가장 최근 로그 한 줄을, 판단 구역은 점수와 이유가 붙은 판정과 이 카드에 남은 결정을 보여 줍니다.
+
+![pane-story-110](docs/images/pane-story-110.png)
+같은 페이지의 110열 모습: 패널이 좁아지고 들어가지 않는 글은 `…`로 끝납니다.
+
 ![pane-floor-app](docs/images/pane-floor-app.png)
 Svg를 그리는 surface(데스크톱·모바일·vscode)의 타임라인과 패키지 차트이며, 터미널은 같은 내용을 띠와 글자로 그립니다. 이 surface가 받는 Svg를 렌더한 그림이며, Claude 데스크톱 앱 화면에서는 아직 보지 않았습니다.
 

@@ -438,6 +438,12 @@ The PHASE page you reach by selecting a FLOOR row: one row per Phase with a bar,
 ![pane-phase-110](docs/images/pane-phase-110.png)
 The same PHASE page at 110 columns, columns still aligned.
 
+![pane-story](docs/images/pane-story.png)
+The STORY page a row opens (live capture in tmux at 190 columns, fictional data): Now shows the running worker's step, model and elapsed with the newest log line under it, and Judged shows the verdict with its score and reason and the decisions filed against the card.
+
+![pane-story-110](docs/images/pane-story-110.png)
+The same page at 110 columns: the pane narrows and text that no longer fits ends in `…`.
+
 ![pane-floor-app](docs/images/pane-floor-app.png)
 The timeline and the packages chart as drawn where the surface carries an Svg (desktop, mobile, vscode); the terminal draws the same facts with a strip and text. Rendered from the Svg this surface receives; not yet seen in the Claude desktop app itself.
 
