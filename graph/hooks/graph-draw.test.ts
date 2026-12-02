@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import {
-  DEMO_NOW, DEMO_SCENARIOS, bandLines, cells, clipLine, demoRows, detailLines, footerKeys, lineWidth, paneBody, paneFooter, paneLines, plain, renderDemo,
+  DEMO_NOW, DEMO_SCENARIOS, bandLines, cells, clipLine, demoRows, detailLines, footerKeys, lineWidth, paneBody, paneFooter, paneLines, plain, renderDemo, runTone, summaryLines,
 } from './graph-draw'
 import type { Line, PaneCtx } from './graph-draw'
 import { cycleRun, openingOrder, pickRun, runPosition, standalone } from './status'
@@ -308,6 +308,71 @@ test('detailLines: at most 24 node rows then "+n more"; every line fits both wid
   }
   const cut = detailLines(leading('narrow'), ctxFor(40)).map(plain)
   expect(cut.some(l => l.endsWith('…'))).toBe(true)
+})
+
+test('summaryLines: at most 3 lines, each within its width, for every scenario at 190, 110 and 40', () => {
+  for (const s of DEMO_SCENARIOS) {
+    for (const w of [190, 110, 40]) {
+      const ls = summaryLines(leading(s), { width: w - 4, nowMs: DEMO_NOW })
+      expect(ls.length).toBeGreaterThan(0)
+      expect(ls.length).toBeLessThanOrEqual(3)
+      for (const l of ls) expect(lineWidth(l)).toBeLessThanOrEqual(w - 4)
+    }
+  }
+})
+
+test('summaryLines: a datum the row lacks drops its item; a lane without times shows ·', () => {
+  const minimal = text(summaryLines(leading('minimal'), { width: 100, nowMs: DEMO_NOW }))
+  expect(minimal.join('\n')).not.toContain('$')
+  expect(minimal[0]).toContain('gates 0/1')
+  const full = text(summaryLines(leading('full'), { width: 100, nowMs: DEMO_NOW }))
+  expect(full[0]).toContain('$3.40')
+  expect(full[0]).toContain('gates 1/4')
+  const spark = full.find(l => l.startsWith('time '))!
+  expect(spark).toContain('·')
+  expect(spark).toMatch(/[▁-█]/)
+  const bare = { ...leading('minimal'), nodes: [], subgoals: [], created_at: 'x' }
+  expect(summaryLines(bare, { width: 100, nowMs: DEMO_NOW })).toEqual([])
+})
+
+test('summaryLines: one state glyph per lane, ⚑ on the first open lane of a run that waits on the person', () => {
+  const full = text(summaryLines(leading('full'), { width: 190, nowMs: DEMO_NOW }))
+  const strip = full.find(l => l.includes('plan'))!
+  expect(strip).toContain('✔ plan')
+  expect(strip).toContain('○ gU2')
+  expect(strip).toContain('● iU2')
+  expect(strip).toContain('○ iU3')
+  const narrow = text(summaryLines(leading('narrow'), { width: 106, nowMs: DEMO_NOW }))
+  expect(narrow.find(l => l.includes('plan'))).toContain('⚑ gU1')
+  expect(text(summaryLines(leading('full'), { width: 30, nowMs: DEMO_NOW })).some(l => / \+\d+$/.test(l))).toBe(true)
+})
+
+test('runTone: waits warning, complete success, stalled inactive, failed with retries error, running claude', () => {
+  expect(runTone(leading('narrow'))).toBe('warning')
+  expect(runTone({ ...leading('full'), nodes: leading('full').nodes.filter(n => n.state === 'failed') })).toBe('error')
+  expect(runTone(leading('minimal'))).toBe('claude')
+  expect(runTone({ ...leading('minimal'), state: 'complete' })).toBe('success')
+  expect(runTone({ ...leading('minimal'), stalled: true })).toBe('inactive')
+  expect(runTone({ ...leading('full'), max_retries: 1, nodes: leading('full').nodes.filter(n => n.state === 'failed') })).toBe('inactive')
+})
+
+test('band: a gates bar sits after the node label and is the first segment to go; the rest stays', () => {
+  const full = leading('full')
+  const wide = bandLines([full], { width: 190, nowMs: DEMO_NOW, tick: 0 })[0]!
+  expect(plain(wide)).toContain('▰▱▱ 1/4')
+  const at = plain(bandLines([full], { width: lineWidth(wide) - 1, nowMs: DEMO_NOW, tick: 0 })[0]!)
+  expect(at).not.toContain('▰')
+  for (const part of ['graph', 'c4e1f2a9', 'implement U2', 'Wrote 14 tests', '$3.40']) expect(at).toContain(part)
+  expect(bandLines([full], { width: lineWidth(wide) - 1, nowMs: DEMO_NOW, tick: 0 }).length).toBe(1)
+})
+
+test('demo: the summary card sits in a round frame above the pane frame, then an [svg] alt line', () => {
+  const lines = renderDemo('full', 110).split('\n')
+  const card = lines.findIndex(l => l.startsWith('╭─ Summary'))
+  const pane = lines.findIndex(l => l.startsWith('╭─ Graph'))
+  expect(card).toBeGreaterThan(0)
+  expect(pane).toBeGreaterThan(card)
+  expect(lines.some(l => l.startsWith('[svg] Flow: '))).toBe(true)
 })
 
 // Producer for the demo renders. The plugin test runner reads no env and imports no node:fs, so each render is

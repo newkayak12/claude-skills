@@ -451,13 +451,19 @@ graph ships a small mod: a pane that shows the live run of the graph engine. It 
 - **The band.** A one-line band above the prompt follows the run that needs you most: state glyph, run id, the last step, its age, cost, `+n` for more open runs, and an `[ open ]` button. A blocked or stalled run keeps its `⚑`.
 
   ![band](docs/images/band.png)
-  The band while a run waits on you (routing blocked): it is there before you ask, and `[ open ]` opens the pane.
+  The band while a run waits on you (routing blocked), with its gate bar `▱▱▱ 0/2`: it is there before you ask, and `[ open ]` opens the pane. Always text, one line, on every surface.
 - **`/graph-status`** opens the pane (or `[ open ]` on the band); the command again, Esc or `q` closes it. Tabs are Flow and Detail (keys `1`-`2`). With two runs or more, `[` and `]` (or the `prev` and `next` buttons) switch between them; typing `/graph-status` after `[` or `]` still closes it.
   - **Flow** shows the run's request, its **Now** and **Last** step, and one row per subgoal: implement, test and gate as icons, the try number, the agent and the time. A rejected try sits under its row with its reason.
   - **Detail** lists every node that ran, retries included: agent, the feedback it was handed and, for a failed node, why.
 
   ![pane](docs/images/pane.png)
-  The pane for a run in its second try: which node is working and why the first try was sent back.
+  The Flow tab for a run in its second try (fictional data): the card shows gates done, a bar, age and cost, a strip of lanes and a time sparkline; the Raster row is the flow chart, then the Subgoals box says which node is working and why the first try was sent back. The terminal draws the flow as a Raster; desktop, mobile and vscode get an Svg flow graph above the same card; a surface with neither keeps the text card alone.
+
+  ![pane-110](docs/images/pane-110.png)
+  The same pane at 110 columns: the card keeps its lines and the Subgoals box narrows, with text that no longer fits ending in `…`.
+
+  ![pane-detail](docs/images/pane-detail.png)
+  The Detail tab in one box: each node that ran with its agent, the feedback it was handed and why a gate failed. Text on every surface; no chart.
 - **Hand-off from teams.** `/graph-status open <run-file> <owner-key>` opens one run file that is not in the list and names who owns it.
 
   ![pane-tag](docs/images/pane-tag.png)
