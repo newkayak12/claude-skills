@@ -7,6 +7,7 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprot
 import { readSettings, isDirect, limits, resolveConfig, redactor, USAGE } from './config.mjs';
 import { createProfiles, PROFILES, passwordDialog } from './profiles.mjs';
 import { createAudit } from './audit.mjs';
+import { DIALECTS, tablesIn } from './vendors/sql.mjs';
 import { basename, dirname, join } from 'node:path';
 
 const VENDORS = {
@@ -25,6 +26,35 @@ export const limitsFor = (name, lim) =>
   name === 'prod'
     ? { ...lim, maxRows: Math.min(lim.maxRows, PROD_LIMITS.maxRows), maxExecutionMs: Math.min(lim.maxExecutionMs, PROD_LIMITS.maxExecutionMs) }
     : lim;
+
+// An unknown-column error lists the columns of the tables the statement names: at most this many
+// tables, this many names each.
+const HINT_TABLES = 5;
+const HINT_COLUMNS = 50;
+const DIALECT = { mysql: DIALECTS.mysql, mariadb: DIALECTS.mysql, postgres: DIALECTS.postgres, oracle: DIALECTS.oracle };
+// MySQL/MariaDB errno 1054, PostgreSQL SQLSTATE 42703, Oracle ORA-00904.
+export function isUnknownColumn(e) {
+  return e.errno === 1054 || e.code === '42703' || e.errorNum === 904;
+}
+
+// Column names only, read through the vendor's own read-only describeTable; '' when nothing was read.
+async function columnHint(db, sql, vendor) {
+  try {
+    const parts = [];
+    for (const t of tablesIn(sql, DIALECT[vendor]).slice(0, HINT_TABLES)) {
+      try {
+        const names = (await db.describeTable(t)).columns.map((c) => c.name);
+        const more = names.length - HINT_COLUMNS;
+        parts.push(`${t}: ${names.slice(0, HINT_COLUMNS).join(', ')}${more > 0 ? `, … (+${more} more)` : ''}`);
+      } catch {
+        // not a table (CTE, schema-qualified, missing): skipped
+      }
+    }
+    return parts.length ? `\ncolumns of the tables in this query — ${parts.join('; ')}` : '';
+  } catch {
+    return '';
+  }
+}
 
 // cli.mjs sits beside server.mjs, and one level above the bundle in dist/.
 const cliPath = () => {
@@ -212,6 +242,7 @@ export function createServer({ state, profiles, lim, vendor = 'mysql', dialog = 
           return ok(tag(r));
         } catch (e) {
           audit({ ...entry, error: e.code ?? 'error' });
+          if (name === 'query' && isUnknownColumn(e)) e.message += await columnHint(state.db, args.sql, vendor);
           throw e;
         }
       }

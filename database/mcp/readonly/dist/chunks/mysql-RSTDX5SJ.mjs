@@ -1,17 +1,19 @@
 #!/usr/bin/env node
 // database-readonly MCP server, bundled by build.mjs — do not edit; edit the sources and run npm run build.
-// sources: 5febbd359ff40ae5
+// sources: 1503b5f74c807236
 import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);
 import {
   checkQuery,
-  createMysql
-} from "./chunk-AKGRG67W.mjs";
-import "./chunk-IL3QP23R.mjs";
-import "./chunk-UYUKROJJ.mjs";
-
-// vendors/mariadb.mjs
-var mariadb_default = (cfg) => createMysql(cfg, "mariadb");
+  createMysql,
+  mysql_default,
+  piiColumns,
+  selectList
+} from "./chunk-YBOT526G.mjs";
+import "./chunk-B4YZFVI4.mjs";
 export {
   checkQuery,
-  mariadb_default as default
+  createMysql,
+  mysql_default as default,
+  piiColumns,
+  selectList
 };

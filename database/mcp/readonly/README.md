@@ -21,6 +21,7 @@ plugin runs one server per vendor. Shared statement handling is in `vendors/sql.
   transaction: give the account read-only privileges too.
 - Rows stream (mysql) or are fetched through a cursor/result set, and stop at `--max-rows` with `truncated: true`.
 - Tools: `query(sql)`, `list_tables()`, `describe_table(table)`.
+- On an unknown column (MySQL/MariaDB 1054, PostgreSQL 42703, Oracle ORA-00904) `query` keeps the driver's message and appends the column names of up to 5 tables the statement names (50 names each, then `… (+N more)`), read through the same read-only `describe_table` path; if that fails the error is unchanged.
 - The plugin runs `dist/database-readonly.mjs`: the server and its dependencies bundled by
   `npm run build` (esbuild), so an installed copy needs no `npm install`. Run the build after any
   change to the sources or `package-lock.json`; `test/bundle.test.mjs` fails on a stale bundle.

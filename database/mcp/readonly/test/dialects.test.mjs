@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { checkQuery as pg } from '../vendors/postgres.mjs';
 import { checkQuery as ora } from '../vendors/oracle.mjs';
 import { checkQuery as maria } from '../vendors/mariadb.mjs';
-import { DIALECTS, scan, piiColumns, selectList } from '../vendors/sql.mjs';
+import { DIALECTS, scan, piiColumns, selectList, tablesIn } from '../vendors/sql.mjs';
 import { piiMatcher } from '../config.mjs';
 
 const ok = (check, sql) => assert.equal(check(sql).ok, true, `${sql} -> ${JSON.stringify(check(sql))}`);
@@ -132,4 +132,42 @@ test('personal data on postgres and oracle: quoted identifiers count, Oracle nam
   assert.deepEqual(piiColumns([f('ID'), f('RECV_HP'), f('SHOP_CD')], 'SELECT * FROM t', isPii, DIALECTS.oracle), ['RECV_HP']);
   assert.deepEqual(piiColumns([f('N')], "SELECT COUNT(*) n FROM t WHERE recv_hp = q'[010]'", isPii, DIALECTS.oracle), []);
   assert.deepEqual(selectList("SELECT a, q'[x, y]' b FROM dual", DIALECTS.oracle), ['a', "'' b"]);
+});
+
+test('tablesIn: FROM, JOIN, comma lists, aliases', () => {
+  const my = DIALECTS.mysql;
+  assert.deepEqual(tablesIn('SELECT a FROM orders', my), ['orders']);
+  assert.deepEqual(tablesIn('SELECT nme FROM orders o JOIN users AS u ON u.id = o.uid LEFT JOIN items i ON i.oid = o.id WHERE 1', my), ['orders', 'users', 'items']);
+  assert.deepEqual(tablesIn('SELECT 1 FROM a, b x, c AS y WHERE a.id = 1', my), ['a', 'b', 'c']);
+  assert.deepEqual(tablesIn('SELECT 1 FROM a JOIN a ON 1 = 1', my), ['a']);
+});
+
+test('tablesIn: quoting, case and schema per dialect', () => {
+  assert.deepEqual(tablesIn('SELECT 1 FROM `Orders` o', DIALECTS.mysql), ['Orders']);
+  assert.deepEqual(tablesIn('SELECT 1 FROM Orders', DIALECTS.mysql), ['Orders']);
+  assert.deepEqual(tablesIn('SELECT 1 FROM `app`.`orders`', DIALECTS.mysql), ['app.orders']);
+  assert.deepEqual(tablesIn('SELECT 1 FROM "Orders"', DIALECTS.postgres), ['Orders']);
+  assert.deepEqual(tablesIn('SELECT 1 FROM Orders', DIALECTS.postgres), ['orders']);
+  assert.deepEqual(tablesIn('SELECT 1 FROM App.Orders o', DIALECTS.postgres), ['app.orders']);
+  assert.deepEqual(tablesIn('SELECT 1 FROM app.orders', DIALECTS.postgres), ['app.orders']);
+  assert.deepEqual(tablesIn('SELECT 1 FROM Orders', DIALECTS.oracle), ['Orders']);
+  assert.deepEqual(tablesIn('SELECT 1 FROM "Orders"', DIALECTS.oracle), ['Orders']);
+});
+
+test('tablesIn: CTE names and subquery targets are not tables', () => {
+  assert.deepEqual(tablesIn('WITH x AS (SELECT 1 FROM t) SELECT * FROM x', DIALECTS.postgres), ['t']);
+  assert.deepEqual(tablesIn('WITH x AS (SELECT 1 FROM t), y AS (SELECT 2 FROM u) SELECT * FROM x JOIN y ON 1 = 1', DIALECTS.postgres), ['t', 'u']);
+  assert.deepEqual(tablesIn('SELECT * FROM (SELECT id FROM inner_t) s JOIN outer_t o ON 1 = 1', DIALECTS.mysql), ['inner_t', 'outer_t']);
+});
+
+test('tablesIn: names in literals and comments are ignored', () => {
+  assert.deepEqual(tablesIn("SELECT 'FROM fake' FROM real_t -- FROM c1\n/* JOIN c2 */", DIALECTS.mysql), ['real_t']);
+  assert.deepEqual(tablesIn('SELECT $$ FROM fake $$ FROM real_t', DIALECTS.postgres), ['real_t']);
+});
+
+test('tablesIn: at most 5, and [] when the scan fails', () => {
+  assert.deepEqual(tablesIn('SELECT 1 FROM t1, t2, t3 JOIN t4 ON 1 = 1 JOIN t5 ON 1 = 1 JOIN t6 ON 1 = 1 JOIN t7 ON 1 = 1', DIALECTS.mysql), ['t1', 't2', 't3', 't4', 't5']);
+  assert.deepEqual(tablesIn("SELECT 'abc FROM t", DIALECTS.mysql), []);
+  assert.deepEqual(tablesIn('SELECT /*! 1 */ FROM t', DIALECTS.mysql), []);
+  assert.deepEqual(tablesIn('SELECT 1', DIALECTS.mysql), []);
 });

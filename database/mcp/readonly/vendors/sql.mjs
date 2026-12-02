@@ -194,4 +194,46 @@ export function shape({ fields, rows, truncated, started, sql, isPii, dialect })
   };
 }
 
+// The tables a statement names: the identifier after FROM and JOIN and each further item of a FROM
+// list, in order of appearance, distinct, at most HINT_TABLES. Subquery targets and CTE names are
+// left out. PostgreSQL folds an unquoted name to lower case; MySQL and Oracle keep it as written.
+export const HINT_TABLES = 5;
+const NOT_ALIAS = new Set(['WHERE', 'JOIN', 'INNER', 'LEFT', 'RIGHT', 'FULL', 'CROSS', 'NATURAL', 'OUTER', 'STRAIGHT_JOIN', 'ON', 'USING', 'GROUP', 'HAVING', 'ORDER', 'LIMIT', 'UNION', 'INTERSECT', 'EXCEPT', 'MINUS', 'WINDOW', 'FETCH', 'OFFSET', 'FOR', 'LOCK', 'INTO', 'SELECT']);
+export function tablesIn(sql, d = DIALECTS.mysql) {
+  const s = scan(String(sql), d);
+  if (s.error) return [];
+  const tok = s.plain.match(/`[^`]*`|"(?:[^"]|"")*"|[\w$]+|[.,()]/g) ?? [];
+  const isIdent = (t) => t !== undefined && /^[`"\w$]/.test(t);
+  const isWord = (t, w) => t !== undefined && t.toUpperCase() === w;
+  const name = (t) => {
+    if (t[0] === '`') return t.slice(1, -1);
+    if (t[0] === '"') return t.slice(1, -1).replace(/""/g, '"');
+    return d.dollar ? t.toLowerCase() : t;
+  };
+  const ctes = new Set();
+  tok.forEach((t, i) => {
+    if (isIdent(t) && isWord(tok[i + 1], 'AS') && tok[i + 2] === '(' && (isWord(tok[i - 1], 'WITH') || isWord(tok[i - 1], 'RECURSIVE') || tok[i - 1] === ','))
+      ctes.add(name(t));
+  });
+  const found = [];
+  for (let i = 0; i < tok.length; i++) {
+    if (!isWord(tok[i], 'FROM') && !isWord(tok[i], 'JOIN')) continue;
+    const fromList = isWord(tok[i], 'FROM');
+    for (i++; ; ) {
+      while (isWord(tok[i], 'ONLY') || isWord(tok[i], 'LATERAL')) i++;
+      if (!isIdent(tok[i]) || NOT_ALIAS.has(tok[i].toUpperCase())) break;
+      const parts = [name(tok[i++])];
+      while (tok[i] === '.' && isIdent(tok[i + 1])) (parts.push(name(tok[i + 1])), (i += 2));
+      const ref = parts.join('.');
+      if (!ctes.has(ref) && !found.includes(ref)) found.push(ref);
+      if (isWord(tok[i], 'AS')) i++;
+      if (isIdent(tok[i]) && !NOT_ALIAS.has(tok[i].toUpperCase())) i++;
+      if (!fromList || tok[i] !== ',') break;
+      i++;
+    }
+    i--;
+  }
+  return found.slice(0, HINT_TABLES);
+}
+
 export const TABLE_NAME = /^[A-Za-z0-9_$]{1,64}(\.[A-Za-z0-9_$]{1,64})?$/;

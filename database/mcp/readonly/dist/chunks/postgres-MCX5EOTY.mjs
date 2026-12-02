@@ -1,19 +1,17 @@
 #!/usr/bin/env node
 // database-readonly MCP server, bundled by build.mjs — do not edit; edit the sources and run npm run build.
-// sources: 5febbd359ff40ae5
+// sources: 1503b5f74c807236
 import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);
 import {
   DIALECTS,
   TABLE_NAME,
-  checkStatement,
-  shape
-} from "./chunk-IL3QP23R.mjs";
-import {
   __commonJS,
   __require,
   __toESM,
-  piiMatcher
-} from "./chunk-UYUKROJJ.mjs";
+  checkStatement,
+  piiMatcher,
+  shape
+} from "./chunk-B4YZFVI4.mjs";
 
 // node_modules/postgres-array/index.js
 var require_postgres_array = __commonJS({

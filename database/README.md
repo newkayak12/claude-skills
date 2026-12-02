@@ -32,6 +32,7 @@ Log in to dev, then show me the last 10 orders.
   `decrypt` column is hidden. SHOW and DESCRIBE are metadata: a table named `address` is shown.
   Oracle reports no source column, so there a column is matched by its name and its select-list expression.
   `--pii off` (`DBRO_PII`) turns it off; `--pii regex,regex` replaces the list.
+- **Unknown column hint**: on an unknown column, `query`'s error lists the columns of up to 5 tables the statement names (50 names each) through the same read-only path.
 - **Query log**: every read goes to `~/.config/database-readonly-mcp/query.log` with string values
   as `'?'` and no result values.
 

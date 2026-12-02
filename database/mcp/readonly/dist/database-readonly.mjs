@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // database-readonly MCP server, bundled by build.mjs — do not edit; edit the sources and run npm run build.
-// sources: 5febbd359ff40ae5
+// sources: 1503b5f74c807236
 import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);
 import {
   DEFAULT_PORT,
+  DIALECTS,
   USAGE,
   __commonJS,
   __export,
@@ -15,8 +16,9 @@ import {
   redactor,
   resolveConfig,
   resolveValue,
+  tablesIn,
   toInt
-} from "./chunks/chunk-UYUKROJJ.mjs";
+} from "./chunks/chunk-B4YZFVI4.mjs";
 
 // node_modules/ajv/dist/compile/codegen/code.js
 var require_code = __commonJS({
@@ -17260,15 +17262,38 @@ function createAudit({ dir = configDir(), max = 5 * 1024 * 1024, onError = () =>
 // server.mjs
 import { basename, dirname, join as join3 } from "node:path";
 var VENDORS = {
-  mysql: () => import("./chunks/mysql-UVH4RTDV.mjs"),
-  mariadb: () => import("./chunks/mariadb-W2TBVWLE.mjs"),
-  postgres: () => import("./chunks/postgres-2NVA32TZ.mjs"),
-  oracle: () => import("./chunks/oracle-NQ5OTASI.mjs")
+  mysql: () => import("./chunks/mysql-RSTDX5SJ.mjs"),
+  mariadb: () => import("./chunks/mariadb-LPKJ3MAR.mjs"),
+  postgres: () => import("./chunks/postgres-MCX5EOTY.mjs"),
+  oracle: () => import("./chunks/oracle-UFIKHDGV.mjs")
 };
 var LABEL = { mysql: "MySQL", mariadb: "MariaDB", postgres: "PostgreSQL", oracle: "Oracle" };
 var READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 var PROD_LIMITS = { maxRows: 200, maxExecutionMs: 1e4 };
 var limitsFor = (name, lim) => name === "prod" ? { ...lim, maxRows: Math.min(lim.maxRows, PROD_LIMITS.maxRows), maxExecutionMs: Math.min(lim.maxExecutionMs, PROD_LIMITS.maxExecutionMs) } : lim;
+var HINT_TABLES = 5;
+var HINT_COLUMNS = 50;
+var DIALECT = { mysql: DIALECTS.mysql, mariadb: DIALECTS.mysql, postgres: DIALECTS.postgres, oracle: DIALECTS.oracle };
+function isUnknownColumn(e) {
+  return e.errno === 1054 || e.code === "42703" || e.errorNum === 904;
+}
+async function columnHint(db, sql, vendor) {
+  try {
+    const parts = [];
+    for (const t of tablesIn(sql, DIALECT[vendor]).slice(0, HINT_TABLES)) {
+      try {
+        const names = (await db.describeTable(t)).columns.map((c) => c.name);
+        const more = names.length - HINT_COLUMNS;
+        parts.push(`${t}: ${names.slice(0, HINT_COLUMNS).join(", ")}${more > 0 ? `, \u2026 (+${more} more)` : ""}`);
+      } catch {
+      }
+    }
+    return parts.length ? `
+columns of the tables in this query \u2014 ${parts.join("; ")}` : "";
+  } catch {
+    return "";
+  }
+}
 var cliPath = () => {
   const d = dirname(process.argv[1]);
   return join3(basename(d) === "dist" ? dirname(d) : d, "cli.mjs");
@@ -17434,6 +17459,7 @@ function createServer({ state, profiles, lim, vendor = "mysql", dialog = passwor
           return ok(tag(r));
         } catch (e) {
           audit({ ...entry, error: e.code ?? "error" });
+          if (name === "query" && isUnknownColumn(e)) e.message += await columnHint(state.db, args.sql, vendor);
           throw e;
         }
       }
