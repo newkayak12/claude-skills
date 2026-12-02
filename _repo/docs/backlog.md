@@ -159,7 +159,7 @@ toasts).
 
 ### Subagents and parallel runs — use and clean up (user, 2026-10-17)
 
-187. **teams:sprint ends with agents:worktree-cleanup, and the cleanup can remove a finished teams worktree**
+187. **teams:sprint ends with agents:worktree-cleanup, and the cleanup can remove a finished teams worktree** — in E-da87772a
    - Why: user, 2026-12-02: "When after team:sprint end do '/agents:worktree-cleanup'". The first real run (2026-12-02) removed nothing: every teams worktree holds 1-3 ignored files and reads "dirty" (0 modified, 0 untracked); base is origin/main, so work merged on a local main not yet pushed reads unmerged; a finished teams task's worktree is never removed (tm_clean did it instead).
    - Acceptance: teams:sprint's last step runs agents:worktree-cleanup (dry run, table, apply on confirm); ignored-only worktrees read "ignored only", not dirty, and are removable when merged; merged is judged against local main as well as origin/main; a teams worktree of a finished task is handed to tm_clean or removed; tests in agents/scripts and teams; counts reported.
 
