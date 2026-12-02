@@ -1,11 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { apply, bases, judge, parseWorktrees, plan, resolveBase, run } from './worktree-cleanup.mjs'
+import { apply, bases, judge, parseWorktrees, plan, resolveBase, run, waitRunning } from './worktree-cleanup.mjs'
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), 'worktree-cleanup.mjs')
 const ID = ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false']
@@ -328,29 +328,104 @@ test('teams: the last of tm_open|tm_retry|daemon_spawned|daemon_done|clean decid
   assert.equal(rowOf(run(['--repo', e.repo]).out, 'b-team')[2], 'running')
 })
 
-test('teams worktree of a finished task, merged and ignored-only, is removed', t => {
+test('teams worktree of a finished task, merged and ignored-only, is left to tm_clean', t => {
   for (const last of ['daemon_done', 'clean']) {
     const e = teams(t, ['tm_open', 'daemon_spawned', last])
     const r = run(['--repo', e.repo, '--apply'])
-    assert.deepEqual(rowOf(r.out, 'b-team').slice(2, 4), ['ignored only', 'removed'])
+    assert.deepEqual(rowOf(r.out, 'b-team').slice(2, 4), ['ignored only', 'tm_clean'])
     assert.ok(rowOf(r.out, 'b-team')[4].includes('teams task E-abcdef12 finished; '))
-    assert.ok(!existsSync(e.path))
-    assert.equal(g(e.repo, 'branch', '--list', 'b-team'), '')
+    assert.ok(rowOf(r.out, 'b-team')[4].endsWith(`tm_clean({task_id: "${UUID}"})`))
+    assert.match(r.out, /· tm_clean 1 ·/)
+    assert.ok(existsSync(e.path))
+    assert.notEqual(g(e.repo, 'branch', '--list', 'b-team'), '')
   }
 })
 
-test('teams worktree of a finished task that is unmerged or dirty is kept and handed to tm_clean', t => {
+test('teams worktree of a finished task, cherry-picked, is left to tm_clean', t => {
+  const e = teams(t, ['tm_open', 'daemon_done'], { merged: false, ignored: false })
+  commit(e.repo, 'other', 'other') // so the pick gets a new parent, hence a new SHA
+  g(e.repo, 'cherry-pick', 'b-team')
+  const r = run(['--repo', e.repo, '--apply'])
+  assert.deepEqual(rowOf(r.out, 'b-team').slice(2, 4), ['cherry-picked', 'tm_clean'])
+  assert.ok(existsSync(e.path))
+  assert.notEqual(g(e.repo, 'branch', '--list', 'b-team'), '')
+})
+
+test('teams worktree of a finished task that is unmerged or dirty is kept with its reason', t => {
   const e = teams(t, ['tm_open', 'daemon_done'], { merged: false })
   const r = run(['--repo', e.repo, '--apply'])
   assert.equal(rowOf(r.out, 'b-team')[3], 'kept')
-  assert.ok(rowOf(r.out, 'b-team')[4].endsWith(`hand to tm_clean({task_id: "${UUID}"})`))
+  assert.ok(rowOf(r.out, 'b-team')[4].includes('teams task E-abcdef12 finished; '))
+  assert.ok(!/tm_clean/.test(rowOf(r.out, 'b-team')[4]))
   assert.ok(existsSync(e.path))
   const d = teams(t, ['tm_open', 'daemon_done'], { ignored: false })
   writeFileSync(join(d.path, 'new.txt'), 'content')
   const r2 = run(['--repo', d.repo, '--apply'])
   assert.deepEqual(rowOf(r2.out, 'b-team').slice(2, 4), ['dirty', 'kept'])
-  assert.match(rowOf(r2.out, 'b-team')[4], /tm_clean/)
+  assert.ok(!/tm_clean/.test(rowOf(r2.out, 'b-team')[4]))
   assert.ok(existsSync(d.path))
+})
+
+test('a tm_clean row is no rescue candidate and its branch survives apply', t => {
+  const e = teams(t, ['tm_open', 'daemon_done'], { ignored: false })
+  const p = plan(e.repo, bases(e.repo))
+  assert.equal(p.worktrees.find(r => r.branch === 'b-team').action, 'tm_clean')
+  assert.deepEqual(p.rescue, [])
+  assert.equal(apply(e.repo, p), null)
+  assert.ok(existsSync(e.path))
+  assert.notEqual(g(e.repo, 'branch', '--list', 'b-team'), '')
+  assert.ok(!g(e.repo, 'branch', '--list', 'rescue/*'))
+})
+
+const running = p => p.worktrees.find(r => r.branch === 'b-team')
+
+test('waitRunning: a task that finishes during the first sleep is planned as tm_clean, no warning', t => {
+  const e = teams(t, ['tm_open', 'daemon_spawned'])
+  let slept = 0
+  const p = waitRunning(e.repo, bases(e.repo), {
+    interval: 5, max: 100, now: () => 0,
+    sleep: ms => { slept++; assert.equal(ms, 5000); appendFileSync(join(e.dir, 'tasks', UUID, 'ledger.jsonl'), JSON.stringify({ ts: 2, event: 'daemon_done' }) + '\n') },
+  })
+  assert.equal(slept, 1)
+  assert.equal(running(p).action, 'tm_clean')
+  assert.deepEqual(p.warnings, [])
+})
+
+test('waitRunning: at max it returns the running row kept, with a warning', t => {
+  const e = teams(t, ['tm_open', 'daemon_spawned'])
+  let clock = 0
+  const p = waitRunning(e.repo, bases(e.repo), { interval: 1, max: 10, now: () => clock, sleep: ms => { clock += ms } })
+  assert.equal(running(p).status, 'running')
+  assert.equal(running(p).action, 'kept')
+  assert.equal(p.warnings.length, 1)
+  assert.match(p.warnings[0], /still running after \d+s: E-abcdef12/)
+})
+
+test('waitRunning: no teams worktree, no sleep', t => {
+  const e = four(t)
+  const p = waitRunning(e.repo, bases(e.repo), { sleep: () => assert.fail('slept') })
+  assert.equal(p.worktrees.length, 5)
+  assert.deepEqual(p.warnings, [])
+})
+
+test('--wait from inside a running teams worktree does not wait on it: it is current', t => {
+  const e = teams(t, ['tm_open', 'daemon_spawned'])
+  const r = run(['--repo', e.path, '--wait', '--max-wait', '0'])
+  assert.equal(r.code, 0)
+  assert.equal(rowOf(r.out, 'b-team')[2], 'current')
+  assert.ok(!/warning:/.test(r.out))
+})
+
+test('CLI --wait on a task that never finishes exits 0 with a warning; bad values exit 2', t => {
+  const e = teams(t, ['tm_open', 'daemon_spawned'])
+  const c = (...a) => spawnSync(process.execPath, [SCRIPT, '--repo', e.repo, ...a], { encoding: 'utf8' })
+  const r = c('--wait', '--interval', '0.05', '--max-wait', '0.2')
+  assert.equal(r.status, 0)
+  assert.match(r.stdout, /warning: still running after 0\.2s: E-abcdef12/)
+  assert.ok(existsSync(e.path))
+  assert.equal(c('--wait', '--interval', 'x').status, 2)
+  assert.equal(c('--wait', '--max-wait', '-1').status, 2)
+  assert.equal(c('--wait', '--interval').status, 2)
 })
 
 test('a worktree not under <task>/worktrees with a task.json is not a teams worktree', t => {

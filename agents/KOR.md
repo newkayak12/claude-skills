@@ -144,7 +144,9 @@ Codex 샌드박스가 뜨지 못하는 환경(사용자 네임스페이스가 �
 있는 워크트리는 `ignored only`이고 머지됐으면 지우며, 사유에 지워질 무시 경로를 모두 적습니다.
 머지 기준은 `origin/main` 또는 로컬 `main`입니다(푸터 `base origin/main+main`). teams 작업의
 워크트리는 작업이 살아 있는 동안 `running`이라 건드리지 않고(데몬이 없으면 `tm_clean`), 끝난
-작업의 워크트리는 머지됐으면 지우고 아니면 남겨 `tm_clean`으로 넘깁니다. 수정 중이거나 머지 안 됐거나 잠긴
+작업의 워크트리는 머지·cherry-pick됐으면 action이 `tm_clean`이 되고(스킬이 `tm_clean({task_id})`를
+실행하며 스크립트는 건드리지 않음), 아니면 이유와 함께 남깁니다. `--wait`는 실행 중인 teams 작업이
+끝날 때까지 기다린 뒤 정리합니다. 수정 중이거나 머지 안 됐거나 잠긴
 작업은 그대로 두고 이유와 함께 보고합니다(브랜치가 없어진 것은 상태가 아니라 이유입니다). 지우면
 잃게 되는 작업은 버리지 않습니다 — 이번 실행이 지우거나 없어진 것으로 확인한 워크트리·브랜치의
 끝점이 base에 없는 커밋을 갖고 있으면 먼저 `rescue/<name>` 브랜치로 고정합니다. 그 밖의 도달 불가
@@ -155,7 +157,7 @@ Codex 샌드박스가 뜨지 못하는 환경(사용자 네임스페이스가 �
 워크트리 정리해줘 — 머지된 건 지우고, 작업 중이거나 머지 안 된 건 그대로 둬
 ```
 
-스크립트: `agents/scripts/worktree-cleanup.mjs`(`--repo`, `--base`, `--apply`, `--json`). 테스트:
+스크립트: `agents/scripts/worktree-cleanup.mjs`(`--repo`, `--base`, `--apply`, `--json`, `--wait`, `--interval`, `--max-wait`). 테스트:
 `node --test agents/scripts/test-worktree-cleanup.mjs`.
 
 ## 관련 플러그인

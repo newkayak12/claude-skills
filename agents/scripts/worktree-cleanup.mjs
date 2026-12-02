@@ -2,6 +2,10 @@
 // agents: clean the linked git worktrees of a repo. Used by the worktree-cleanup skill.
 //
 //   node worktree-cleanup.mjs [--repo <dir>] [--base <branch>] [--apply] [--json]
+//                             [--wait [--interval <s>] [--max-wait <s>]]
+//
+// --wait polls (default every 30 s, at most 7200 s) until no teams task is running, then plans (and
+// applies) as usual; at the limit the still-running worktrees stay kept with a warning, exit 0.
 //
 // Dry run by default: classifies every worktree and prints a table; nothing changes. --apply removes
 // worktrees that are clean and merged into a base (an ancestor, or every commit patch-equivalent per
@@ -23,8 +27,10 @@
 // - A teams worktree is <T>/<task_id>/worktrees/<name> with <T>/<task_id>/task.json. Its task is finished
 //   when the last ledger.jsonl event among tm_open|tm_retry|daemon_spawned|daemon_done|clean is
 //   daemon_done or clean; an unreadable ledger counts as running. A running task's worktree is kept
-//   (status `running`) even when merged. A finished task's worktree is judged like any other; when kept,
-//   its reason hands it to tm_clean. Nothing here imports from teams/.
+//   (status `running`) even when merged. A finished task's worktree is judged like any other, but one
+//   that would be removed gets action `tm_clean` instead: this script leaves it (and its branch) alone
+//   and the skill calls tm_clean({task_id}), so teams records `clean`. Otherwise it is kept with its
+//   reason. Nothing here imports from teams/.
 // - git runs only through spawnSync argv arrays.
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
@@ -46,9 +52,15 @@ export function parseArgs(argv) {
     const a = argv[i]
     if (a === '--apply') o.apply = true
     else if (a === '--json') o.json = true
+    else if (a === '--wait') o.wait = true
     else if (a === '--repo' || a === '--base') {
       if (argv[i + 1] === undefined) throw new Error(`${a} needs a value`)
       o[a.slice(2)] = argv[++i]
+    } else if (a === '--interval' || a === '--max-wait') {
+      const v = argv[++i]
+      const n = v === undefined || v === '' ? NaN : Number(v)
+      if (!Number.isFinite(n) || n < 0) throw new Error(`${a} needs a number of seconds >= 0`)
+      o[a === '--interval' ? 'interval' : 'maxWait'] = n
     } else throw new Error(`unknown argument ${a}`)
   }
   return o
@@ -138,7 +150,8 @@ function classify(repo, bs, w, isMain, cur) {
   inspect(repo, bs, w, r)
   if (team) {
     r.reason = `teams task ${team.tag} finished; ${r.reason}`
-    if (r.action === 'kept') r.reason += `; hand to tm_clean({task_id: "${team.id}"})`
+    // tm_clean removes it (and records `clean`); this script leaves it and its branch alone
+    if (r.action === 'remove') Object.assign(r, { action: 'tm_clean', del: null, reason: `${r.reason}; tm_clean({task_id: "${team.id}"})` })
   }
   return r
 }
@@ -195,8 +208,8 @@ export function plan(repo, base) {
   const rows = list.map((w, i) => classify(repo, bs, w, i === 0, cur))
   // Rescue candidates: heads of worktrees this run removes or prunes whose commits are on no ref,
   // on no kept worktree's HEAD, and not on base. Unrelated unreachable history is never looked at.
-  const going = rows.filter(r => r.action !== 'kept')
-  const keptHeads = rows.filter(r => r.action === 'kept' && r.head).map(r => r.head)
+  const going = rows.filter(r => r.action === 'remove' || r.action === 'prune')
+  const keptHeads = rows.filter(r => (r.action === 'kept' || r.action === 'tm_clean') && r.head).map(r => r.head)
   const taken = new Set()
   const rescue = []
   for (const r of going) {
@@ -230,7 +243,7 @@ export function apply(repo, p) {
   }
   git(repo, ['worktree', 'prune'])
   for (const r of p.worktrees) if (r.action === 'prune') r.action = 'pruned'
-  const keptBranches = new Set(p.worktrees.filter(r => r.action === 'kept' && r.name).map(r => r.name))
+  const keptBranches = new Set(p.worktrees.filter(r => (r.action === 'kept' || r.action === 'tm_clean') && r.name).map(r => r.name))
   for (const r of p.worktrees) {
     if (!r.del || !/^(removed|pruned)$/.test(r.action)) continue
     if (keptBranches.has(r.name)) { r.reason += '; branch kept (checked out elsewhere)'; continue }
@@ -260,8 +273,26 @@ export function format(p) {
   t.push(p.rescue.length ? `Rescue: ${p.rescue.map(x => `${x.name} (${x.subject})`).join(', ')}` : 'Rescue: none')
   for (const w of p.warnings) t.push(`warning: ${w}`)
   const n = re => p.worktrees.filter(r => re.test(r.action)).length
-  t.push(`removed ${n(/^(remov|prun)/)} · kept ${n(/^kept$/)} · rescued ${p.rescue.filter(x => x.created).length} · base ${p.bases.join('+')} · ${p.applied ? 'applied' : 'dry-run'}`)
+  const tc = n(/^tm_clean$/)
+  t.push(`removed ${n(/^(remov|prun)/)} · kept ${n(/^kept$/)}${tc ? ` · tm_clean ${tc}` : ''} · rescued ${p.rescue.filter(x => x.created).length} · base ${p.bases.join('+')} · ${p.applied ? 'applied' : 'dry-run'}`)
   return t.join('\n')
+}
+
+const sleepSync = ms => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms) }
+
+// plan() again and again until no worktree is `running` or `max` seconds pass (then a warning, rows kept)
+export function waitRunning(repo, bs, { interval = 30, max = 7200, sleep = sleepSync, now = Date.now } = {}) {
+  const start = now()
+  for (;;) {
+    const p = plan(repo, bs)
+    const running = p.worktrees.filter(r => r.status === 'running')
+    if (!running.length) return p
+    if (now() - start >= max * 1000) {
+      p.warnings.push(`still running after ${max}s: ${running.map(r => r.reason.match(/E-[0-9a-f]{8}/)?.[0] || r.path).join(', ')}; kept`)
+      return p
+    }
+    sleep(interval * 1000)
+  }
 }
 
 // -> {code, out, err}
@@ -272,7 +303,7 @@ export function run(argv) {
   if (!git(repo, ['rev-parse', '--git-common-dir']).ok || !existsSync(repo)) return { code: 2, err: `not a git repository: ${repo}` }
   const bs = bases(repo, o.base)
   if (!bs.length) return { code: 2, err: o.base ? `base not found: ${o.base}` : 'no base branch: no origin/HEAD, main or master (pass --base)' }
-  const p = plan(repo, bs)
+  const p = o.wait ? waitRunning(repo, bs, { interval: o.interval, max: o.maxWait }) : plan(repo, bs)
   if (o.apply) {
     const e = apply(repo, p)
     if (e) return { code: 1, err: e }

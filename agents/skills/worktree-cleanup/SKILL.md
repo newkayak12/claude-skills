@@ -27,12 +27,13 @@ scenarios:
 
 1. **Dry run** from the repo (main checkout or any linked worktree):
    ```sh
-   node <this skill's dir>/../../scripts/worktree-cleanup.mjs [--repo <dir>] [--base <branch>] [--json]
+   node <this skill's dir>/../../scripts/worktree-cleanup.mjs [--repo <dir>] [--base <branch>] [--json] [--wait [--interval <s>] [--max-wait <s>]]
    ```
    Base defaults to the `origin/HEAD` target and its local branch (merged on either counts), else `main`, else `master`; exit 2 means no base or not a git repo.
-2. **Read the table.** Explain each kept row in one line: main, current, dirty, locked, unmerged (with the commit count), `running` (a live teams task, left alone; `tm_clean` if no daemon is alive). A finished teams task's kept row is handed to `tm_clean`. Name any rescue it lists.
-3. **Confirm** with the user what will be removed and rescued, naming every ignored path the apply would delete. Skip only if they already asked to apply.
-4. **Apply**: the same command with `--apply`.
+2. **Read the table.** Explain each kept row in one line: main, current, dirty, locked, unmerged (with the commit count), `running` (a live teams task, left alone; `tm_clean` if no daemon is alive). A finished teams task's merged row has action `tm_clean`; one kept is explained by its reason. Name any rescue it lists.
+   If `running` rows show and the user wants them cleaned once done, rerun with `--wait` (in the background; `--max-wait` defaults to 7200 s, the Bash background limit) and continue on its table.
+3. **Confirm** with the user what will be removed, handed to `tm_clean` and rescued, naming every ignored path the apply would delete. Skip only if they already asked to apply.
+4. **Apply**: the same command with `--apply`, then `tm_clean({task_id})` for each `tm_clean` row (never `git worktree remove` on it; teams records `clean`).
 5. **Show the end state**: `git worktree list`, `git branch --list 'rescue/*'`, and a fresh dry run.
 
 ## Output Template
@@ -46,8 +47,9 @@ scenarios:
 | ../wt-d | feat/d | unmerged | kept | 3 commits not on main |
 | ../wt-e | feat/e | ignored only | remove | 2 ignored: .env, node_modules/; HEAD 5d4c3b2 is on main |
 | ../wt-f | E-1a2b3c4d/x | running | kept | teams task E-1a2b3c4d running; if no daemon is alive, tm_clean(…) |
+| ../wt-g | E-5e6f7a8b/y | merged | tm_clean | teams task E-5e6f7a8b finished; HEAD 7c6b5a4 is on main; tm_clean({task_id: "…"}) |
 Rescue: rescue/9f8e7d6 (subject …) | none
-removed 3 · kept 3 · rescued 0 · base origin/main+main · dry-run|applied
+removed 3 · kept 3 · tm_clean 1 · rescued 0 · base origin/main+main · dry-run|applied
 ```
 
 ## What Claude Does / What You Do
