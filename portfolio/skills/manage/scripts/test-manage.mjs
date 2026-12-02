@@ -261,10 +261,16 @@ const workspace = () => {
   const root = mkdtempSync(join(tmpdir(), 'manage-ws-')); copies.push(root); cpSync(WORKSPACE, root, { recursive: true })
   mkdirSync(join(root, 'snapshot/rounds'), { recursive: true })
   writeFileSync(join(root, 'snapshot/rounds/pages-0.json'), JSON.stringify(pageHashes(readFileSync(join(root, 'portfolio-skeleton.md'), 'utf8'))))
+  // every round 1-4 has its one chapter (pages 1-9) reviewed and closed, as step 3's gate needs every page in a closed chapter
+  for (let r = 1; r <= 4; r++) chapterReview(root, { round: r, chapter: 1, pages: '1-9', mode: 'subagent', findings: '없음' })
   return root
 }
-const noRounds = root => !existsSync(join(root, 'snapshot/rounds')) || readdirSync(join(root, 'snapshot/rounds')).every(f => f === 'pages-0.json')
-const bare = () => { const root = workspace(); rmSync(join(root, 'snapshot/rounds/pages-0.json')); return root }
+const noRounds = root => !existsSync(join(root, 'snapshot/rounds')) || readdirSync(join(root, 'snapshot/rounds')).every(f => f === 'pages-0.json' || /^chapters-\d+\.json$/.test(f))
+const bare = () => {
+  const root = workspace()
+  for (const f of readdirSync(join(root, 'snapshot/rounds'))) if (f === 'pages-0.json' || f.startsWith('chapters-')) rmSync(join(root, 'snapshot/rounds', f))
+  return root
+}
 
 test('real-shape workspace: layout finds every part, verify finds no problem', () => {
   assert.deepEqual(layout(WORKSPACE).missing, [])
@@ -454,6 +460,7 @@ test('selection: a 본문 or 부록 row is a grade-A lead item; B and C items ar
   mkdirSync(join(root, 'sources'))
   writeFileSync(join(root, 'sources/선정.md'), '| 글감 | 쓰임 | 쪽 | 이유 | 대표 |\n|---|---|---|---|---|\n| 01_이관/A1 | 본문 | 5 | x | y |\n| 01_이관/B3 | 본문 | 6 | x | y |\n| 01_이관/C2 | 부록 | 20 | x | y |\n| 01_이관/B4 | 제외 | | x | |\n')
   assert.deepEqual(selection(root).problems.map(p => p.split(':')[0]), ['01_이관/B3', '01_이관/C2'])
+  assert.match(selection(root).problems[0], /a 본문 row must be a grade-A lead item — this is a B item/)
 })
 
 test('selection: a project whose 본문 items state no measured result is flagged (plans, cautions and held figures do not count)', () => {
@@ -1023,7 +1030,7 @@ const stepAll = (root, r, verdicts = {}) => {
 }
 
 test('step records criteria then verdict per step with engine times; round without steps reads them, order recorded', () => {
-  const root = workspace()
+  const root = bare()
   stepAll(root, 1, { 4: 'fail' })
   const r = round(root, { round: 1, n: 3, feedback: [] })
   assert.deepEqual(r.gaps, ['s4/c4'])
@@ -1067,7 +1074,7 @@ R1 — noah — survived
 const cr = (root, o) => chapterReview(root, { round: 1, mode: 'subagent', findings: '없음', ...o })
 
 test('chapter-review parses findings by ID once each, records time, sha256, mode and keeps round-N.json apart', () => {
-  const root = workspace()
+  const root = bare()
   const r = cr(root, { chapter: 1, pages: '1-4', findings: REVIEW, mode: 'single-context' })
   assert.deepEqual([r.review, r.findings, r.closed, r.mode], [1, 2, false, 'single-context'])
   assert.deepEqual(reviewFindings(REVIEW).map(f => f.id), ['R1', 'R2'])
@@ -1080,7 +1087,7 @@ test('chapter-review parses findings by ID once each, records time, sha256, mode
 })
 
 test('chapter-review refuses chapter k+1 before chapter k is closed, and a fourth review', () => {
-  const root = workspace()
+  const root = bare()
   cr(root, { chapter: 1, pages: '1-4', findings: REVIEW })
   assert.throws(() => cr(root, { chapter: 2, pages: '5-9' }), /chapter 1 is not closed/)
   assert.throws(() => cr(root, { chapter: 3, pages: '5-9' }), /chapter 2 is not closed/)
@@ -1089,7 +1096,7 @@ test('chapter-review refuses chapter k+1 before chapter k is closed, and a fourt
   assert.throws(() => cr(root, { chapter: 1, findings: '' }), /already closed/)
   assert.equal(cr(root, { chapter: 2, pages: '5-9' }).closed, true) // no findings closes at once
   assert.throws(() => cr(root, { chapter: 2, findings: '' }), /already closed/)
-  assert.throws(() => cr(workspace(), { chapter: 1 }), /pages \(N-M\) is required/)
+  assert.throws(() => cr(bare(), { chapter: 1 }), /pages \(N-M\) is required/)
 })
 
 const s3Criteria = (root, r, id = 'c3') => step(root, { round: r, step: 3, id, criteria: '기준' })
@@ -1097,7 +1104,7 @@ const to3 = (root, r) => { for (const k of [1, 2]) { step(root, { round: r, step
 
 test('chapter-review: list markers and bold around the ID count, 없음 or an empty file means none, other text is refused', () => {
   assert.deepEqual(reviewFindings('- R4 4쪽 문제\n**R1** 규칙 2\n1. **R7:** x\n* C3 y').map(f => f.id), ['R4', 'R1', 'R7', 'C3'])
-  const root = workspace()
+  const root = bare()
   assert.equal(cr(root, { chapter: 1, pages: '1-4', findings: '- R4 4쪽 문제' }).findings, 1)
   assert.throws(() => cr(root, { chapter: 1, findings: '문제가 몇 개 보입니다' }), /no finding IDs found — write R1… or 없음/)
   assert.equal(cr(root, { chapter: 1, findings: '**없음.**\n' }).closed, true) // 없음 is zero findings: closes
@@ -1107,48 +1114,49 @@ const closeRound1 = root => { stepAll(root, 1); round(root, { round: 1, n: 9, fe
 const SK = 'portfolio-skeleton.md'
 const addPages = root => writeFileSync(join(root, SK), readFileSync(join(root, SK), 'utf8').replace('## 맞춰야 할 것', '## 10쪽 · 새 장\n본문\n\n## 11쪽 · 새 장 결과\n본문\n\n## 맞춰야 할 것'))
 
-test('step 3 in a later round needs chapter records only for pages whose text is new since the previous round ended', () => {
-  const root = workspace()
+test('step 3 in a later round needs every page in a closed chapter of that round, unchanged pages included', () => {
+  const root = bare()
   closeRound1(root)
   to3(root, 2)
   s3Criteria(root, 2)
-  assert.equal(step(root, { round: 2, step: 3, verdict: 'pass', by: 'judge' }).steps[2].verdict, 'pass') // unchanged skeleton, no records
-  const add = workspace()
+  const pass = () => step(root, { round: 2, step: 3, verdict: 'pass', by: 'judge' })
+  assert.throws(pass, /no chapter-review recorded/) // an unchanged skeleton and round 1's reviews do not count
+  chapterReview(root, { round: 2, chapter: 1, pages: '1-4', mode: 'subagent', findings: '없음' })
+  assert.throws(pass, /pages 5, 6, 7, 8, 9 are in no reviewed chapter/)
+  chapterReview(root, { round: 2, chapter: 2, pages: '5-9', mode: 'subagent', findings: '없음' })
+  assert.equal(pass().steps[2].verdict, 'pass')
+  const add = bare()
   closeRound1(add)
   to3(add, 2)
   s3Criteria(add, 2)
-  addPages(add)
-  const pass = () => step(add, { round: 2, step: 3, verdict: 'pass', by: 'judge' })
-  assert.throws(pass, /no chapter-review recorded/)
-  chapterReview(add, { round: 2, chapter: 1, pages: '10-11', mode: 'subagent', findings: '없음.' })
-  assert.equal(pass().steps[2].verdict, 'pass') // pages 1-9 need no review
+  reviewAll(add, 2)
+  addPages(add) // pages 10-11 are new: in no reviewed chapter
+  assert.throws(() => step(add, { round: 2, step: 3, verdict: 'pass', by: 'judge' }), /pages 10, 11 are in no reviewed chapter/)
 })
 
-test('drafting a page before recording step 3\'s criteria does not hide it: the baseline is the previous round\'s end', () => {
-  const root = workspace()
-  closeRound1(root)
-  to3(root, 2)
-  addPages(root)
-  s3Criteria(root, 2)
-  assert.throws(() => step(root, { round: 2, step: 3, verdict: 'pass', by: 'judge' }), /no chapter-review recorded/)
+test('step 2 failed blocks step 3: criteria and pass are refused, a passed step 2 lets it through', () => {
+  const root = bare()
+  step(root, { round: 1, step: 1, criteria: 'a' }); step(root, { round: 1, step: 1, verdict: 'pass', by: 'judge' })
+  step(root, { round: 1, step: 2, criteria: 'a' }); step(root, { round: 1, step: 2, verdict: 'fail', by: 'judge' })
+  assert.throws(() => step(root, { round: 1, step: 3, criteria: 'b' }), /step 3 cannot start or pass: step 2 failed/)
+  assert.throws(() => step(root, { round: 1, step: 3, verdict: 'pass', by: 'judge' }), /step 2 failed/)
+  const ok = bare()
+  to3(ok, 1)
+  assert.equal(s3Criteria(ok, 1).next.step, 3)
 })
 
-test('a page inserted mid-skeleton is new even though the rest is renumbered; the renumbered pages are not', () => {
-  const root = workspace()
-  closeRound1(root)
-  to3(root, 2)
-  s3Criteria(root, 2)
-  const p = join(root, SK)
-  const text = readFileSync(p, 'utf8').replace(/^## (\d+)쪽/gm, (m, n) => (Number(n) >= 4 ? `## ${Number(n) + 1}쪽` : m))
-  writeFileSync(p, text.replace('## 5쪽 · `@s4`', '## 4쪽 · 끼운 쪽\n본문\n\n## 5쪽 · `@s4`'))
-  const pass = () => step(root, { round: 2, step: 3, verdict: 'pass', by: 'judge' })
-  assert.throws(pass, /no chapter-review recorded/)
-  chapterReview(root, { round: 2, chapter: 1, pages: '4', mode: 'subagent', findings: '없음' })
-  assert.equal(pass().steps[2].verdict, 'pass')
+test('step 3 passes only with every chapter of the skeleton closed: chapter 1 alone is refused naming the rest', () => {
+  const root = bare()
+  to3(root, 1)
+  s3Criteria(root, 1)
+  cr(root, { chapter: 1, pages: '1-4', findings: '없음' })
+  assert.throws(() => step(root, { round: 1, step: 3, verdict: 'pass', by: 'judge' }), /pages 5, 6, 7, 8, 9 are in no reviewed chapter/)
+  cr(root, { chapter: 2, pages: '5-9', findings: '없음' })
+  assert.equal(step(root, { round: 1, step: 3, verdict: 'pass', by: 'judge' }).steps[2].verdict, 'pass')
 })
 
 test('an empty review is refused, never read as no findings', () => {
-  const root = workspace()
+  const root = bare()
   for (const f of ['', '\n  \n']) assert.throws(() => cr(root, { chapter: 1, pages: '1-4', findings: f }), /empty review — write 없음 or finding IDs/)
   assert.equal(existsSync(join(root, 'snapshot/rounds/chapters-1.json')), false)
 })
@@ -1179,32 +1187,10 @@ test('a round whose step 3 is skipped or failed leaves the baseline as it was: t
   addPages(root)
   round(root, roundIn(1, { n: 9, steps: [st(3, 'skipped')] }))
   assert.equal(readFileSync(join(root, 'snapshot/rounds/pages-1.json'), 'utf8'), base)
-  to3(root, 2)
-  s3Criteria(root, 2)
-  assert.throws(() => step(root, { round: 2, step: 3, verdict: 'pass', by: 'judge' }), /no chapter-review recorded/)
-})
-
-test('a page edited after step 3 passed is not in the next baseline: the next round reviews it', () => {
-  const root = workspace()
-  const doStep = k => { step(root, { round: 1, step: k, criteria: 'a' }); step(root, { round: 1, step: k, verdict: 'pass', by: 'judge' }) }
-  doStep(1); doStep(2)
-  step(root, { round: 1, step: 3, criteria: 'a' })
-  reviewAll(root, 1)
-  step(root, { round: 1, step: 3, verdict: 'pass', by: 'judge' })
-  const p = join(root, SK)
-  writeFileSync(p, readFileSync(p, 'utf8').replace('## 3쪽 · `@s3`', '검수 뒤의 고침\n\n## 3쪽 · `@s3`')) // page 2, step 4 edits it
-  for (const k of [4, 5, 6, 7]) doStep(k)
-  round(root, { round: 1, n: 9, feedback: [] })
-  to3(root, 2)
-  s3Criteria(root, 2)
-  const pass = () => step(root, { round: 2, step: 3, verdict: 'pass', by: 'judge' })
-  assert.throws(pass, /no chapter-review recorded/)
-  chapterReview(root, { round: 2, chapter: 1, pages: '2', mode: 'subagent', findings: '없음' })
-  assert.equal(pass().steps[2].verdict, 'pass') // pages other than 2 are in the baseline
 })
 
 test('a chapter\'s trailing 남은 검수 is part of its hash', () => {
-  const root = workspace()
+  const root = bare()
   to3(root, 1)
   s3Criteria(root, 1)
   const p = join(root, 'portfolio-skeleton.md')
@@ -1236,7 +1222,7 @@ test('step 3 cannot pass without every chapter closed, and not when a chapter ch
 })
 
 test('chapter-review CLI: records a review from a findings file and refuses a path outside the workspace', () => {
-  const root = workspace()
+  const root = bare()
   writeFileSync(join(root, 'rev.txt'), REVIEW)
   const run = a => spawnSync(process.execPath, [MANAGE, 'chapter-review', ...a], { cwd: root, encoding: 'utf8' })
   const ok = run(['--round', '1', '--chapter', '1', '--pages', '1-4', '--mode', 'subagent', '--findings', 'rev.txt'])
@@ -1346,7 +1332,7 @@ test('waiting_user is refused: a user-wait is answered by the user, noah or the 
 })
 
 test('answered_by on steps 2-4 is kept by step and round and listed by the read form', () => {
-  const root = workspace()
+  const root = bare()
   for (let k = 1; k <= 7; k++) {
     step(root, { round: 1, step: k, id: `c${k}`, criteria: `기준 ${k}` })
     const answered = { 2: 'proposal', 3: 'noah' }[k]
@@ -1567,7 +1553,7 @@ test('rounds counts the round-*.json files and the shared fixture is left alone'
   const root = workspace()
   round(root, roundIn(1)); round(root, roundIn(2))
   assert.equal(round(root, roundIn(3)).rounds, 3)
-  assert.deepEqual(readdirSync(join(root, 'snapshot/rounds')).sort(), ['end-1.json', 'end-2.json', 'end-3.json', 'pages-0.json', 'pages-1.json', 'pages-2.json', 'pages-3.json', 'round-01', 'round-02', 'round-03', 'round-1.json', 'round-2.json', 'round-3.json'])
+  assert.deepEqual(readdirSync(join(root, 'snapshot/rounds')).sort(), ['chapters-1.json', 'chapters-2.json', 'chapters-3.json', 'chapters-4.json', 'end-1.json', 'end-2.json', 'end-3.json', 'pages-0.json', 'pages-1.json', 'pages-2.json', 'pages-3.json', 'round-01', 'round-02', 'round-03', 'round-1.json', 'round-2.json', 'round-3.json'])
   assert.ok(!existsSync(join(WORKSPACE, 'snapshot/rounds')))
 })
 

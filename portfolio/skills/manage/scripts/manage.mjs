@@ -93,8 +93,9 @@
 //       chapter's text, and mode (the caller's word: the engine cannot tell another agent from the same one).
 //       Closed = no findings or the 3rd review. Refused: chapter K before K-1 is closed, a review of a closed
 //       chapter (so a 4th), overlapping pages, a round already recorded, review text with neither
-//       an ID line nor `없음`. `step` refuses step 3's pass unless every page whose text (heading without its number + content)
-//       is not in the previous round's end record snapshot/rounds/pages-(N-1).json (no record: all pages) is in a closed chapter, and every recorded chapter (trailing `## 남은 검수` included) still hashes as reviewed.
+//       an ID line nor `없음`. `step` refuses step 3's pass unless every page of the skeleton
+//       is in a closed chapter of this round, and every recorded chapter (trailing `## 남은 검수` included) still hashes as reviewed.
+//       `step` also refuses to start or pass step 3 while step 2's verdict is fail.
 //   round --read                   the read form: { rounds, last: { round, stop_reason, continue } | null, items: [one per
 //       round-N.json in round order: { round, n, verdict, gaps, diff, clauses, changed, stop_reason, continue,
 //       feedback, answered?: { "<step>": answered_by }, waiting_user? (older records), blocked? }] }, from the files alone; writes nothing
@@ -518,7 +519,7 @@ export function selection(root) {
     const g = String(r.id).match(/\/([ABC])\d+/)
     // the same holds for 부록: the user's table classified only the A items (27), so 부록 held 8, not 30
     if ((r.use === '본문' || r.use === '부록') && g && g[1] !== 'A')
-      bad.push(`${r.id}: a ${r.use} row is a grade-A lead item — this ${g[1]} item supports the page its A item leads (cite it there) or is left out`)
+      bad.push(`${r.id}: a ${r.use} row must be a grade-A lead item — this is a ${g[1]} item, which supports the page its A item leads (cite it there) or is left out`)
   }
   // the body holds chapters with a measured result: a project whose 본문 items state no measured
   // outcome (not held back with `안 씀:`, not a plan or draft line) goes to 부록 whole (three runs
@@ -1350,6 +1351,7 @@ export function step(root, input) {
   const list = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : []
   const cur = list.at(-1)
   const at = new Date().toISOString()
+  if (input.step === 3 && list.find(s => s.step === 2)?.verdict === 'fail') throw new Error('step 3 cannot start or pass: step 2 failed')
   if (input.verdict !== undefined) {
     const entry = list.find(s => s.step === input.step)
     if (!entry) throw new Error(`step ${input.step} has no criteria yet: criteria come before the verdict`)
@@ -1461,13 +1463,12 @@ const pageHash = (skel, p) => sha(chapterText(skel, [p, p]).replace(/^(##\s+)\d+
 export const pageHashes = skel => headings(skel).map(p => pageHash(skel, p))
 const pagesPath = (root, n) => join(root, ROUNDS_DIR, `pages-${n}.json`)
 
-// Step 3 passes only when every page whose text is not in the previous round's end record (all, with none) is in a
-// closed chapter, and every recorded chapter's text still hashes as its last review saw it.
+// Step 3 passes only when every page of the skeleton is in a closed chapter (this round's chapter reviews, whatever
+// earlier rounds reviewed), and every recorded chapter's text still hashes as its last review saw it.
 function chaptersClosed(root, n) {
   let skel
   try { skel = readFileSync(wsFile(root, SKELETON), 'utf8') } catch { return } // no skeleton, nothing to review
-  const base = existsSync(pagesPath(root, n - 1)) ? JSON.parse(readFileSync(pagesPath(root, n - 1), 'utf8')) : []
-  const pages = headings(skel).filter(p => !base.includes(pageHash(skel, p)))
+  const pages = headings(skel)
   const path = chaptersPath(root, n)
   const rec = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : {}
   if (pages.length === 0 && Object.keys(rec).length === 0) return

@@ -82,7 +82,10 @@ one result (the user's deck split one OMS project into a rate-limit chapter and 
   and source), else the catalog and notes in `basis`, and give the reason where it differs from
   `history`; the pages' own counts are the need; only `over` and `unmatched` go to the user once,
   the answer in `확정사실.md`. A heading without `@sK` matched nothing in `sync` and `verify-build`
-  (bench29a).
+  (bench29a). Format, as `roles` parses it: a `# ` or `## ` heading `필요` over a table, columns page kind,
+  text, list, pic (counts; header row first, ignored) and a heading `대응` over a table, columns page kind,
+  the archetypes (every `@sN` in the cell; other text is a reason, ignored). A kind is a row's first cell,
+  the same in both tables; `필요` is optional per kind.
 - **Chapter by chapter.** The user: "작은 단위로 작성-퇴고 나중에 모아서 진행" (2026-11-24). The
   whole-deck reviewer checks what spans chapters: contents vs titles, one cover archetype, appendix
   size, figure forms by page role. Third-round findings go under `## 남은 검수`; `docs/확인할-것.md`
