@@ -354,9 +354,6 @@ ahead of the order above.
 
 ### database plugin
 
-185. **database query answers an unknown-column error with the table's real columns** — in E-49de938e
-   - Why: 2026-12-02, PostHog mcp_tool_result: database query 96 errors of 1915 calls in 30 days, the most of any tool; the Failures tab shows ER_BAD_FIELD_ERROR "Unknown column" (×32 on 2026-12-02). Today the driver's message passes through untouched (no handling in database/mcp/readonly), so the model guesses again.
-   - Acceptance: on an unknown column (MySQL/MariaDB 1054, PostgreSQL 42703, Oracle ORA-00904) the error lists the columns of the tables the query names, read-only and bounded in size; a test per engine; the database readonly tests 0 fail, counts reported.
 
 ### write plugin
 
