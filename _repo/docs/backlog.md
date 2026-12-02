@@ -324,6 +324,7 @@ ahead of the order above.
     - Acceptance (left): the user approves the 190/110 captures.
 
 182. **teams pane uses what the mod UI can draw: colour, bars, boxes — and live click/refresh checked on a real host** — in E-c46ea6b0
+   - 2026-12-02 follow-up, user on the shipped captures: "그 상세에 뭘하고 있고 어떤 판단을 했고 이런 정보가 안보이던데" (pane-floor-app.png form approved: "형태 좋은데"). The detail page a row opens must show what the worker is doing now (current step, last action) and the judgements made (verdicts, decisions with reason), from the same task data tm_status/tm_ticket read. Also seen: ░ hatching in empty Phase cells, "Integ…" clipped at 110 cols.
    - Why: user, 2026-11-25, after card 179's demo: "UI 반영도 바로바로 되고 마우스 클릭도 지원하죠? 이거 react-ink인데 왜 이렇게밖에 못표현하나 싶은데". The pane is still plain text rows; Button click and Esc were only checked in mock tests (E-4b197a87 report: live host UNVERIFIED).
    - Acceptance: one live check on the current Claude Code (terminal + desktop) that a click opens a row and updates arrive without a key press, timed; the FLOOR/PHASE pages use colour per state, a progress bar per Phase and boxed sections, rendered at 190/110 and approved.
 
