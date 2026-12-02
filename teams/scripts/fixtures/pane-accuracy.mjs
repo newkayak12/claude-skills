@@ -80,7 +80,7 @@ export const teams = {
         "total": 2
       },
       "cost": {
-        "usd": 12.5,
+        "usd": 0.0983,
         "turns": 12,
         "estimated": true
       },
@@ -112,14 +112,14 @@ export const teams = {
               "reason": "footer cleared on one surface only",
               "gap": null
             },
-            "cost_usd": 2.5,
-            "retry_cost_usd": 7.5,
+            "cost_usd": 0.05,
+            "retry_cost_usd": 0.0363,
             "wall_ms": 0,
             "stages": [
               {
                 "stage": "build",
-                "cost_usd": 2.5,
-                "retry_cost_usd": 7.5,
+                "cost_usd": 0.05,
+                "retry_cost_usd": 0.0363,
                 "wall_ms": 0
               }
             ],
@@ -140,13 +140,13 @@ export const teams = {
             "attempt": 1,
             "max_attempts": null,
             "judge": null,
-            "cost_usd": 1.25,
+            "cost_usd": 0.006,
             "retry_cost_usd": 0,
             "wall_ms": 0,
             "stages": [
               {
                 "stage": "build",
-                "cost_usd": 1.25,
+                "cost_usd": 0.006,
                 "retry_cost_usd": 0,
                 "wall_ms": 0
               }
@@ -163,13 +163,13 @@ export const teams = {
         "stages": [
           {
             "stage": "build",
-            "cost_usd": 3.75,
-            "retry_cost_usd": 7.5,
+            "cost_usd": 0.056,
+            "retry_cost_usd": 0.0363,
             "wall_ms": 0
           },
           {
             "stage": "other",
-            "cost_usd": 1.25,
+            "cost_usd": 0.006,
             "retry_cost_usd": 0,
             "wall_ms": 0
           }
@@ -204,7 +204,7 @@ export const teams = {
           "icon": "●",
           "word": "working",
           "word_key": "acting",
-          "cost_usd": 10,
+          "cost_usd": 0.0863,
           "cost_estimated": true,
           "live": true,
           "run_file": "<root>/wt-P1/.teams_output/broker/runs/c-P1.json",
@@ -219,8 +219,8 @@ export const teams = {
               "reason": "footer cleared on one surface only",
               "gap": null
             },
-            "cost_usd": 2.5,
-            "retry_cost_usd": 7.5,
+            "cost_usd": 0.05,
+            "retry_cost_usd": 0.0363,
             "wall_ms": 0,
             "out_of_retries": false
           }
@@ -238,7 +238,7 @@ export const teams = {
           "icon": "●",
           "word": "working",
           "word_key": "acting",
-          "cost_usd": 1.25,
+          "cost_usd": 0.006,
           "cost_estimated": true,
           "live": true,
           "run_file": "<root>/wt-P2/.teams_output/broker/runs/c-P2.json",
@@ -246,7 +246,7 @@ export const teams = {
             "attempt": 1,
             "max_attempts": null,
             "judge": null,
-            "cost_usd": 1.25,
+            "cost_usd": 0.006,
             "retry_cost_usd": 0,
             "wall_ms": 0,
             "out_of_retries": false
@@ -506,7 +506,7 @@ export const teams = {
         "total": 1
       },
       "cost": {
-        "usd": 1.25,
+        "usd": 0.01,
         "turns": 7
       },
       "log": [],
@@ -530,13 +530,13 @@ export const teams = {
             "attempt": 1,
             "max_attempts": null,
             "judge": null,
-            "cost_usd": 1.25,
+            "cost_usd": 0.01,
             "retry_cost_usd": 0,
             "wall_ms": 0,
             "stages": [
               {
                 "stage": "build",
-                "cost_usd": 1.25,
+                "cost_usd": 0.01,
                 "retry_cost_usd": 0,
                 "wall_ms": 0
               }
@@ -550,7 +550,7 @@ export const teams = {
         "stages": [
           {
             "stage": "build",
-            "cost_usd": 1.25,
+            "cost_usd": 0.01,
             "retry_cost_usd": 0,
             "wall_ms": 0
           }
@@ -584,7 +584,7 @@ export const teams = {
           "icon": "◌",
           "word": "idle",
           "word_key": "idle",
-          "cost_usd": 1.25,
+          "cost_usd": 0.01,
           "cost_estimated": false,
           "live": false,
           "run_file": "<root>/wt-held/.teams_output/broker/runs/c-held.json",
@@ -592,7 +592,7 @@ export const teams = {
             "attempt": 1,
             "max_attempts": null,
             "judge": null,
-            "cost_usd": 1.25,
+            "cost_usd": 0.01,
             "retry_cost_usd": 0,
             "wall_ms": 0,
             "out_of_retries": false
@@ -774,7 +774,7 @@ export const teams = {
       "total": 2
     },
     "cost": {
-      "usd": 12.5,
+      "usd": 0.0983,
       "turns": 12,
       "estimated": true
     },
@@ -806,14 +806,14 @@ export const teams = {
             "reason": "footer cleared on one surface only",
             "gap": null
           },
-          "cost_usd": 2.5,
-          "retry_cost_usd": 7.5,
+          "cost_usd": 0.05,
+          "retry_cost_usd": 0.0363,
           "wall_ms": 0,
           "stages": [
             {
               "stage": "build",
-              "cost_usd": 2.5,
-              "retry_cost_usd": 7.5,
+              "cost_usd": 0.05,
+              "retry_cost_usd": 0.0363,
               "wall_ms": 0
             }
           ],
@@ -834,13 +834,13 @@ export const teams = {
           "attempt": 1,
           "max_attempts": null,
           "judge": null,
-          "cost_usd": 1.25,
+          "cost_usd": 0.006,
           "retry_cost_usd": 0,
           "wall_ms": 0,
           "stages": [
             {
               "stage": "build",
-              "cost_usd": 1.25,
+              "cost_usd": 0.006,
               "retry_cost_usd": 0,
               "wall_ms": 0
             }
@@ -857,13 +857,13 @@ export const teams = {
       "stages": [
         {
           "stage": "build",
-          "cost_usd": 3.75,
-          "retry_cost_usd": 7.5,
+          "cost_usd": 0.056,
+          "retry_cost_usd": 0.0363,
           "wall_ms": 0
         },
         {
           "stage": "other",
-          "cost_usd": 1.25,
+          "cost_usd": 0.006,
           "retry_cost_usd": 0,
           "wall_ms": 0
         }
@@ -1288,7 +1288,7 @@ export const teams = {
         {
           "key": "cost",
           "label": "Cost",
-          "value": "$12.50",
+          "value": "$0.10",
           "sub": "12 turns"
         },
         {
@@ -1328,8 +1328,8 @@ export const teams = {
             "reason": "footer cleared on one surface only",
             "gap": null
           },
-          "cost_usd": 2.5,
-          "retry_cost_usd": 7.5,
+          "cost_usd": 0.05,
+          "retry_cost_usd": 0.0363,
           "wall_ms": 0,
           "out_of_retries": false
         },
@@ -1338,7 +1338,7 @@ export const teams = {
           "attempt": 1,
           "max_attempts": null,
           "judge": null,
-          "cost_usd": 1.25,
+          "cost_usd": 0.006,
           "retry_cost_usd": 0,
           "wall_ms": 0,
           "out_of_retries": false
@@ -1347,7 +1347,7 @@ export const teams = {
       "waiting": [],
       "at": 1795521600000
     },
-    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 720 664\" width=\"720\" height=\"664\" font-family=\"-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,sans-serif\"><rect width=\"720\" height=\"664\" rx=\"14\" fill=\"#0f1115\"/><text x=\"20\" y=\"34\" font-size=\"12\" fill=\"#8a92a3\" font-weight=\"600\" text-anchor=\"start\" font-family=\"ui-monospace,SFMono-Regular,Menlo,monospace\">E-c0ffee00</text><text x=\"20\" y=\"56\" font-size=\"17\" fill=\"#e6e8ee\" font-weight=\"700\" text-anchor=\"start\">Add a ledger export and a report page</text><rect x=\"596\" y=\"22\" width=\"104\" height=\"24\" rx=\"12\" fill=\"none\" stroke=\"#d97757\" stroke-width=\"1\"/><text x=\"648\" y=\"38\" font-size=\"11\" fill=\"#d97757\" font-weight=\"700\" text-anchor=\"middle\">RUNNING</text><rect x=\"20\" y=\"70\" width=\"680\" height=\"6\" rx=\"3\" fill=\"#2a2f3a\" stroke=\"none\" stroke-width=\"1\"/><rect x=\"20\" y=\"70\" width=\"115.6\" height=\"6\" rx=\"3\" fill=\"#d97757\" stroke=\"none\" stroke-width=\"1\"/><text x=\"20\" y=\"94\" font-size=\"12\" fill=\"#8a92a3\" font-weight=\"400\" text-anchor=\"start\">▸ Build · Ledger export</text><rect x=\"20\" y=\"108\" width=\"162.5\" height=\"72\" rx=\"10\" fill=\"#171a21\" stroke=\"#2a2f3a\" stroke-width=\"1\"/><text x=\"34\" y=\"130\" font-size=\"10\" fill=\"#8a92a3\" font-weight=\"600\" text-anchor=\"start\">PROGRESS</text><text x=\"34\" y=\"158\" font-size=\"24\" fill=\"#e6e8ee\" font-weight=\"700\" text-anchor=\"start\">17%</text><text x=\"34\" y=\"172\" font-size=\"10\" fill=\"#4a5161\" font-weight=\"400\" text-anchor=\"start\">1/6 stages</text><rect x=\"192.5\" y=\"108\" width=\"162.5\" height=\"72\" rx=\"10\" fill=\"#171a21\" stroke=\"#2a2f3a\" stroke-width=\"1\"/><text x=\"206.5\" y=\"130\" font-size=\"10\" fill=\"#8a92a3\" font-weight=\"600\" text-anchor=\"start\">STORIES</text><text x=\"206.5\" y=\"158\" font-size=\"24\" fill=\"#e6e8ee\" font-weight=\"700\" text-anchor=\"start\">0/2</text><text x=\"206.5\" y=\"172\" font-size=\"10\" fill=\"#4a5161\" font-weight=\"400\" text-anchor=\"start\">accepted</text><rect x=\"365\" y=\"108\" width=\"162.5\" height=\"72\" rx=\"10\" fill=\"#171a21\" stroke=\"#2a2f3a\" stroke-width=\"1\"/><text x=\"379\" y=\"130\" font-size=\"10\" fill=\"#8a92a3\" font-weight=\"600\" text-anchor=\"start\">COST</text><text x=\"379\" y=\"158\" font-size=\"24\" fill=\"#e6e8ee\" font-weight=\"700\" text-anchor=\"start\">$12.50</text><text x=\"379\" y=\"172\" font-size=\"10\" fill=\"#4a5161\" font-weight=\"400\" text-anchor=\"start\">12 turns</text><rect x=\"537.5\" y=\"108\" width=\"162.5\" height=\"72\" rx=\"10\" fill=\"#171a21\" stroke=\"#2a2f3a\" stroke-width=\"1\"/><text x=\"551.5\" y=\"130\" font-size=\"10\" fill=\"#8a92a3\" font-weight=\"600\" text-anchor=\"start\">NEEDS YOU</text><text x=\"551.5\" y=\"158\" font-size=\"24\" fill=\"#e6e8ee\" font-weight=\"700\" text-anchor=\"start\">0</text><text x=\"551.5\" y=\"172\" font-size=\"10\" fill=\"#4a5161\" font-weight=\"400\" text-anchor=\"start\">nothing</text><text x=\"20\" y=\"204\" font-size=\"10\" fill=\"#8a92a3\" font-weight=\"600\" text-anchor=\"start\">PIPELINE</text><rect x=\"20\" y=\"216\" width=\"98.33333333333333\" height=\"54\" rx=\"10\" fill=\"#171a21\" stroke=\"#3fb950\" stroke-width=\"1\"/><circle cx=\"36\" cy=\"234\" r=\"9\" fill=\"#3fb950\" stroke=\"#3fb950\"/><text x=\"36\" y=\"238\" font-size=\"10\" fill=\"#0f1115\" font-weight=\"700\" text-anchor=\"middle\">✓</text><text x=\"52\" y=\"238\" font-size=\"12\" fill=\"#e6e8ee\" font-weight=\"600\" text-anchor=\"start\">Plan</text><text x=\"32\" y=\"258\" font-size=\"10\" fill=\"#3fb950\" font-weight=\"400\" text-anchor=\"start\">done</text><line x1=\"120.33333333333333\" y1=\"243\" x2=\"134.33333333333331\" y2=\"243\" stroke=\"#3fb950\" stroke-width=\"2\"/><rect x=\"136.33333333333331\" y=\"216\" width=\"98.33333333333333\" height=\"54\" rx=\"10\" fill=\"#22191a\" stroke=\"#d97757\" stroke-width=\"2\"/><circle cx=\"152.33333333333331\" cy=\"234\" r=\"9\" fill=\"#d97757\" stroke=\"#d97757\"/><text x=\"152.33333333333331\" y=\"238\" font-size=\"10\" fill=\"#0f1115\" font-weight=\"700\" text-anchor=\"middle\">2</text><text x=\"168.33333333333331\" y=\"238\" font-size=\"12\" fill=\"#e6e8ee\" font-weight=\"600\" text-anchor=\"start\">Build</text><text x=\"148.33333333333331\" y=\"258\" font-size=\"10\" fill=\"#d97757\" font-weight=\"400\" text-anchor=\"start\">running</text><line x1=\"236.66666666666663\" y1=\"243\" x2=\"250.66666666666663\" y2=\"243\" stroke=\"#4a5161\" stroke-width=\"2\"/><rect x=\"252.66666666666666\" y=\"216\" width=\"98.33333333333333\" height=\"54\" rx=\"10\" fill=\"#171a21\" stroke=\"#4a5161\" stroke-width=\"1\" stroke-dasharray=\"4 3\"/><circle cx=\"268.66666666666663\" cy=\"234\" r=\"9\" fill=\"none\" stroke=\"#4a5161\"/><text x=\"268.66666666666663\" y=\"238\" font-size=\"10\" fill=\"#8a92a3\" font-weight=\"700\" text-anchor=\"middle\">3</text><text x=\"284.66666666666663\" y=\"238\" font-size=\"12\" fill=\"#8a92a3\" font-weight=\"600\" text-anchor=\"start\">Integrate</text><text x=\"264.66666666666663\" y=\"258\" font-size=\"10\" fill=\"#4a5161\" font-weight=\"400\" text-anchor=\"start\">pending</text><line x1=\"353\" y1=\"243\" x2=\"367\" y2=\"243\" stroke=\"#4a5161\" stroke-width=\"2\"/><rect x=\"369\" y=\"216\" width=\"98.33333333333333\" height=\"54\" rx=\"10\" fill=\"#171a21\" stroke=\"#4a5161\" stroke-width=\"1\" stroke-dasharray=\"4 3\"/><circle cx=\"385\" cy=\"234\" r=\"9\" fill=\"none\" stroke=\"#4a5161\"/><text x=\"385\" y=\"238\" font-size=\"10\" fill=\"#8a92a3\" font-weight=\"700\" text-anchor=\"middle\">4</text><text x=\"401\" y=\"238\" font-size=\"12\" fill=\"#8a92a3\" font-weight=\"600\" text-anchor=\"start\">QA</text><text x=\"381\" y=\"258\" font-size=\"10\" fill=\"#4a5161\" font-weight=\"400\" text-anchor=\"start\">pending</text><line x1=\"469.3333333333333\" y1=\"243\" x2=\"483.3333333333333\" y2=\"243\" stroke=\"#4a5161\" stroke-width=\"2\"/><rect x=\"485.3333333333333\" y=\"216\" width=\"98.33333333333333\" height=\"54\" rx=\"10\" fill=\"#171a21\" stroke=\"#4a5161\" stroke-width=\"1\" stroke-dasharray=\"4 3\"/><circle cx=\"501.3333333333333\" cy=\"234\" r=\"9\" fill=\"none\" stroke=\"#4a5161\"/><text x=\"501.3333333333333\" y=\"238\" font-size=\"10\" fill=\"#8a92a3\" font-weight=\"700\" text-anchor=\"middle\">5</text><text x=\"517.3333333333333\" y=\"238\" font-size=\"12\" fill=\"#8a92a3\" font-weight=\"600\" text-anchor=\"start\">Gate</text><text x=\"497.3333333333333\" y=\"258\" font-size=\"10\" fill=\"#4a5161\" font-weight=\"400\" text-anchor=\"start\">pending</text><line x1=\"585.6666666666666\" y1=\"243\" x2=\"599.6666666666666\" y2=\"243\" stroke=\"#4a5161\" stroke-width=\"2\"/><rect x=\"601.6666666666666\" y=\"216\" width=\"98.33333333333333\" height=\"54\" rx=\"10\" fill=\"#171a21\" stroke=\"#4a5161\" stroke-width=\"1\" stroke-dasharray=\"4 3\"/><circle cx=\"617.6666666666666\" cy=\"234\" r=\"9\" fill=\"none\" stroke=\"#4a5161\"/><text x=\"617.6666666666666\" y=\"238\" font-size=\"10\" fill=\"#8a92a3\" font-weight=\"700\" text-anchor=\"middle\">6</text><text x=\"633.6666666666666\" y=\"238\" font-size=\"12\" fill=\"#8a92a3\" font-weight=\"600\" text-anchor=\"start\">Report</text><text x=\"613.6666666666666\" y=\"258\" font-size=\"10\" fill=\"#4a5161\" font-weight=\"400\" text-anchor=\"start\">pending</text><path d=\"M185.49999999999997 270 V328\" fill=\"none\" stroke=\"#4a5161\" stroke-width=\"1.5\"/><path d=\"M575.6666666666666 328 V280 H301.8333333333333 V270\" fill=\"none\" stroke=\"#4a5161\" stroke-width=\"1.5\"/><path d=\"M185.49999999999997 302 H201.49999999999997\" stroke=\"#4a5161\" stroke-width=\"1.5\"/><path d=\"M565.6666666666666 302 H575.6666666666666\" stroke=\"#4a5161\" stroke-width=\"1.5\"/><rect x=\"201.49999999999997\" y=\"292\" width=\"364.16666666666663\" height=\"20\" rx=\"6\" fill=\"#171a21\" stroke=\"#d97757\" stroke-width=\"1\"/><circle cx=\"213.49999999999997\" cy=\"302\" r=\"4\" fill=\"#d97757\"/><text x=\"223.49999999999997\" y=\"306\" font-size=\"11\" fill=\"#e6e8ee\" font-weight=\"400\" text-anchor=\"start\">Ledger export</text><path d=\"M185.49999999999997 328 H201.49999999999997\" stroke=\"#4a5161\" stroke-width=\"1.5\"/><path d=\"M565.6666666666666 328 H575.6666666666666\" stroke=\"#4a5161\" stroke-width=\"1.5\"/><rect x=\"201.49999999999997\" y=\"318\" width=\"364.16666666666663\" height=\"20\" rx=\"6\" fill=\"#171a21\" stroke=\"#d97757\" stroke-width=\"1\"/><circle cx=\"213.49999999999997\" cy=\"328\" r=\"4\" fill=\"#d97757\"/><text x=\"223.49999999999997\" y=\"332\" font-size=\"11\" fill=\"#e6e8ee\" font-weight=\"400\" text-anchor=\"start\">Report page</text><text x=\"20\" y=\"360\" font-size=\"10\" fill=\"#8a92a3\" font-weight=\"600\" text-anchor=\"start\">STORIES</text><rect x=\"20\" y=\"370\" width=\"162.5\" height=\"94\" rx=\"10\" fill=\"#13161c\" stroke=\"#2a2f3a\" stroke-width=\"1\"/><circle cx=\"34\" cy=\"387\" r=\"4\" fill=\"#d97757\"/><text x=\"44\" y=\"391\" font-size=\"11\" fill=\"#e6e8ee\" font-weight=\"600\" text-anchor=\"start\">In progress</text><text x=\"170.5\" y=\"391\" font-size=\"11\" fill=\"#8a92a3\" font-weight=\"400\" text-anchor=\"end\">2</text><rect x=\"28\" y=\"402\" width=\"146.5\" height=\"24\" rx=\"6\" fill=\"#171a21\" stroke=\"#2a2f3a\" stroke-width=\"1\"/><text x=\"36\" y=\"418\" font-size=\"11\" fill=\"#e6e8ee\" font-weight=\"400\" text-anchor=\"start\">Ledger export</text><rect x=\"28\" y=\"432\" width=\"146.5\" height=\"24\" rx=\"6\" fill=\"#171a21\" stroke=\"#2a2f3a\" stroke-width=\"1\"/><text x=\"36\" y=\"448\" font-size=\"11\" fill=\"#e6e8ee\" font-weight=\"400\" text-anchor=\"start\">Report page</text><rect x=\"192.5\" y=\"370\" width=\"162.5\" height=\"94\" rx=\"10\" fill=\"#13161c\" stroke=\"#2a2f3a\" stroke-width=\"1\"/><circle cx=\"206.5\" cy=\"387\" r=\"4\" fill=\"#e3b341\"/><text x=\"216.5\" y=\"391\" font-size=\"11\" fill=\"#e6e8ee\" font-weight=\"600\" text-anchor=\"start\">Needs you</text><text x=\"343\" y=\"391\" font-size=\"11\" fill=\"#8a92a3\" font-weight=\"400\" text-anchor=\"end\">0</text><rect x=\"365\" y=\"370\" width=\"162.5\" height=\"94\" rx=\"10\" fill=\"#13161c\" stroke=\"#2a2f3a\" stroke-width=\"1\"/><circle cx=\"379\" cy=\"387\" r=\"4\" fill=\"#8a92a3\"/><text x=\"389\" y=\"391\" font-size=\"11\" fill=\"#e6e8ee\" font-weight=\"600\" text-anchor=\"start\">Up next</text><text x=\"515.5\" y=\"391\" font-size=\"11\" fill=\"#8a92a3\" font-weight=\"400\" text-anchor=\"end\">0</text><rect x=\"537.5\" y=\"370\" width=\"162.5\" height=\"94\" rx=\"10\" fill=\"#13161c\" stroke=\"#2a2f3a\" stroke-width=\"1\"/><circle cx=\"551.5\" cy=\"387\" r=\"4\" fill=\"#3fb950\"/><text x=\"561.5\" y=\"391\" font-size=\"11\" fill=\"#e6e8ee\" font-weight=\"600\" text-anchor=\"start\">Done</text><text x=\"688\" y=\"391\" font-size=\"11\" fill=\"#8a92a3\" font-weight=\"400\" text-anchor=\"end\">0</text><text x=\"20\" y=\"488\" font-size=\"10\" fill=\"#8a92a3\" font-weight=\"600\" text-anchor=\"start\">NUMBERS</text><text x=\"20\" y=\"514\" font-size=\"11\" fill=\"#8a92a3\" font-weight=\"400\" text-anchor=\"start\">Drivers 0 live</text><text x=\"20\" y=\"532\" font-size=\"11\" fill=\"#8a92a3\" font-weight=\"400\" text-anchor=\"start\">Denials 0  ·  Defects filed 0 · dropped 0</text><text x=\"20\" y=\"550\" font-size=\"11\" fill=\"#e6e8ee\" font-weight=\"400\" text-anchor=\"start\">P1  ·  attempt 1  ·  cost $2.50 + retry $7.50</text><text x=\"20\" y=\"568\" font-size=\"11\" fill=\"#8a92a3\" font-weight=\"400\" text-anchor=\"start\">↳ judge 61 — footer cleared on one surface only</text><text x=\"20\" y=\"586\" font-size=\"11\" fill=\"#e6e8ee\" font-weight=\"400\" text-anchor=\"start\">P2  ·  attempt 1  ·  cost $1.25</text><text x=\"20\" y=\"602\" font-size=\"10\" fill=\"#8a92a3\" font-weight=\"600\" text-anchor=\"start\">ACTIVITY</text><text x=\"20\" y=\"628\" font-size=\"11\" fill=\"#4a5161\" font-weight=\"400\" text-anchor=\"start\" font-family=\"ui-monospace,SFMono-Regular,Menlo,monospace\"></text><circle cx=\"72\" cy=\"624\" r=\"3.5\" fill=\"#8a92a3\"/><text x=\"84\" y=\"628\" font-size=\"11\" fill=\"#8a92a3\" font-weight=\"600\" text-anchor=\"start\"></text><text x=\"170\" y=\"628\" font-size=\"11\" fill=\"#e6e8ee\" font-weight=\"400\" text-anchor=\"start\">nothing yet</text></svg>",
+    "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 720 664\" width=\"720\" height=\"664\" font-family=\"-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,sans-serif\"><rect width=\"720\" height=\"664\" rx=\"14\" fill=\"#0f1115\"/><text x=\"20\" y=\"34\" font-size=\"12\" fill=\"#8a92a3\" font-weight=\"600\" text-anchor=\"start\" font-family=\"ui-monospace,SFMono-Regular,Menlo,monospace\">E-c0ffee00</text><text x=\"20\" y=\"56\" font-size=\"17\" fill=\"#e6e8ee\" font-weight=\"700\" text-anchor=\"start\">Add a ledger export and a report page</text><rect x=\"596\" y=\"22\" width=\"104\" height=\"24\" rx=\"12\" fill=\"none\" stroke=\"#d97757\" stroke-width=\"1\"/><text x=\"648\" y=\"38\" font-size=\"11\" fill=\"#d97757\" font-weight=\"700\" text-anchor=\"middle\">RUNNING</text><rect x=\"20\" y=\"70\" width=\"680\" height=\"6\" rx=\"3\" fill=\"#2a2f3a\" stroke=\"none\" stroke-width=\"1\"/><rect x=\"20\" y=\"70\" width=\"115.6\" height=\"6\" rx=\"3\" fill=\"#d97757\" stroke=\"none\" stroke-width=\"1\"/><text x=\"20\" y=\"94\" font-size=\"12\" fill=\"#8a92a3\" font-weight=\"400\" text-anchor=\"start\">▸ Build · Ledger export</text><rect x=\"20\" y=\"108\" width=\"162.5\" height=\"72\" rx=\"10\" fill=\"#171a21\" stroke=\"#2a2f3a\" stroke-width=\"1\"/><text x=\"34\" y=\"130\" font-size=\"10\" fill=\"#8a92a3\" font-weight=\"600\" text-anchor=\"start\">PROGRESS</text><text x=\"34\" y=\"158\" font-size=\"24\" fill=\"#e6e8ee\" font-weight=\"700\" text-anchor=\"start\">17%</text><text x=\"34\" y=\"172\" font-size=\"10\" fill=\"#4a5161\" font-weight=\"400\" text-anchor=\"start\">1/6 stages</text><rect x=\"192.5\" y=\"108\" width=\"162.5\" height=\"72\" rx=\"10\" fill=\"#171a21\" stroke=\"#2a2f3a\" stroke-width=\"1\"/><text x=\"206.5\" y=\"130\" font-size=\"10\" fill=\"#8a92a3\" font-weight=\"600\" text-anchor=\"start\">STORIES</text><text x=\"206.5\" y=\"158\" font-size=\"24\" fill=\"#e6e8ee\" font-weight=\"700\" text-anchor=\"start\">0/2</text><text x=\"206.5\" y=\"172\" font-size=\"10\" fill=\"#4a5161\" font-weight=\"400\" text-anchor=\"start\">accepted</text><rect x=\"365\" y=\"108\" width=\"162.5\" height=\"72\" rx=\"10\" fill=\"#171a21\" stroke=\"#2a2f3a\" stroke-width=\"1\"/><text x=\"379\" y=\"130\" font-size=\"10\" fill=\"#8a92a3\" font-weight=\"600\" text-anchor=\"start\">COST</text><text x=\"379\" y=\"158\" font-size=\"24\" fill=\"#e6e8ee\" font-weight=\"700\" text-anchor=\"start\">$0.10</text><text x=\"379\" y=\"172\" font-size=\"10\" fill=\"#4a5161\" font-weight=\"400\" text-anchor=\"start\">12 turns</text><rect x=\"537.5\" y=\"108\" width=\"162.5\" height=\"72\" rx=\"10\" fill=\"#171a21\" stroke=\"#2a2f3a\" stroke-width=\"1\"/><text x=\"551.5\" y=\"130\" font-size=\"10\" fill=\"#8a92a3\" font-weight=\"600\" text-anchor=\"start\">NEEDS YOU</text><text x=\"551.5\" y=\"158\" font-size=\"24\" fill=\"#e6e8ee\" font-weight=\"700\" text-anchor=\"start\">0</text><text x=\"551.5\" y=\"172\" font-size=\"10\" fill=\"#4a5161\" font-weight=\"400\" text-anchor=\"start\">nothing</text><text x=\"20\" y=\"204\" font-size=\"10\" fill=\"#8a92a3\" font-weight=\"600\" text-anchor=\"start\">PIPELINE</text><rect x=\"20\" y=\"216\" width=\"98.33333333333333\" height=\"54\" rx=\"10\" fill=\"#171a21\" stroke=\"#3fb950\" stroke-width=\"1\"/><circle cx=\"36\" cy=\"234\" r=\"9\" fill=\"#3fb950\" stroke=\"#3fb950\"/><text x=\"36\" y=\"238\" font-size=\"10\" fill=\"#0f1115\" font-weight=\"700\" text-anchor=\"middle\">✓</text><text x=\"52\" y=\"238\" font-size=\"12\" fill=\"#e6e8ee\" font-weight=\"600\" text-anchor=\"start\">Plan</text><text x=\"32\" y=\"258\" font-size=\"10\" fill=\"#3fb950\" font-weight=\"400\" text-anchor=\"start\">done</text><line x1=\"120.33333333333333\" y1=\"243\" x2=\"134.33333333333331\" y2=\"243\" stroke=\"#3fb950\" stroke-width=\"2\"/><rect x=\"136.33333333333331\" y=\"216\" width=\"98.33333333333333\" height=\"54\" rx=\"10\" fill=\"#22191a\" stroke=\"#d97757\" stroke-width=\"2\"/><circle cx=\"152.33333333333331\" cy=\"234\" r=\"9\" fill=\"#d97757\" stroke=\"#d97757\"/><text x=\"152.33333333333331\" y=\"238\" font-size=\"10\" fill=\"#0f1115\" font-weight=\"700\" text-anchor=\"middle\">2</text><text x=\"168.33333333333331\" y=\"238\" font-size=\"12\" fill=\"#e6e8ee\" font-weight=\"600\" text-anchor=\"start\">Build</text><text x=\"148.33333333333331\" y=\"258\" font-size=\"10\" fill=\"#d97757\" font-weight=\"400\" text-anchor=\"start\">running</text><line x1=\"236.66666666666663\" y1=\"243\" x2=\"250.66666666666663\" y2=\"243\" stroke=\"#4a5161\" stroke-width=\"2\"/><rect x=\"252.66666666666666\" y=\"216\" width=\"98.33333333333333\" height=\"54\" rx=\"10\" fill=\"#171a21\" stroke=\"#4a5161\" stroke-width=\"1\" stroke-dasharray=\"4 3\"/><circle cx=\"268.66666666666663\" cy=\"234\" r=\"9\" fill=\"none\" stroke=\"#4a5161\"/><text x=\"268.66666666666663\" y=\"238\" font-size=\"10\" fill=\"#8a92a3\" font-weight=\"700\" text-anchor=\"middle\">3</text><text x=\"284.66666666666663\" y=\"238\" font-size=\"12\" fill=\"#8a92a3\" font-weight=\"600\" text-anchor=\"start\">Integrate</text><text x=\"264.66666666666663\" y=\"258\" font-size=\"10\" fill=\"#4a5161\" font-weight=\"400\" text-anchor=\"start\">pending</text><line x1=\"353\" y1=\"243\" x2=\"367\" y2=\"243\" stroke=\"#4a5161\" stroke-width=\"2\"/><rect x=\"369\" y=\"216\" width=\"98.33333333333333\" height=\"54\" rx=\"10\" fill=\"#171a21\" stroke=\"#4a5161\" stroke-width=\"1\" stroke-dasharray=\"4 3\"/><circle cx=\"385\" cy=\"234\" r=\"9\" fill=\"none\" stroke=\"#4a5161\"/><text x=\"385\" y=\"238\" font-size=\"10\" fill=\"#8a92a3\" font-weight=\"700\" text-anchor=\"middle\">4</text><text x=\"401\" y=\"238\" font-size=\"12\" fill=\"#8a92a3\" font-weight=\"600\" text-anchor=\"start\">QA</text><text x=\"381\" y=\"258\" font-size=\"10\" fill=\"#4a5161\" font-weight=\"400\" text-anchor=\"start\">pending</text><line x1=\"469.3333333333333\" y1=\"243\" x2=\"483.3333333333333\" y2=\"243\" stroke=\"#4a5161\" stroke-width=\"2\"/><rect x=\"485.3333333333333\" y=\"216\" width=\"98.33333333333333\" height=\"54\" rx=\"10\" fill=\"#171a21\" stroke=\"#4a5161\" stroke-width=\"1\" stroke-dasharray=\"4 3\"/><circle cx=\"501.3333333333333\" cy=\"234\" r=\"9\" fill=\"none\" stroke=\"#4a5161\"/><text x=\"501.3333333333333\" y=\"238\" font-size=\"10\" fill=\"#8a92a3\" font-weight=\"700\" text-anchor=\"middle\">5</text><text x=\"517.3333333333333\" y=\"238\" font-size=\"12\" fill=\"#8a92a3\" font-weight=\"600\" text-anchor=\"start\">Gate</text><text x=\"497.3333333333333\" y=\"258\" font-size=\"10\" fill=\"#4a5161\" font-weight=\"400\" text-anchor=\"start\">pending</text><line x1=\"585.6666666666666\" y1=\"243\" x2=\"599.6666666666666\" y2=\"243\" stroke=\"#4a5161\" stroke-width=\"2\"/><rect x=\"601.6666666666666\" y=\"216\" width=\"98.33333333333333\" height=\"54\" rx=\"10\" fill=\"#171a21\" stroke=\"#4a5161\" stroke-width=\"1\" stroke-dasharray=\"4 3\"/><circle cx=\"617.6666666666666\" cy=\"234\" r=\"9\" fill=\"none\" stroke=\"#4a5161\"/><text x=\"617.6666666666666\" y=\"238\" font-size=\"10\" fill=\"#8a92a3\" font-weight=\"700\" text-anchor=\"middle\">6</text><text x=\"633.6666666666666\" y=\"238\" font-size=\"12\" fill=\"#8a92a3\" font-weight=\"600\" text-anchor=\"start\">Report</text><text x=\"613.6666666666666\" y=\"258\" font-size=\"10\" fill=\"#4a5161\" font-weight=\"400\" text-anchor=\"start\">pending</text><path d=\"M185.49999999999997 270 V328\" fill=\"none\" stroke=\"#4a5161\" stroke-width=\"1.5\"/><path d=\"M575.6666666666666 328 V280 H301.8333333333333 V270\" fill=\"none\" stroke=\"#4a5161\" stroke-width=\"1.5\"/><path d=\"M185.49999999999997 302 H201.49999999999997\" stroke=\"#4a5161\" stroke-width=\"1.5\"/><path d=\"M565.6666666666666 302 H575.6666666666666\" stroke=\"#4a5161\" stroke-width=\"1.5\"/><rect x=\"201.49999999999997\" y=\"292\" width=\"364.16666666666663\" height=\"20\" rx=\"6\" fill=\"#171a21\" stroke=\"#d97757\" stroke-width=\"1\"/><circle cx=\"213.49999999999997\" cy=\"302\" r=\"4\" fill=\"#d97757\"/><text x=\"223.49999999999997\" y=\"306\" font-size=\"11\" fill=\"#e6e8ee\" font-weight=\"400\" text-anchor=\"start\">Ledger export</text><path d=\"M185.49999999999997 328 H201.49999999999997\" stroke=\"#4a5161\" stroke-width=\"1.5\"/><path d=\"M565.6666666666666 328 H575.6666666666666\" stroke=\"#4a5161\" stroke-width=\"1.5\"/><rect x=\"201.49999999999997\" y=\"318\" width=\"364.16666666666663\" height=\"20\" rx=\"6\" fill=\"#171a21\" stroke=\"#d97757\" stroke-width=\"1\"/><circle cx=\"213.49999999999997\" cy=\"328\" r=\"4\" fill=\"#d97757\"/><text x=\"223.49999999999997\" y=\"332\" font-size=\"11\" fill=\"#e6e8ee\" font-weight=\"400\" text-anchor=\"start\">Report page</text><text x=\"20\" y=\"360\" font-size=\"10\" fill=\"#8a92a3\" font-weight=\"600\" text-anchor=\"start\">STORIES</text><rect x=\"20\" y=\"370\" width=\"162.5\" height=\"94\" rx=\"10\" fill=\"#13161c\" stroke=\"#2a2f3a\" stroke-width=\"1\"/><circle cx=\"34\" cy=\"387\" r=\"4\" fill=\"#d97757\"/><text x=\"44\" y=\"391\" font-size=\"11\" fill=\"#e6e8ee\" font-weight=\"600\" text-anchor=\"start\">In progress</text><text x=\"170.5\" y=\"391\" font-size=\"11\" fill=\"#8a92a3\" font-weight=\"400\" text-anchor=\"end\">2</text><rect x=\"28\" y=\"402\" width=\"146.5\" height=\"24\" rx=\"6\" fill=\"#171a21\" stroke=\"#2a2f3a\" stroke-width=\"1\"/><text x=\"36\" y=\"418\" font-size=\"11\" fill=\"#e6e8ee\" font-weight=\"400\" text-anchor=\"start\">Ledger export</text><rect x=\"28\" y=\"432\" width=\"146.5\" height=\"24\" rx=\"6\" fill=\"#171a21\" stroke=\"#2a2f3a\" stroke-width=\"1\"/><text x=\"36\" y=\"448\" font-size=\"11\" fill=\"#e6e8ee\" font-weight=\"400\" text-anchor=\"start\">Report page</text><rect x=\"192.5\" y=\"370\" width=\"162.5\" height=\"94\" rx=\"10\" fill=\"#13161c\" stroke=\"#2a2f3a\" stroke-width=\"1\"/><circle cx=\"206.5\" cy=\"387\" r=\"4\" fill=\"#e3b341\"/><text x=\"216.5\" y=\"391\" font-size=\"11\" fill=\"#e6e8ee\" font-weight=\"600\" text-anchor=\"start\">Needs you</text><text x=\"343\" y=\"391\" font-size=\"11\" fill=\"#8a92a3\" font-weight=\"400\" text-anchor=\"end\">0</text><rect x=\"365\" y=\"370\" width=\"162.5\" height=\"94\" rx=\"10\" fill=\"#13161c\" stroke=\"#2a2f3a\" stroke-width=\"1\"/><circle cx=\"379\" cy=\"387\" r=\"4\" fill=\"#8a92a3\"/><text x=\"389\" y=\"391\" font-size=\"11\" fill=\"#e6e8ee\" font-weight=\"600\" text-anchor=\"start\">Up next</text><text x=\"515.5\" y=\"391\" font-size=\"11\" fill=\"#8a92a3\" font-weight=\"400\" text-anchor=\"end\">0</text><rect x=\"537.5\" y=\"370\" width=\"162.5\" height=\"94\" rx=\"10\" fill=\"#13161c\" stroke=\"#2a2f3a\" stroke-width=\"1\"/><circle cx=\"551.5\" cy=\"387\" r=\"4\" fill=\"#3fb950\"/><text x=\"561.5\" y=\"391\" font-size=\"11\" fill=\"#e6e8ee\" font-weight=\"600\" text-anchor=\"start\">Done</text><text x=\"688\" y=\"391\" font-size=\"11\" fill=\"#8a92a3\" font-weight=\"400\" text-anchor=\"end\">0</text><text x=\"20\" y=\"488\" font-size=\"10\" fill=\"#8a92a3\" font-weight=\"600\" text-anchor=\"start\">NUMBERS</text><text x=\"20\" y=\"514\" font-size=\"11\" fill=\"#8a92a3\" font-weight=\"400\" text-anchor=\"start\">Drivers 0 live</text><text x=\"20\" y=\"532\" font-size=\"11\" fill=\"#8a92a3\" font-weight=\"400\" text-anchor=\"start\">Denials 0  ·  Defects filed 0 · dropped 0</text><text x=\"20\" y=\"550\" font-size=\"11\" fill=\"#e6e8ee\" font-weight=\"400\" text-anchor=\"start\">P1  ·  attempt 1  ·  cost $0.05 + retry $0.04</text><text x=\"20\" y=\"568\" font-size=\"11\" fill=\"#8a92a3\" font-weight=\"400\" text-anchor=\"start\">↳ judge 61 — footer cleared on one surface only</text><text x=\"20\" y=\"586\" font-size=\"11\" fill=\"#e6e8ee\" font-weight=\"400\" text-anchor=\"start\">P2  ·  attempt 1  ·  cost $0.01</text><text x=\"20\" y=\"602\" font-size=\"10\" fill=\"#8a92a3\" font-weight=\"600\" text-anchor=\"start\">ACTIVITY</text><text x=\"20\" y=\"628\" font-size=\"11\" fill=\"#4a5161\" font-weight=\"400\" text-anchor=\"start\" font-family=\"ui-monospace,SFMono-Regular,Menlo,monospace\"></text><circle cx=\"72\" cy=\"624\" r=\"3.5\" fill=\"#8a92a3\"/><text x=\"84\" y=\"628\" font-size=\"11\" fill=\"#8a92a3\" font-weight=\"600\" text-anchor=\"start\"></text><text x=\"170\" y=\"628\" font-size=\"11\" fill=\"#e6e8ee\" font-weight=\"400\" text-anchor=\"start\">nothing yet</text></svg>",
     "alt": "E-c0ffee00 Add a ledger export and a report page: running, 17% — Plan done, Build running, Integrate pending, QA pending, Gate pending, Report pending"
   }
 };
@@ -1386,23 +1386,23 @@ export const status = {
   "package_costs": [
     {
       "id": "P1",
-      "cost_usd": 10,
+      "cost_usd": 0.0863,
       "turns": 12
     },
     {
       "id": "P2",
-      "cost_usd": 1.25,
+      "cost_usd": 0.006,
       "turns": 0
     }
   ],
   "blocked": [],
   "cost": {
-    "usd": 12.5,
+    "usd": 0.0983,
     "turns": 12,
     "sessions": 4,
-    "drivers_usd": 12.5,
+    "drivers_usd": 0.0983,
     "nodes_usd": 0,
-    "estimated_usd": 10
+    "estimated_usd": 0.0483
   },
   "nodes": [
     {

@@ -140,6 +140,10 @@ const streamClass = (p) => (String(p).split(/[\\/]/).pop() || '').replace(/\.str
 // The stream's usage.output_tokens is a partial reading (thinking tokens are not in it), so a
 // stream priced at the table prices reads low by about this factor.
 const DEFAULT_UPLIFT = { S: 1.32, dispatch: 1.12, judge: 1.12, other: 1.2 };
+// A finished session's ratio (exact cost / priced usage) calibrates a running estimate only inside
+// this band. Scan of 1258 finished sessions on 2026-12-02: min 1.009, p50 1.128, max 2.51. A demo
+// stream with a ratio of 231 once calibrated a running S session and stopped E-13a73b34 and E-88b3fed2.
+const UPLIFT_BAND = [1, 3];
 
 // The full account for `paths` (default: every driver stream under `root`), deduped, summed.
 // A finished session (no assistant message after its last result event) reads exactly the
@@ -161,7 +165,8 @@ export function collectDriverCosts(root, streams = findDriverStreams(root)) {
     const last = s && s.last;
     if (!last || s.msgs.some((m) => m.first > last.at)) { running.push({ p, s }); continue; }
     const usd = sum(usdByModel(s.msgs, true));
-    if (last.ev.total_cost_usd > 0 && usd > 0) { const c = streamClass(p); uplifts.set(c, [...(uplifts.get(c) || []), last.ev.total_cost_usd / usd]); }
+    const ratio = last.ev.total_cost_usd / usd;
+    if (last.ev.total_cost_usd > 0 && usd > 0 && ratio >= UPLIFT_BAND[0] && ratio <= UPLIFT_BAND[1]) { const c = streamClass(p); uplifts.set(c, [...(uplifts.get(c) || []), ratio]); }
     const key = driverKey(root, p);
     const cost = last.ev.total_cost_usd || 0;
     const prev = byKey.get(key);
