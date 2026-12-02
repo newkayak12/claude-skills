@@ -90,7 +90,7 @@ paths:
 | Mod rule 5, release with the plugin: a mod change bumps that plugin and its README/KOR | mod.md § Rules | prose only |
 | Mod rule 6, plugin files via `$.plugin.root`, not `CLAUDE_PLUGIN_ROOT` | mod.md § Rules | prose only |
 | Mod rule 7, UI is Ink: anything a person reads is a `ui.render` tree; a command's `{ text }` is the headless answer only | mod.md § Rules | prose only |
-| Mod rule 8, every surface: every pane, band, card and toast draws on `terminal`, `desktop`, `mobile` and `vscode` | mod.md § Rules | prose only |
+| Mod rule 8, every surface drawn as richly as each allows: every pane, band, card and toast works on `terminal`, `desktop`, `mobile` and `vscode`; rich components wherever a surface carries them, a working text rendition elsewhere | mod.md § Rules | prose only |
 | Test a mod with `cd <plugin> && claude plugin test .` and one live session where the pane opens and closes | mod.md § Rules | prose only |
 | UI done 0: a person reads it at a glance, and the demo render is shown to the user and approved before the card closes | mod.md § A UI change is done when | prose only |
 | UI done 1: do not claim a UI done without a live look: seen live in tmux with `claude --plugin-dir ./<plugin>`, opened by its command and band line, closed by Esc, q and the command again | mod.md § A UI change is done when | prose only |
