@@ -433,7 +433,7 @@ The FLOOR page on the terminal (fictional data): each EPIC is a boxed card with 
 The same FLOOR page at 110 columns: the card keeps its three lines and the strip narrows with it; text that no longer fits ends in `…`.
 
 ![pane-phase](docs/images/pane-phase.png)
-The PHASE page you reach by selecting a FLOOR row: one row per Phase with a bar, wall time, cost and share, then the sections in boxes. It refreshes by itself as the ledger changes.
+The PHASE page you reach by selecting a FLOOR row: one row per Phase with a bar, wall time, cost and share, then the sections in boxes. It refreshes by itself as the ledger changes. The page a row opens (worker, hand-off, decision, STORY) says what is being done now (the live worker's node, step and elapsed, and the newest log line) and what was judged (the verdict with score/threshold and reason, decisions with their reason), read from the same task data `tm_status`/`tm_ticket` read. Empty Phase cells are blank, not hatched, and Phase names are not cut at 110 columns.
 
 ![pane-phase-110](docs/images/pane-phase-110.png)
 The same PHASE page at 110 columns, columns still aligned.
