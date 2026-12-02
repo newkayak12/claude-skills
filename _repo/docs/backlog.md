@@ -162,6 +162,10 @@ toasts).
 
 ### teams plugin bugs
 
+187. **teams counts a task's spend from what was paid, not a runaway estimate that stops the run** — in E-db99eca3
+   - Why: 2026-12-02, E-13a73b34 (card 182, size S) was stopped by budget_stopped at spend $1970.94 (estimated: true) after 112 min, budget $50; its last cost_recorded said $25.62 (S 11.87 real from the driver stream's total_cost_usd, dispatch_package 12.50, judge_P1 1.25) and view.mjs showed $10.27 minutes earlier. The work was good and uncommitted; it was carried to a new task by patch.
+   - Acceptance: find where the budget check's estimate grows past cost_recorded (unverified: an estimate for a running driver multiplied per tick, or a package estimate on a size-S task); a test that replays this ledger and does not stop at $50 for a $26 task; node --test teams/scripts/test-*.mjs 0 fail, counts reported.
+
 
 Order (user, 2026-11-06: "125, 130, 129 128순으로"): 125 → 130 → 129 → 128's leftovers.
 Next follow-up after E-f8f880f9 (user, 2026-11-21: "171 -> 170 -> 169 순으로 다음 FU"): 171 → 170 → 169 (173 belongs with them: it blocked E-f8f880f9; then 172),
@@ -321,7 +325,7 @@ ahead of the order above.
       `node -e '[1,2].map(x => x*2)'` runs, not refused (the earlier refusal not reproduced).
     - Acceptance (left): the user approves the 190/110 captures.
 
-182. **teams pane uses what the mod UI can draw: colour, bars, boxes — and live click/refresh checked on a real host** — in E-13a73b34
+182. **teams pane uses what the mod UI can draw: colour, bars, boxes — and live click/refresh checked on a real host** — in E-c46ea6b0
    - Why: user, 2026-11-25, after card 179's demo: "UI 반영도 바로바로 되고 마우스 클릭도 지원하죠? 이거 react-ink인데 왜 이렇게밖에 못표현하나 싶은데". The pane is still plain text rows; Button click and Esc were only checked in mock tests (E-4b197a87 report: live host UNVERIFIED).
    - Acceptance: one live check on the current Claude Code (terminal + desktop) that a click opens a row and updates arrive without a key press, timed; the FLOOR/PHASE pages use colour per state, a progress bar per Phase and boxed sections, rendered at 190/110 and approved.
 
