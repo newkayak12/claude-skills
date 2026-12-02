@@ -1341,6 +1341,7 @@ export function intake(text) {
 
 // One step entry as it happens: criteria first, then its verdict, steps 1-7 in order. The engine stamps
 // each with its own time into snapshot/rounds/steps-N.json, so the order is read from the record.
+const STEP2_FAILED = 'step 3 cannot start or pass: step 2 failed'
 export function step(root, input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('step input must be a JSON object')
   if (!isInt(input.round)) throw new Error('round must be a positive integer')
@@ -1351,7 +1352,7 @@ export function step(root, input) {
   const list = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : []
   const cur = list.at(-1)
   const at = new Date().toISOString()
-  if (input.step === 3 && list.find(s => s.step === 2)?.verdict === 'fail') throw new Error('step 3 cannot start or pass: step 2 failed')
+  if (input.step === 3 && list.find(s => s.step === 2)?.verdict === 'fail') throw new Error(STEP2_FAILED)
   if (input.verdict !== undefined) {
     const entry = list.find(s => s.step === input.step)
     if (!entry) throw new Error(`step ${input.step} has no criteria yet: criteria come before the verdict`)
@@ -1374,8 +1375,6 @@ export function step(root, input) {
   }
   if (input.verdict === 'pass' && input.step === 3) {
     chaptersClosed(root, input.round)
-    // the pages as they stood when step 3 passed: `round` keeps these as the next baseline, so later edits count as new
-    try { list.find(s => s.step === 3).page_hashes = pageHashes(readFileSync(wsFile(root, SKELETON), 'utf8')) } catch { /* no skeleton */ }
   }
   mkdirSync(join(root, ROUNDS_DIR), { recursive: true })
   writeFileSync(path, `${JSON.stringify(list, null, 2)}\n`)
@@ -1457,11 +1456,6 @@ export function chapterReview(root, input) {
   return { round: input.round, chapter: k, pages, review: entry.review, findings: findings.length, closed, mode: input.mode, sha256: hash, at: entry.at }
 }
 
-// A page is known by its text (heading without its number, then content), so a page inserted and the rest renumbered
-// is one new page. `round` writes pages-N.json (the hashes as round N left the skeleton): the next round's baseline.
-const pageHash = (skel, p) => sha(chapterText(skel, [p, p]).replace(/^(##\s+)\d+(쪽)?/, '$1'))
-export const pageHashes = skel => headings(skel).map(p => pageHash(skel, p))
-const pagesPath = (root, n) => join(root, ROUNDS_DIR, `pages-${n}.json`)
 
 // Step 3 passes only when every page of the skeleton is in a closed chapter (this round's chapter reviews, whatever
 // earlier rounds reviewed), and every recorded chapter's text still hashes as its last review saw it.
@@ -1490,7 +1484,7 @@ export function round(root, input, { skip = [] } = {}) {
     if (recorded.length !== 7 || recorded.some(s => s.verdict === undefined)) {
       throw new Error(`no steps in the input and ${relative(root, path)} does not hold seven verdicts: record each step with \`step\` first`)
     }
-    input = { ...input, steps: recorded.map(({ criteria_at, verdict_at, page_hashes, ...s }) => s) }
+    input = { ...input, steps: recorded.map(({ criteria_at, verdict_at, ...s }) => s) }
   }
   checkRoundInput(input)
   const roundsDir = join(root, ROUNDS_DIR)
@@ -1501,7 +1495,10 @@ export function round(root, input, { skip = [] } = {}) {
   if (existsSync(target)) throw new Error(`${relative(root, target)} already exists: rounds never overwrite`)
   const { prev, prevPath, prevIds } = input.round > 1 ? readPrevRecord(root, input) : {}
   // steps given in the input take the same step 3 gate as `step` (recorded steps were gated when recorded)
-  if (!recorded && input.steps.some(s => s.step === 3 && s.verdict === 'pass')) chaptersClosed(root, input.round)
+  if (!recorded && input.steps.some(s => s.step === 3 && s.verdict === 'pass')) {
+    if (input.steps.some(s => s.step === 2 && s.verdict === 'fail')) throw new Error(STEP2_FAILED)
+    chaptersClosed(root, input.round)
+  }
   const startedFrom = prev ? { gaps: prev.gate.gaps, feedback: prevIds } : { gaps: [], feedback: [] }
   const steps = input.steps.map((s, i) => ({
     step: s.step, ...(s.id !== undefined && { id: s.id }), criteria: s.criteria.trim(), verdict: s.verdict, by: s.by.trim(),
@@ -1548,16 +1545,6 @@ export function round(root, input, { skip = [] } = {}) {
   assertInside(root, endPath)
   writeFileSync(endPath, `${JSON.stringify(now)}\n`)
   const rounds = readdirSync(join(root, ROUNDS_DIR)).filter(f => /^round-\d+\.json$/.test(f)).length
-  // Only a round whose step 3 passed (its new pages reviewed) moves the baseline; any other round carries the old one on.
-  try {
-    const before = pagesPath(root, input.round - 1)
-    if (verdict[3] === 'pass') {
-      // recorded steps: the pages at the moment step 3 passed; steps given in the input were gated just now
-      const hashes = recorded ? recorded.find(s => s.step === 3).page_hashes : pageHashes(readFileSync(wsFile(root, SKELETON), 'utf8'))
-      if (hashes) writeFileSync(pagesPath(root, input.round), `${JSON.stringify(hashes)}\n`)
-    }
-    else if (existsSync(before)) writeFileSync(pagesPath(root, input.round), readFileSync(before))
-  } catch { /* no skeleton: the next round has no baseline, every page is new */ }
   const { dir: record_dir } = writeRoundDir(root, input.round)
   return { round: input.round, rounds, stop_reason: stopReason, continue: cont, gaps, record_dir }
 }

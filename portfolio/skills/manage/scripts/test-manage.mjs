@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
-import { chapterReview, pageHashes, reviewFindings, svgLines, bannedFigs, heldFigs, frameSlots, addQuestion, readQuestions, roundCheck, freezeStable, enginePathWarnings, safeArea, bump, claims, compare, confirmedFacts, deckPages, figs, headings, intake, resumePages, keepRender, layout, parseMap, readMaterial, readRounds, renumber, round, scaffold, selection, settle, settled, settledNote, snapshot, step, sync, verify, verifyBuild } from './manage.mjs'
+import { chapterReview, reviewFindings, svgLines, bannedFigs, heldFigs, frameSlots, addQuestion, readQuestions, roundCheck, freezeStable, enginePathWarnings, safeArea, bump, claims, compare, confirmedFacts, deckPages, figs, headings, intake, resumePages, keepRender, layout, parseMap, readMaterial, readRounds, renumber, round, scaffold, selection, settle, settled, settledNote, snapshot, step, sync, verify, verifyBuild } from './manage.mjs'
 import { deflateRawSync } from 'node:zlib'
 
 const SKEL = `# 가상 포트폴리오
@@ -255,20 +255,19 @@ test('snapshot needs a version line and a note', () => {
 const WORKSPACE = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'workspace')
 const copies = []
 after(() => { for (const d of copies) rmSync(d, { recursive: true, force: true }) })
-// The fixture is a skeleton earlier rounds already reviewed: pages-0.json is its end record, so step 3 needs no chapter
-// reviews unless pages change. `bare` removes it: a first draft, every page new.
+// The fixture is a skeleton whose chapters are already reviewed: rounds 1-4 each hold one closed chapter record, so step 3
+// passes. `bare` removes them: a first draft, no chapter reviewed.
 const workspace = () => {
   const root = mkdtempSync(join(tmpdir(), 'manage-ws-')); copies.push(root); cpSync(WORKSPACE, root, { recursive: true })
   mkdirSync(join(root, 'snapshot/rounds'), { recursive: true })
-  writeFileSync(join(root, 'snapshot/rounds/pages-0.json'), JSON.stringify(pageHashes(readFileSync(join(root, 'portfolio-skeleton.md'), 'utf8'))))
   // every round 1-4 has its one chapter (pages 1-9) reviewed and closed, as step 3's gate needs every page in a closed chapter
   for (let r = 1; r <= 4; r++) chapterReview(root, { round: r, chapter: 1, pages: '1-9', mode: 'subagent', findings: '없음' })
   return root
 }
-const noRounds = root => !existsSync(join(root, 'snapshot/rounds')) || readdirSync(join(root, 'snapshot/rounds')).every(f => f === 'pages-0.json' || /^chapters-\d+\.json$/.test(f))
+const noRounds = root => !existsSync(join(root, 'snapshot/rounds')) || readdirSync(join(root, 'snapshot/rounds')).every(f => /^chapters-\d+\.json$/.test(f))
 const bare = () => {
   const root = workspace()
-  for (const f of readdirSync(join(root, 'snapshot/rounds'))) if (f === 'pages-0.json' || f.startsWith('chapters-')) rmSync(join(root, 'snapshot/rounds', f))
+  for (const f of readdirSync(join(root, 'snapshot/rounds'))) if (f.startsWith('chapters-')) rmSync(join(root, 'snapshot/rounds', f))
   return root
 }
 
@@ -1166,27 +1165,27 @@ test('round --input with steps takes the step 3 gate: a pass with no chapter rev
   assert.throws(() => round(root, roundIn(1)), /step 3 cannot pass: no chapter-review recorded/)
   assert.equal(roundCli(root, roundIn(1)).status, 1)
   assert.equal(existsSync(join(root, 'snapshot/rounds/round-1.json')), false)
-  assert.equal(existsSync(join(root, 'snapshot/rounds/pages-1.json')), false)
   cr(root, { chapter: 1, pages: '1-9', findings: '없음' })
   assert.equal(round(root, roundIn(1)).round, 1)
   const skipped = bare() // a step 3 that is not a pass is no claim of drafting
   assert.equal(round(skipped, roundIn(1, { steps: [st(3, 'skipped')] })).round, 1)
 })
 
-test('a round whose step 3 is skipped or failed leaves the baseline as it was: the next round still needs the reviews', () => {
+test('a round whose step 3 is skipped or failed leaves the next round needing its own reviews', () => {
   for (const verdict of ['skipped', 'fail']) {
     const root = bare()
     round(root, roundIn(1, { n: 9, steps: [st(3, verdict)] }))
-    assert.equal(existsSync(join(root, 'snapshot/rounds/pages-1.json')), false, 'no earlier baseline, none written')
     to3(root, 2)
     s3Criteria(root, 2)
     assert.throws(() => step(root, { round: 2, step: 3, verdict: 'pass', by: 'judge' }), /no chapter-review recorded/)
   }
-  const root = workspace() // an earlier baseline (pages-0) is carried forward unchanged
-  const base = readFileSync(join(root, 'snapshot/rounds/pages-0.json'), 'utf8')
-  addPages(root)
-  round(root, roundIn(1, { n: 9, steps: [st(3, 'skipped')] }))
-  assert.equal(readFileSync(join(root, 'snapshot/rounds/pages-1.json'), 'utf8'), base)
+})
+
+test('round --input with steps refuses a step 3 pass after a failed step 2, nothing written', () => {
+  const root = workspace()
+  assert.throws(() => round(root, roundIn(1, { steps: [st(2, 'fail')] })), /step 3 cannot start or pass: step 2 failed/)
+  assert.equal(existsSync(join(root, 'snapshot/rounds/round-1.json')), false)
+  assert.equal(round(root, roundIn(1, { steps: [st(2, 'fail'), st(3, 'skipped')] })).round, 1)
 })
 
 test('a chapter\'s trailing 남은 검수 is part of its hash', () => {
@@ -1553,7 +1552,7 @@ test('rounds counts the round-*.json files and the shared fixture is left alone'
   const root = workspace()
   round(root, roundIn(1)); round(root, roundIn(2))
   assert.equal(round(root, roundIn(3)).rounds, 3)
-  assert.deepEqual(readdirSync(join(root, 'snapshot/rounds')).sort(), ['chapters-1.json', 'chapters-2.json', 'chapters-3.json', 'chapters-4.json', 'end-1.json', 'end-2.json', 'end-3.json', 'pages-0.json', 'pages-1.json', 'pages-2.json', 'pages-3.json', 'round-01', 'round-02', 'round-03', 'round-1.json', 'round-2.json', 'round-3.json'])
+  assert.deepEqual(readdirSync(join(root, 'snapshot/rounds')).sort(), ['chapters-1.json', 'chapters-2.json', 'chapters-3.json', 'chapters-4.json', 'end-1.json', 'end-2.json', 'end-3.json', 'round-01', 'round-02', 'round-03', 'round-1.json', 'round-2.json', 'round-3.json'])
   assert.ok(!existsSync(join(WORKSPACE, 'snapshot/rounds')))
 })
 
