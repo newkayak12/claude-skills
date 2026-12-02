@@ -159,6 +159,10 @@ toasts).
 
 ### Subagents and parallel runs — use and clean up (user, 2026-10-17)
 
+188. **agents:worktree-cleanup waits for running teams tasks, then cleans: finished teams worktrees go through tm_clean** — in E-b7fe6485
+   - Why: user, 2026-12-02: "team 다 하고 /agents:worktree-cleanup 처리" then "스킬에 추가". Today the skill only reports a running teams worktree ("hand to tm_clean") and a finished one with modified files as dirty; the person had to wait and run tm_clean by hand.
+   - Acceptance: a --wait option (and the SKILL.md step) that polls until every teams task holding a listed worktree has finished, then runs the cleanup; a finished teams task's worktree is handed to tm_clean (named in the table) when its work is merged or carried, and kept with its reason otherwise; tests in agents/scripts; one real run; README/KOR together.
+
 
 ### teams plugin bugs
 
