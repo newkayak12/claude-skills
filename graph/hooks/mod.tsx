@@ -3,7 +3,8 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import type { GraphRow, OpenedRun } from '../types'
 import { fmt, isKorean, tabs } from './draw'
-import { bandLines, cells, detailLines, footerKeys, paneBody, renderLines } from './graph-draw'
+import { chartKind, flowModel, flowRaster, flowSvg } from './graph-chart'
+import { bandLines, cells, detailLines, footerKeys, paneBody, plain, renderLines, runTone, summaryLines } from './graph-draw'
 import type { PaneCtx } from './graph-draw'
 import { cycleRun, frozenOrder, listArgv, markLooked, paneKey, paneSlash, parseOpenArg, parseRow, parseRows, pickRun, runPosition, showArgv, spinnerPlan, standalone } from './status'
 
@@ -24,6 +25,7 @@ const PANE = 'graph-status'
 const TICK_MS = 5000
 const SPIN_MS = 800 // a spinner frame; only while a shown run acts
 const LIST_TIMEOUT_MS = 10_000
+const RASTER_MIN = 40 // the narrowest the terminal's flow strip is drawn (cells): under it the labels would be cut
 
 const en = {
   tabFlow: 'Flow', tabDetail: 'Detail', noRun: 'No graph run in this folder.',
@@ -31,6 +33,7 @@ const en = {
   closeBtn: 'q', closeWord: 'close', prev: '[ prev', next: 'next ]', bandOpen: 'open',
   openFailed: 'could not read that run file',
   attempt: '(attempt {n})', feedback: 'feedback', more: '+{n} more',
+  chartFlow: 'Flow', chartLanes: '{done} of {total} lanes done', chartTry: 'try {n}',
 }
 
 // one table, two languages; the type keeps the keys identical
@@ -42,6 +45,7 @@ export const STRINGS: Record<'en' | 'ko', Record<keyof typeof en, string>> = {
     closeBtn: 'q', closeWord: '닫기', prev: '[ 이전', next: '다음 ]', bandOpen: '열기',
     openFailed: '그 실행 파일을 읽을 수 없습니다',
     attempt: '({n}번째 시도)', feedback: '전달된 피드백', more: '+{n}건 더',
+    chartFlow: '흐름', chartLanes: '{total}단계 중 {done}단계 완료', chartTry: '{n}번째 시도',
   },
 }
 type Key = keyof typeof en
@@ -352,9 +356,62 @@ export const register: Register = on => {
       else void $.command.run({ command: slash.command, args: slash.args }).catch(() => {})
     }
 
+    // rich parts only where this surface's table really carries them: the host completes every table with a stand-in that draws a
+    // bare Box, so a table has an element when its constructor makes that type
+    type Make = (p: Record<string, unknown>) => { type?: string }
+    const { Svg, Raster } = $.ui.resolve(e) as unknown as { Svg: Make; Raster: Make }
+    const carries = (name: string, make: Make): boolean => {
+      try {
+        return make({ source: '<svg xmlns="http://www.w3.org/2000/svg"/>', alt: '-', key: 'probe', columns: 1, rows: 1, cells: '' }).type === name
+      } catch {
+        return false
+      }
+    }
+    // the card, chart and sections sit in boxes: a border and padding take 4 cells
+    const inBox: PaneCtx = { ...ctx, width: Math.max(16, ctx.width - 4) }
+    const section = (lines: ReturnType<typeof paneBody>) => (
+      <Box flexDirection="column" borderStyle="single" borderDimColor paddingX={1}>{renderLines(ui, lines)}</Box>
+    )
     let body
     if (r === null) body = <Text>{s('noRun')}</Text>
-    else body = renderLines(ui, kind === 'flow' ? paneBody(r, ctx) : detailLines(r, ctx))
+    else if (kind === 'detail') body = section(detailLines(r, inBox))
+    else {
+      // paneBody's Subgoals section starts at its title row, after one blank line
+      const sectionAt = (lines: ReturnType<typeof paneBody>) => lines.findIndex(l => plain(l).startsWith('Subgoals'))
+      const top = paneBody(r, ctx)
+      const from = sectionAt(top)
+      const head = from < 0 ? top : top.slice(0, from - 1)
+      const boxed = paneBody(r, inBox)
+      const subs = from < 0 ? [] : boxed.slice(sectionAt(boxed))
+      const card = summaryLines(r, inBox)
+      const tone = runTone(r)
+      const now = ctx.nowMs
+      // Svg where the table has it, a 2-row Raster on the terminal when the pane has the rows and the width, else the card alone
+      const chart = () => {
+        const svg = carries('Svg', Svg)
+        const kindOf = chartKind({ Svg: svg ? Svg : undefined, Raster: !svg && carries('Raster', Raster) ? Raster : undefined })
+        if (kindOf === 'text') return null
+        const model = flowModel(r, now)
+        if (model.lanes.length === 0) return null
+        if (kindOf === 'svg') {
+          const f = flowSvg(model, { say: (key, vars) => s(key as Key, vars) })
+          return <Svg key="flow" source={f.source} alt={f.alt} />
+        }
+        const rowsLeft = e.props.scroll?.bodyRows ?? Infinity
+        if (rowsLeft < 8 + head.length + card.length + 2 + 2 + 3 || inBox.width < RASTER_MIN) return null
+        return <Box marginLeft={2}><Raster {...flowRaster(model, inBox.width)} /></Box>
+      }
+      body = (
+        <Box flexDirection="column">
+          {renderLines(ui, head)}
+          {card.length > 0 && (
+            <Box flexDirection="column" borderStyle="round" borderColor={tone} borderDimColor={tone === 'inactive'} paddingX={1}>{renderLines(ui, card)}</Box>
+          )}
+          {chart()}
+          {subs.length > 0 && section(subs)}
+        </Box>
+      )
+    }
     const keys = footerKeys(n)
     return (
       <Box flexDirection="column" borderStyle="round" borderColor="claude" paddingX={1}>

@@ -738,3 +738,115 @@ test('a failing state write never breaks the failure toast and push', async ($, 
   expect(w.toasts).toHaveLength(1)
   expect(w.pushes).toHaveLength(1)
 })
+
+// ---- graph mod UI (U3): card, probed chart, boxed sections ----
+{
+  type N = { type: string; props: Record<string, any>; children: any[] }
+  const all = (tree: any, pick: (n: N) => boolean): N[] => {
+    const out: N[] = []
+    const walk = (n: any) => {
+      if (n === null || typeof n !== 'object') return
+      if (pick(n)) out.push(n)
+      for (const c of n.children ?? []) walk(c)
+    }
+    walk(tree)
+    return out
+  }
+  const richOf = (tree: any, type: 'Svg' | 'Raster') => all(tree, n => n.type === type)
+  const BANNED = ['Image', 'Client', 'Select']
+  const cardsOf = (tree: any) => all(tree, n => n !== tree && n.type === 'Box' && n.props?.borderStyle === 'round')
+  const sized = ($: Engine, surface: Surface, bodyColumns: number, bodyRows?: number) =>
+    $.ui.mount({ plugin: 'graph', surface, component: 'Pane', requestId: 'graph-status', props: { title: 'Graph', isFocused: false, bodyColumns, placement: 'dock', ...(bodyRows === undefined ? {} : { scroll: { offset: 0, bodyRows } }) } } as never)
+  const toDetail = async (ui: Ui) => {
+    await ui.press({ key: 'detail' })
+    await ui.redraw()
+  }
+
+  eachSurface('UI: Flow and Detail mount, with no Select, Client or Image', async (surface, $, on) => {
+    await seeded($, on, [file(base())], { surface })
+    const ui = await sized($, surface, 110)
+    expect(all(await ui.drawn(), n => BANNED.includes(n.type))).toEqual([])
+    await toDetail(ui)
+    expect(all(await ui.drawn(), n => BANNED.includes(n.type))).toEqual([])
+  })
+
+  eachSurface('UI: Flow draws a round summary card and the chart the surface carries', async (surface, $, on) => {
+    await seeded($, on, [file(base())], { surface })
+    const tree = (await (await sized($, surface, 110, 40)).drawn()) as any
+    expect(cardsOf(tree).length).toBe(1)
+    if (surface === 'terminal') {
+      expect(richOf(tree, 'Raster').length).toBe(1)
+      expect(richOf(tree, 'Svg')).toEqual([])
+    } else {
+      const svgs = richOf(tree, 'Svg')
+      expect(svgs.length).toBeGreaterThanOrEqual(1)
+      for (const s of svgs) {
+        expect(String(s.props.source).startsWith('<svg')).toBe(true)
+        expect(String(s.props.alt).length).toBeGreaterThan(0)
+      }
+      expect(richOf(tree, 'Raster')).toEqual([])
+    }
+  })
+
+  test('UI: a short terminal pane (12 rows) drops the Raster and keeps the card', async ($, on) => {
+    await seeded($, on, [file(base())], { surface: 'terminal' })
+    const tree = (await (await sized($, 'terminal', 110, 12)).drawn()) as any
+    expect(richOf(tree, 'Raster')).toEqual([])
+    expect(cardsOf(tree).length).toBe(1)
+  })
+
+  test('UI: a terminal pane whose card content is under 40 cells (44 cols, 40 rows) keeps the card and draws no Raster', async ($, on) => {
+    await seeded($, on, [file(base())], { surface: 'terminal' })
+    const tree = (await (await sized($, 'terminal', 44, 40)).drawn()) as any
+    expect(richOf(tree, 'Raster')).toEqual([])
+    expect(cardsOf(tree).length).toBe(1)
+  })
+
+  for (const cols of [110, 190]) {
+    test(`UI: the Raster is as wide as the card content at ${cols}`, async ($, on) => {
+      await seeded($, on, [file(base())], { surface: 'terminal' })
+      const tree = (await (await sized($, 'terminal', cols, 40)).drawn()) as any
+      expect(Number(richOf(tree, 'Raster')[0]!.props.columns)).toBe(cols - 4 - 4)
+    })
+  }
+
+  eachSurface('UI: the Detail tab draws no Svg or Raster', async (surface, $, on) => {
+    await seeded($, on, [file(base())], { surface })
+    const ui = await sized($, surface, 110, 40)
+    await toDetail(ui)
+    const tree = (await ui.drawn()) as any
+    expect(richOf(tree, 'Svg')).toEqual([])
+    expect(richOf(tree, 'Raster')).toEqual([])
+  })
+
+  eachSurface('UI: a host whose Svg and Raster are plain Boxes still draws the card, with no Svg or Raster', async (surface, $, on) => {
+    let hits = 0
+    let drawnStand = 0
+    on('ui.resolve', { component: 'Pane' }, async (_$$, e, next) => {
+      hits++
+      const t: any = await next(e)
+      const stand = (p: any) => {
+        if (p?.key !== 'probe') drawnStand++
+        return t.Box({ key: p?.key })
+      }
+      return { ...t, Svg: stand, Raster: stand } as never
+    })
+    await seeded($, on, [file(base())], { surface })
+    const tree = (await (await sized($, surface, 110, 40)).drawn()) as any
+    expect(hits).toBeGreaterThan(0)
+    expect(drawnStand).toBe(0)
+    expect(richOf(tree, 'Svg')).toEqual([])
+    expect(richOf(tree, 'Raster')).toEqual([])
+    expect(cardsOf(tree).length).toBe(1)
+  })
+
+  eachSurface('UI: the band stays one row with its open button', async (surface, $, on) => {
+    await seeded($, on, [file(base())], { surface })
+    for (const cols of [190, 110]) {
+      const ui = await band($, surface, cols)
+      const tree = (await ui.drawn()) as any
+      expect(all(tree, n => n.type === 'Text' && n.props?.wrap === 'truncate-end').length).toBe(1)
+      expect((await ui.find({ key: 'open' }))?.props.label).toBe('open')
+    }
+  })
+}

@@ -7,6 +7,8 @@
  */
 import type { GraphRow, GraphRowNode } from '../types'
 import type { Ui } from './draw'
+import { flowModel, flowSvg, sparkGlyphs } from './graph-chart'
+import type { Lane } from './graph-chart'
 import { NONE, ageText, costText, cycleRun, openingOrder, pickRun, runPosition, standalone } from './status'
 
 /* --- cell width --- */
@@ -41,7 +43,7 @@ export function spinnerFrame(tick: number, stage = 'implement'): string {
 
 /* --- lines of segments --- */
 
-export type Tint = 'success' | 'claude' | 'inactive' | 'error'
+export type Tint = 'success' | 'claude' | 'inactive' | 'error' | 'warning'
 export type Seg = { t: string; tint?: Tint; bold?: boolean; dim?: boolean }
 export type Line = Seg[]
 
@@ -182,6 +184,33 @@ const stateGlyph = (r: GraphRow, tick: number): Seg => {
   return seg(GLYPH.idle, { tint: 'inactive', bold: true })
 }
 
+// gates, not attempts: the latest gate per subgoal (one each, started or not) plus the goal gate when it exists
+function gateCount(r: GraphRow): { done: number; total: number } {
+  const gateOf = (id: string | null) => latest(r.nodes.filter(n => n.stage === 'gate' && n.subgoal_id === id))
+  const gates = [...r.subgoals.map(sg => gateOf(sg.id)), ...(gateOf(null) === null ? [] : [gateOf(null)])]
+  return { done: gates.filter(n => n?.state === 'done').length, total: gates.length }
+}
+
+// The one tone of a run, for its card border, band bar and chart: waits on the person warning, complete success, stalled
+// inactive, a stage whose latest try failed error, a running node claude, otherwise inactive.
+export function runTone(r: GraphRow): Tint {
+  if (r.routing_blocked) return 'warning'
+  if (r.state === 'complete') return 'success'
+  if (r.stalled) return 'inactive'
+  const keys = new Set(r.nodes.map(n => `${n.stage}:${n.subgoal_id ?? ''}`))
+  for (const k of keys) {
+    const l = latest(r.nodes.filter(n => `${n.stage}:${n.subgoal_id ?? ''}` === k))
+    if (l?.state === 'failed' && (r.max_retries === null || (l.attempt ?? 0) < r.max_retries)) return 'error'
+  }
+  return runningNode(r) !== null ? 'claude' : 'inactive'
+}
+
+// ▰▰▱ 2/3: three cells scaled to the gates passed
+const gatesBar = (g: { done: number; total: number }): Seg[] => {
+  const on = Math.round((3 * g.done) / g.total)
+  return [seg('▰'.repeat(on), { tint: 'success' }), seg('▱'.repeat(3 - on), { tint: 'inactive' }), seg(` ${g.done}/${g.total}`, { dim: true })]
+}
+
 /* --- the band: one row for the leading standalone run --- */
 
 // `ordered` is the opening order; an owned or closed run is dropped here too, so it never adds to +N.
@@ -202,8 +231,10 @@ export function bandLines(ordered: readonly GraphRow[], o: { width: number; nowM
   ]
   if (dim) parts.push(fs(`stalled · ${sinceText(r.last_change_ms, o.nowMs)}`, { sep: ' ', dim: true }))
   else {
+    const gates = gateCount(r)
     parts.push(
       run === null ? fs('') : fs(nodeLabel(run), { sep: ' · ', drop: 2, min: 10 }),
+      gates.total === 0 ? fs('') : { parts: gatesBar(gates), sep: ' · ', drop: 7 },
       r.last_step === null ? fs('') : fs(r.last_step, { sep: ' · ', drop: 4, min: 16, dim: true }),
       fs(sinceText(createdMs(r), o.nowMs), { sep: ' · ', drop: 3 }),
     )
@@ -286,6 +317,16 @@ function stageIcon(n: GraphRowNode | null, tick: number): Seg {
   return seg(GLYPH.idle, { tint: 'inactive' })
 }
 
+// a subgoal's title takes the state of its latest stage: running claude, a failed latest try error, its gate passed success,
+// dim while nothing has started
+function subgoalTitleStyle(mine: GraphRowNode[]): Omit<Seg, 't'> {
+  const live = mine.filter(n => n.state !== 'pending' && n.state !== 'skipped')
+  if (live.some(n => n.state === 'running')) return { tint: 'claude' }
+  if (latest(mine.filter(n => n.stage === 'gate'))?.state === 'done') return { tint: 'success' }
+  if (STAGES.some(s => latest(mine.filter(n => n.stage === s))?.state === 'failed')) return { tint: 'error' }
+  return live.length === 0 ? { dim: true } : {}
+}
+
 // one line per subgoal, each column a segment of its own width, so the columns start at the same cell on every row;
 // a rejected try adds one ↳ line under it
 function subgoalLines(r: GraphRow, c: PaneCtx): Line[] {
@@ -302,6 +343,7 @@ function subgoalLines(r: GraphRow, c: PaneCtx): Line[] {
       tries: impl === null || impl.state === 'pending' ? '' : tryText(impl, null),
       agent: impl?.agent ?? NONE,
       time: started.length === 0 || ended === 0 ? NONE : ageText(ended - Math.min(...started)),
+      titleStyle: subgoalTitleStyle(mine),
     }
   })
   const col = (f: (p: (typeof per)[number]) => string) => Math.max(0, ...per.map(p => cells(f(p))))
@@ -318,7 +360,7 @@ function subgoalLines(r: GraphRow, c: PaneCtx): Line[] {
     const icons: Seg[] = p.icons.flatMap((s, i) => (i > 0 ? [seg(' '), s] : [s]))
     out.push(clipLine([
       seg(pad(p.id, idW + 2), { bold: true }), ...icons, seg('  '),
-      seg(pad(clip(p.title, titleW), titleW + 2)),
+      seg(pad(clip(p.title, titleW), titleW + 2), p.titleStyle),
       seg(pad(p.tries, tryW + 2), { dim: true }),
       seg(pad(clip(p.agent, agentW), agentW + 2), { dim: true }),
       seg(pad(p.time, timeW), { dim: true }),
@@ -337,16 +379,72 @@ export function paneBody(r: GraphRow, c: PaneCtx): Line[] {
   const out: Line[] = [...headerLines(r, c), [], nowLine(r, c), lastLine(r, c)]
   if (r.routing_blocked) out.push(waitsLine(r, c))
   if (r.subgoals.length > 0) {
-    // gates, not attempts: the latest gate per subgoal (one each, started or not) plus the goal gate when it exists
-    const gateOf = (id: string | null) => latest(r.nodes.filter(n => n.stage === 'gate' && n.subgoal_id === id))
-    const latestGates = [...r.subgoals.map(sg => gateOf(sg.id)), ...(gateOf(null) === null ? [] : [gateOf(null)])]
-    const done = latestGates.filter(n => n?.state === 'done').length
-    out.push([], leftRight([seg('Subgoals', { bold: true })], [fs(`gates ${done}/${latestGates.length}`, { dim: true })], c.width, 8), ...subgoalLines(r, c))
+    const g = gateCount(r)
+    out.push([], leftRight([seg('Subgoals', { bold: true })], [fs(`gates ${g.done}/${g.total}`, { dim: true })], c.width, 8), ...subgoalLines(r, c))
   }
   return out.map(l => clipLine(l, c.width))
 }
 
 export const paneLines = (r: GraphRow, c: PaneCtx): Line[] => [...paneBody(r, c), [], clipLine(paneFooter(c.pos.n), c.width)]
+
+/* --- the summary card: the text rendition of the charts, up to three lines --- */
+
+const BAR = 12
+const laneGlyph = (l: Lane, waiting: boolean): Seg =>
+  waiting ? seg(GLYPH.you, { tint: 'warning', bold: true })
+    : l.state === 'done' ? seg(GLYPH.done, { tint: 'success' })
+    : l.state === 'failed' ? seg(GLYPH.fail, { tint: 'error' })
+    : l.state === 'running' ? seg('●', { tint: 'claude', bold: true })
+    : seg(GLYPH.todo, { tint: 'inactive' })
+// the tiny label of a lane: `plan`, `iU1` (implement of U1), `gate` for the goal gate
+const laneTag = (l: Lane) => (l.subgoal !== undefined ? `${l.label[0]}${l.subgoal}` : l.label === 'goal gate' ? 'gate' : l.label)
+
+// (a) gates d/n with a bar, elapsed and cost; (b) one state glyph per lane with its tiny label, cut with +k; (c) time: one
+// spark glyph per lane's wall time, · where the lane has none. An item the row lacks is left out; no cost series (a row has none).
+export function summaryLines(r: GraphRow, c: Pick<PaneCtx, 'width' | 'nowMs'>): Line[] {
+  const model = flowModel(r, c.nowMs)
+  const tone = runTone(r)
+  const out: Line[] = []
+  const g = gateCount(r)
+  const head: FitSeg[] = []
+  if (g.total > 0) {
+    const on = Math.round((BAR * g.done) / g.total)
+    head.push(
+      fs(`gates ${g.done}/${g.total}`, { fixed: true, bold: true }),
+      { parts: [seg('━'.repeat(on), { tint: tone }), seg('─'.repeat(BAR - on), { tint: 'inactive', dim: true })], sep: ' ', drop: 5 },
+    )
+  }
+  const created = createdMs(r)
+  if (created !== null) head.push(fs(sinceText(created, c.nowMs), { sep: ' · ', drop: 4 }))
+  if (r.cost_usd !== null) head.push(fs(costText(r), { sep: ' · ', drop: 3 }))
+  if (head.length > 0) out.push(fit(head, c.width))
+  if (model.lanes.length > 0) {
+    const firstOpen = model.lanes.findIndex(l => l.state !== 'done')
+    const tiles = model.lanes.map((l, i) => [laneGlyph(l, r.routing_blocked && i === firstOpen), seg(laneTag(l), { dim: l.state === 'pending' })] as const)
+    const strip: Line = []
+    let used = 0
+    let shown = 0
+    for (const [glyph, tag] of tiles) {
+      const w = (shown > 0 ? 2 : 0) + cells(glyph.t) + 1 + cells(tag.t)
+      const rest = tiles.length - shown - 1
+      if (used + w + (rest > 0 ? 3 + String(rest).length : 0) > c.width) break
+      if (shown > 0) strip.push(seg('  '))
+      strip.push(glyph, seg(' '), tag)
+      used += w
+      shown++
+    }
+    if (shown < tiles.length) strip.push(seg(shown === 0 ? '…' : ` +${tiles.length - shown}`, { dim: true }))
+    out.push(clipLine(strip, c.width))
+    if (model.lanes.some(l => l.wallMs !== undefined)) {
+      const glyphs = Array.from(sparkGlyphs(model.lanes.map(l => l.wallMs ?? 0)))
+      const room = Math.max(0, c.width - 5)
+      const line: Line = [seg('time ', { dim: true })]
+      model.lanes.slice(0, room).forEach((l, i) => line.push(l.wallMs === undefined ? seg('·', { dim: true }) : seg(glyphs[i]!, { tint: l.tone })))
+      out.push(clipLine(line, c.width))
+    }
+  }
+  return out
+}
 
 const DETAIL_MAX = 24 // node rows drawn before "+n more"
 
@@ -459,7 +557,12 @@ export function demoRows(s: DemoScenario): GraphRow[] {
   return [{ ...minimal, id8: 'f00dbabe', request: 'Add a health check endpoint', run_id: 'f00dbabe-0000-4000-8000-000000000000' }, second, owned]
 }
 
-// The pane and the band for one scenario at one width, as plain text. The owned run of `parallel` is absent from both.
+// the English words the Svg alt takes in the demo (the mod's STRINGS carry them live)
+const DEMO_WORDS: Record<string, string> = { chartFlow: 'Flow', chartLanes: '{done} of {total} lanes done', chartTry: 'try {n}' }
+const demoSay = (key: string, vars: Record<string, string | number> = {}) =>
+  (DEMO_WORDS[key] ?? key).replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? ''))
+
+// The summary card, the pane and the band for one scenario at one width, as plain text. The owned run of `parallel` is absent from both.
 export function renderDemo(scenario: DemoScenario, w: number): string {
   const ordered = openingOrder(standalone(demoRows(scenario)), {})
   const out: string[] = []
@@ -467,7 +570,8 @@ export function renderDemo(scenario: DemoScenario, w: number): string {
     const r = pickRun(ordered, selected)
     if (r === null) return
     const ctx: PaneCtx = { width: w - 4, nowMs: DEMO_NOW, tick: 0, pos: runPosition(ordered, selected) }
-    out.push(`# ${title}`, ...frame('Graph', paneLines(r, ctx), w))
+    const alt = flowSvg(flowModel(r, DEMO_NOW), { say: demoSay }).alt
+    out.push(`# ${title}`, ...frame('Summary', summaryLines(r, ctx), w), ...frame('Graph', paneLines(r, ctx), w), clip(`[svg] ${alt}`, w))
   }
   pane(`${scenario} · pane · ${w} columns`, null)
   if (scenario === 'parallel') pane(`${scenario} · after next · ${w} columns`, cycleRun(ordered, null, 1))
