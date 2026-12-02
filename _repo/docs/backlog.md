@@ -157,6 +157,10 @@ toasts).
 
 ### teams plugin bugs
 
+184. **teams says what it means when a call or a run goes wrong: "already met" is not a dead driver, tm_retry names a missing task_id, tm_post's from is described once**
+   - Why: 2026-12-02, PostHog diag_mcp_error and the trophy Failures tab (user asked to check them against the code). (1) A size-S driver that reports "already met, changed nothing" and exits 0 writes no run, and the task reads BLOCKED as a dead driver: E-96ab2bdd (card 120 b, shipped 85175bbc) and E-f31d7134 (card 181, shipped 487db212) on 2026-12-02, and their first runs E-7e40cba0, E-a7a58146 the same way. (2) tm_retry with no task_id fails "unknown task undefined" (teams/mcp/taskmanager-stages.mjs:625,637), 3 times on 2026-11-27. (3) tm_post: the tool says from is never teamleader or person, the from property says "or teamleader, or person" (teams/mcp/taskmanager-tools.mjs:330); refused once 2026-11-24, twice 2026-12-01.
+   - Acceptance: a test where the driver exits 0 with no run and an "already met" final message: the task finishes (DONE, report says nothing changed), not BLOCKED; tm_retry({}) says task_id is required; the from property agrees with the tool text; node --test teams/scripts/test-*.mjs 0 fail, counts reported.
+
 Order (user, 2026-11-06: "125, 130, 129 128순으로"): 125 → 130 → 129 → 128's leftovers.
 Next follow-up after E-f8f880f9 (user, 2026-11-21: "171 -> 170 -> 169 순으로 다음 FU"): 171 → 170 → 169 (173 belongs with them: it blocked E-f8f880f9; then 172),
 ahead of the order above.
@@ -420,6 +424,12 @@ ahead of the order above.
    - Also (2026-11-24): tasks whose drivers died with the session (E-531fddcf, E-10db37d0) sat under "⚑ Needs you" as stalled with "no output for 51m" while held back on purpose; a task the person holds shows as held, and after a session restart the engine resumes its drivers itself.
    - Also (2026-11-24, E-de2a5672): a STORY driver asked the person for evidence the engine holds (server process count, ledger lines, cost by stage) and sat idle 9+ min; the engine answers such asks itself from its own files. A STORY ask is answerable through an MCP tool (today only `scripts/answer.mjs`, with `decisions[].chose`).
    - Acceptance: per Task, a number before and after on the same input (time, tokens, CPU or cost) and no behaviour lost (`node --test teams/scripts/test-*.mjs`, `cd teams && claude plugin test .` counts); the EPIC report lists every engine's delta; a Task with no gain says so.
+
+### database plugin
+
+185. **database query answers an unknown-column error with the table's real columns**
+   - Why: 2026-12-02, PostHog mcp_tool_result: database query 96 errors of 1915 calls in 30 days, the most of any tool; the Failures tab shows ER_BAD_FIELD_ERROR "Unknown column" (×32 on 2026-12-02). Today the driver's message passes through untouched (no handling in database/mcp/readonly), so the model guesses again.
+   - Acceptance: on an unknown column (MySQL/MariaDB 1054, PostgreSQL 42703, Oracle ORA-00904) the error lists the columns of the tables the query names, read-only and bounded in size; a test per engine; the database readonly tests 0 fail, counts reported.
 
 ### write plugin
 
