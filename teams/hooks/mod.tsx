@@ -4,8 +4,8 @@ import type { EngineInterface, Register } from 'claude-code'
 import type { Dash, DecisionsPayload, ReportPayload, StatusInfo, SummaryTask, SummaryTaskEntry, TeamsEvent, TeamsView } from '../types'
 import { HOME, askBandShown, carriesInput, escRoute, fallbackSelection, levelOf, pageEsc, pageKey, pageStep, paneSlash, reconcileEpic, selectedOf, statusAnswer } from './pane'
 import type { Page, PageKey, PageNav, RowRef, StepCtx, StepResult } from './pane'
-import { chartKind, packageSvg, timelineModel, timelineRaster, timelineSvg } from './teams-chart'
-import { HOME_PLANS, PAGE_ROWS, PHASE_KEYS, TINT, epicState, floorSummary, phaseSummary, rowTone, clipLine, clipText, stepKeyAt, clipWords, crumbFit, costText, entryLines, epicElapsed, floorRows, footerPlan, KEYS_CHROME, homeHeader, homeRows, isEnded, logLines, needsOf, pageLines, phaseModel, plain, renderLines, rowIdsOf, since, storyGrid, storyLabel, storyNow, storyReportLines, storyRows, storyThreads, storyTop, width, windowItems, windowOf } from './teams-draw'
+import { chartKind, packageSvg, timelineModel, timelineRaster, timelineRasterMin, timelineSvg } from './teams-chart'
+import { HOME_PLANS, PAGE_ROWS, PHASE_KEYS, TINT, epicState, floorSummary, phaseSummary, rowTone, clipLine, clipText, stepKeyAt, clipWords, crumbFit, costText, entryLines, epicElapsed, floorRows, footerPlan, KEYS_CHROME, homeHeader, homeRows, isEnded, logLines, needsOf, pageLines, phaseModel, plain, renderLines, rowIdsOf, since, storyGrid, storyJudged, storyLabel, storyNow, storyReportLines, storyRows, storyThreads, storyTop, width, windowItems, windowOf } from './teams-draw'
 import type { DecisionX, Line, PageOpts, PageRow, PhaseEntry, PhaseItem, StoryPayload, StoryReport, Tone } from './teams-draw'
 
 // the person's unread message rows (view-bus.mjs `unread.notice`, listed as status `notices`): `text` is the band row, already clipped by the
@@ -46,7 +46,7 @@ const report = atom({ plugin: 'teams', key: 'report' } as const, null as { task_
 // replaces it (nor it the tab)
 const cardReport = atom({ plugin: 'teams', key: 'cardReport' } as const, null as { task_id: string; payload: ReportPayload } | null)
 // what the open page reads beyond the listing, each keyed to the EPIC (and STORY) it was fetched for so a page never draws another's:
-// a Phase page's decisions thread, a STORY's payload (STORY and Log pages), a STORY's report
+// the decisions thread (Phase, ENTRY and STORY pages), a STORY's payload (STORY and Log pages), a STORY's report
 const decisions = atom({ plugin: 'teams', key: 'decisions' } as const, null as { task_id: string; payload: DecisionsPayload } | null)
 const storyData = atom({ plugin: 'teams', key: 'storyData' } as const, null as { task_id: string; story: string; payload: StoryPayload } | null)
 const storyDoc = atom({ plugin: 'teams', key: 'storyDoc' } as const, null as { task_id: string; story: string; payload: StoryReport } | null)
@@ -130,7 +130,7 @@ const en = {
   f2FoldEnded: 'ended {ago} ago · STORY {done}/{total}', f2FoldHasReport: 'report ready', f2FoldUnfold: 'd unfold', f2FoldRefold: 'a fold',
   f2RowRejected: 'last {score}/{threshold} · {reason}', f2RowRetrying: 'try {n}/{max}', f2RowStalledMinutes: '⏸ {m}m', f2RowAgents: '{n} ag',
   f2PhaseRunning: 'Running', f2PhaseHandoffs: 'Handed over', f2PhaseDecisions: 'Decisions (this Phase)', f2PhaseAccept: 'accept {score}', f2PhaseReject: 'reject {score}',
-  f2StoryFlow: 'FLOW', f2StoryProgress: 'Progress', f2StoryParticipants: 'Participants', f2StoryGrid: 'Attempts', f2StoryNow: 'Now', storyThreads: 'Messages',
+  f2StoryFlow: 'FLOW', f2StoryProgress: 'Progress', f2StoryParticipants: 'Participants', f2StoryGrid: 'Attempts', f2StoryNow: 'Now', f2StoryLast: 'Last', f2StoryJudged: 'Judged', storyThreads: 'Messages',
   f2StoryTryLine: 'this try {n}/{m} nodes · total {t}/{u} (based on {k} tries)', f2StoryAgents: 'subagent: {total} total · {live} live',
   f2StoryLogRow: 'Log {n} · last {ago} ago', f2StoryReportRow: 'Report: appears after the gate passes', f2StoryAnswerRow: '⏎ answer',
   f2LogCount: '{n} entries', f2LogAttemptStart: 'attempt {n} started', f2LogAttemptCommits: 'attempt {n} commits {c}',
@@ -146,7 +146,7 @@ const en = {
   f2FootHome: 'w s move/click · d ⏎ open (EPIC → Floor · STORY → detail) · n next ⚑ · q close', f2FootFloor: 'w s move/click · d ⏎ Phase detail · a back (Esc) · n next ⚑ · q close',
   f2FootStory: 'w s move/click · d ⏎ open · a back (Esc) · n next ⚑ · q close', f2FootScroll: 'w s scroll · a back (Esc) · n next ⚑ · q close',
   f2FootPhase: 'w s move/click · d ⏎ open · a back (Esc) · n next ⚑ · q close', f2FootEntry: 'a back (Esc) · n next ⚑ · q close',
-  f2PageEntry: 'Entry', f2EntryTimes: '×{n}',
+  f2PageEntry: 'Entry', f2EntryTimes: '×{n}', f2EntryDecided: 'Decided', f2EntryWhy: 'Why',
   // what a worker is doing, one phrase per ACTIVITY_KEYS value (view-activity.mjs); the {…} words are the engine's plain words
   actJudging: 'judging {what}', actTesting: 'testing {suite}', actEditing: 'editing {file}', actReading: 'reading {what}', actSubagent: 'asking a {kind} subagent',
   actEngine: '{verb}', actRunning: 'running a command', actThinking: 'thinking', actStage: '{stage}',
@@ -221,7 +221,7 @@ export const STRINGS: Record<'en' | 'ko', Record<keyof typeof en, string>> = {
     f2FoldEnded: '끝남 {ago} 전 · STORY {done}/{total}', f2FoldHasReport: '보고서 있음', f2FoldUnfold: 'd 펼치기', f2FoldRefold: 'a 접기',
     f2RowRejected: '직전 {score}/{threshold} · {reason}', f2RowRetrying: 'try {n}/{max}', f2RowStalledMinutes: '⏸ {m}분', f2RowAgents: '{n} ag',
     f2PhaseRunning: '돌고 있음', f2PhaseHandoffs: '넘겨준 일', f2PhaseDecisions: '결정 (이 Phase)', f2PhaseAccept: 'accept {score}', f2PhaseReject: 'reject {score}',
-    f2StoryFlow: 'FLOW', f2StoryProgress: '진행', f2StoryParticipants: '참가', f2StoryGrid: '시도', f2StoryNow: '지금', storyThreads: '메시지',
+    f2StoryFlow: 'FLOW', f2StoryProgress: '진행', f2StoryParticipants: '참가', f2StoryGrid: '시도', f2StoryNow: '지금', f2StoryLast: '마지막', f2StoryJudged: '판단', storyThreads: '메시지',
     f2StoryTryLine: '이번 시도 {n}/{m} 노드 · 전체 {t}/{u} (시도 {k}회 기준)', f2StoryAgents: 'subagent 누적 {total} · 지금 {live}',
     f2StoryLogRow: 'Log {n}건 · 마지막 {ago} 전', f2StoryReportRow: 'Report: gate 통과 후 생김', f2StoryAnswerRow: '⏎ 답하기',
     f2LogCount: '{n}건', f2LogAttemptStart: '시도 {n} 시작', f2LogAttemptCommits: '시도 {n} 커밋 {c}건',
@@ -237,7 +237,7 @@ export const STRINGS: Record<'en' | 'ko', Record<keyof typeof en, string>> = {
     f2FootHome: 'w s 이동·클릭 · d ⏎ 열기 (EPIC → FLOOR · STORY → 상세) · n 다음 ⚑ · q 닫기', f2FootFloor: 'w s 이동·클릭 · d ⏎ Phase 상세 · a 뒤로 (Esc) · n 다음 ⚑ · q 닫기',
     f2FootStory: 'w s 이동·클릭 · d ⏎ 열기 · a 뒤로 (Esc) · n 다음 ⚑ · q 닫기', f2FootScroll: 'w s 스크롤 · a 뒤로 (Esc) · n 다음 ⚑ · q 닫기',
     f2FootPhase: 'w s 이동·클릭 · d ⏎ 열기 · a 뒤로 (Esc) · n 다음 ⚑ · q 닫기', f2FootEntry: 'a 뒤로 (Esc) · n 다음 ⚑ · q 닫기',
-    f2PageEntry: '항목', f2EntryTimes: '×{n}',
+    f2PageEntry: '항목', f2EntryTimes: '×{n}', f2EntryDecided: '결정', f2EntryWhy: '이유',
     actJudging: '{what} 판정 중', actTesting: '{suite} 테스트 중', actEditing: '{file} 수정 중', actReading: '{what} 읽는 중', actSubagent: '{kind} subagent 호출 중',
     actEngine: '{verb}', actRunning: '명령 실행 중', actThinking: '생각 중', actStage: '{stage}',
     f2FootAnswer: '입력 모드: 글자가 그대로 들어감 · 빈 ⏎ 취소',
@@ -498,6 +498,9 @@ async function fetchPage($: EngineInterface, pg: Page): Promise<void> {
     } else if (pg.name === 'STORY' || pg.name === 'LOG') {
       const payload = await last(['--format', 'story', '--story', story]) as StoryPayload | null
       if (payload !== null) await update($, storyData, () => ({ task_id: task, story, payload }))
+      // the STORY page's Judged section lists the decisions filed against its card
+      const dec = pg.name === 'STORY' ? await last(['--format', 'decisions']) as DecisionsPayload | null : null
+      if (dec !== null) await update($, decisions, () => ({ task_id: task, payload: dec }))
     } else if (pg.name === 'STORY_REPORT') {
       const payload = await last(['--format', 'story-report', '--story', story]) as StoryReport | null
       if (payload !== null) await update($, storyDoc, () => ({ task_id: task, story, payload }))
@@ -1184,7 +1187,7 @@ export const register: Register = on => {
       }
       const rowsLeft = e.props.scroll?.bodyRows ?? Infinity
       // a narrow pane has no room for the Phase labels: the card alone then
-      if (rowsLeft < 5 + cardRows + 2 + 2 + 3 || inner - 4 < RASTER_MIN) return null
+      if (rowsLeft < 5 + cardRows + 2 + 2 + 3 || inner - 4 < RASTER_MIN || Math.max(8, inner - 4) < timelineRasterMin(model)) return null
       // indented by the card's border and padding, as wide as the card's content: first cell on its first text column, last on its right edge
       return <Box marginLeft={2}><Raster {...timelineRaster(model, Math.max(8, inner - 4))} /></Box>
     }
@@ -1274,13 +1277,15 @@ export const register: Register = on => {
       } else if (pg.name === 'STORY') {
         const top = storyTop(sd, say, inner)
         const grid = storyGrid(sd, item?.max ?? null, say, inner)
-        const working = storyNow(sd, opts, inner, entry as PhaseEntry | undefined)
+        const working = storyNow(sd, opts, inner, entry as PhaseEntry | undefined, thread)
+        const judged = sd === null ? [] : storyJudged(item, thread, storyId ?? '', opts, inner)
         const threads = storyThreads(sd, say, inner)
         page$ = (
           <Box flexDirection="column">
             {sd === null ? <Text dimColor>{s('loading')}</Text> : renderLines(ui, top, 'a')}
             {grid.length > 0 && <Box flexDirection="column">{rule('r2')}{renderLines(ui, grid, 'b')}</Box>}
             {working.length > 0 && <Box flexDirection="column">{rule('r3')}{renderLines(ui, working, 'c')}</Box>}
+            {judged.length > 0 && <Box flexDirection="column">{rule('r6')}{renderLines(ui, judged, 'j')}</Box>}
             {threads.length > 0 && <Box flexDirection="column">{rule('r5')}{renderLines(ui, threads, 'm')}</Box>}
             {rule('r4')}
             {buttonRows(pageLines(rows, sel, inner, HOME_PLANS).map(l => clipLine(l, inner)), rows)}

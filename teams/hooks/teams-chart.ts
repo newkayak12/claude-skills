@@ -113,13 +113,27 @@ const stateWord = (s: TimelineSeg, say: Say) =>
   say(s.tone === 'suggestion' ? 'wordHeld' : s.tone === 'warning' ? 'wordYou' : s.state === 'done' ? 'wordDone' : s.state === 'running' ? 'stateRunning' : s.state === 'failed' ? 'wordFailed' : 'wordIdle')
 
 // segment widths from recorded wall time; a Phase with none (or pending) gets a small fixed share, and every segment has a floor
-function widths(segs: readonly TimelineSeg[], total: number, floor: number): number[] {
+// (the floor of a segment is its label's own width, so a Phase name is never cut; floors that together exceed the total shrink alike)
+function widths(segs: readonly TimelineSeg[], total: number, floorOf: (s: TimelineSeg) => number): number[] {
   const known = segs.map(s => (s.wallMs !== undefined && s.wallMs > 0 ? s.wallMs : 0))
   const sum = known.reduce((n, v) => n + v, 0)
   const wgt = known.map(v => (v > 0 ? v : sum > 0 ? sum * 0.06 : 1))
   const all = wgt.reduce((n, v) => n + v, 0)
-  const free = Math.max(0, total - floor * segs.length)
-  return wgt.map(v => floor + (all === 0 ? 0 : (free * v) / all))
+  const fl = segs.map(floorOf)
+  const fsum = fl.reduce((n, v) => n + v, 0)
+  const k = fsum > total && fsum > 0 ? total / fsum : 1
+  const free = Math.max(0, total - fsum)
+  return wgt.map((v, i) => fl[i]! * k + (all === 0 ? 0 : (free * v) / all))
+}
+
+const chars = (s: string) => Array.from(s).length
+// a Raster block holds its label and one blank cell after it; an Svg bar holds it at 7 px a char and 6 px of margin
+const rasterFloor = (s: TimelineSeg) => chars(s.label) + 1
+const svgFloor = (s: TimelineSeg) => chars(s.label) * 7 + 6
+
+// the fewest Raster columns that show every Phase name whole; below it the strip is not drawn
+export function timelineRasterMin(model: TimelineModel): number {
+  return model.segs.reduce((n, s) => n + rasterFloor(s), 0)
 }
 
 const SVG_W = 640
@@ -132,7 +146,7 @@ export function timelineSvg(model: TimelineModel, opts: { highlight?: number; sa
   const segs = model.segs
   const X0 = 20
   const BW = SVG_W - 2 * X0
-  const ws = widths(segs, BW, 34)
+  const ws = widths(segs, BW, svgFloor)
   const xs: number[] = []
   ws.reduce((x, w) => (xs.push(x), x + w), X0)
   const steps = costSteps(model)
@@ -266,11 +280,11 @@ export function rasterCells(grid: readonly (readonly RasterCell[])[]): { columns
 }
 
 // The 2-row strip: row 1 the Phases as coloured blocks (width by recorded wall time, label cut to the block), row 2 the cumulative
-// cost as a sparkline in each Phase's colour (a Phase with no cost keeps the level before it). Columns clamp to 1..512.
+// cost as a sparkline in each Phase's colour (a Phase with no cost draws blank cells). Columns clamp to 1..512.
 export function timelineRaster(model: TimelineModel, columns: number): { key: 'teams-timeline'; columns: number; rows: 2; cells: string } {
   const cols = Math.min(512, Math.max(1, Number.isFinite(columns) ? Math.floor(columns) : 1))
   const segs = model.segs
-  const ws = widths(segs, cols, 0)
+  const ws = widths(segs, cols, rasterFloor)
   const ends: number[] = []
   ws.reduce((x, w) => (ends.push(Math.round(x + w)), x + w), 0)
   const spans = segs.map((_, i) => ({ from: i === 0 ? 0 : ends[i - 1]!, to: Math.min(cols, i === segs.length - 1 ? cols : ends[i]!) }))
@@ -283,6 +297,7 @@ export function timelineRaster(model: TimelineModel, columns: number): { key: 't
   const row1: RasterCell[] = []
   const vals: number[] = []
   const tones: Tone[] = []
+  const blank: boolean[] = []
   spans.forEach((sp, i) => {
     const s = segs[i]!
     const w = Math.max(0, sp.to - sp.from)
@@ -292,10 +307,11 @@ export function timelineRaster(model: TimelineModel, columns: number): { key: 't
       row1.push({ ch: text[k] ?? ' ', fg: rgb(inkOf(s.tone)), bg: rgb(TONE_HEX[s.tone]) })
       vals.push(level[i]!)
       tones.push(s.tone)
+      blank.push(s.usd === undefined)
     }
   })
   const glyphs = sparkGlyphs(vals)
-  const row2: RasterCell[] = Array.from(glyphs).map((ch, x) => ({ ch, fg: rgb(TONE_HEX[tones[x]!]), bg: DEFAULT_COLOR }))
+  const row2: RasterCell[] = Array.from(glyphs).map((ch, x) => ({ ch: blank[x] ? ' ' : ch, fg: rgb(TONE_HEX[tones[x]!]), bg: DEFAULT_COLOR }))
   const { cells } = rasterCells([row1.slice(0, cols), row2.slice(0, cols)].map(r => (r.length >= cols ? r : [...r, ...Array.from({ length: cols - r.length }, (): RasterCell => ({ ch: ' ', fg: DEFAULT_COLOR, bg: DEFAULT_COLOR }))])))
   return { key: 'teams-timeline', columns: cols, rows: 2, cells }
 }

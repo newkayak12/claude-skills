@@ -2737,7 +2737,7 @@ test('HOME STORY rows drop the mini bar, then the agents, then the reason as the
     const s2 = lines.find(l => /⚑ +S2 /.test(l))!
     expect(s2).toContain('last 61/80') // the score stays whenever the reason goes
     expect(s2).toContain(cols >= 82 ? 'Retry queue' : 'Ret') // the title keeps room until only the status and the score are left, then ends in …
-    kept[cols] = [s2.includes('█') || s2.includes('░'), / 3 ag/.test(s2), s2.includes('All code')]
+    kept[cols] = [s2.includes('█') || s2.includes('─'), / 3 ag/.test(s2), s2.includes('All code')]
     // a column that is still drawn means every column dropped after it is drawn too: bar goes first, then agents, then reason
     const [bar, ag, reason] = kept[cols]!
     expect([cols, !bar || ag]).toEqual([cols, true])
@@ -2894,7 +2894,7 @@ test('FLOOR: six Phase rows with mark, number, name, elapsed, cost, who works, d
   const [plan, build, integrate, , , report] = rows as [string, string, string, string, string, string]
   for (const part of ['✔', '1 Plan', '5m', '$0.40', 'decisions 3']) expect(plan).toContain(part)
   for (const part of ['●', '2 Build', '14m', '$2.07', '2 working', 'decisions 1', '⚑ 1', '⏸ 1']) expect(build).toContain(part)
-  expect(integrate).toMatch(/○ +3 Integrate +░{6} +–/)
+  expect(integrate).toMatch(/○ +3 Integrate {8,} –/)
   expect(report).toContain('6 Report')
   expect(report).toContain('EPIC report opens here')
   expect(lines.at(-1)).toContain('w s move/click · d ⏎ Phase detail')
@@ -3458,7 +3458,7 @@ test('STORY: FLOW, progress, participants, the attempt grid with the rejected ju
   expect(lines[0]).toMatch(/^E-3f9a2c11 · Cancel payment API › S2 refund idempotency key +implement · try 2\/3 · \$0\.40 · 11m$/)
   const text = lines.join('\n')
   expect(lines.find(l => l.startsWith('FLOW'))).toMatch(/^FLOW +✔plan ━ ✔setgoal ━ ✔critique ━ ●implement ┄ ○test ┄ ○gate$/)
-  expect(text).toMatch(/Progress +████████░░░░ +this try 4\/6 nodes · total 10\/18 \(based on 2 tries\)/)
+  expect(text).toMatch(/Progress +████████──── +this try 4\/6 nodes · total 10\/18 \(based on 2 tries\)/)
   expect(text).toMatch(/Participants +subagent: 2 total · 1 live/)
   expect(text).toContain('implementer ×1 sonnet  critic ×1 opus')
   const grid = lines.filter(l => /^\d\/3 /.test(l.trim()))
@@ -4518,11 +4518,20 @@ for (const [lang, w] of [[undefined, WAIT_WORD.en], ['korean', WAIT_WORD.ko]] as
     expect(bare.lines.join('\n')).not.toMatch(/STORY \d+ \/|implementer \d/)
   })
 
+  if (lang === undefined) for (const cols of [190, 110]) {
+    test(`teams-182b: no ░ on FLOOR at ${cols}`, async ($, on) => {
+      const { lines } = await homeLines($, on, cols, LEFT_FLOOR(), 'terminal', lang, { page: FLOOR_PAGE })
+      expect(lines.filter(l => l.includes('░'))).toEqual([])
+      const integrate = lines.find(l => l.includes('3 Integrate'))!
+      expect(integrate).toMatch(/3 Integrate {8,}/)
+    })
+  }
+
   // card 182: the Phase bar is on the row, so at 110 the desks (roles, then STORY / subagent) go before the bar does
   test(`FLOOR ${lang ?? 'English'} at 110: the roles cell, then the STORY / subagent cell drop before the bar`, async ($, on) => {
     const { lines } = await homeLines($, on, 110, LEFT_FLOOR(), 'terminal', lang, { page: FLOOR_PAGE })
     const build = lines.find(l => l.includes('2 Build'))!
-    expect(build).toMatch(/[█░]{6}/)
+    expect(build).toMatch(/[█─]{6}/)
     expect(build).not.toContain('implementer')
     expect(build).not.toMatch(/STORY \d/)
   })
@@ -5249,6 +5258,174 @@ test('teams-179: an ENTRY for a hand-off draws the entry it holds', async ($, on
   for (const part of ['P2', 'TeamLeader', 'Which export format?', '11:52']) expect(text).toContain(part)
 })
 
+// ---- teams-182b: the STORY page says what is going on now (Now, Last) and what was judged (Judged), from the data the pane already reads ----
+for (const surface of SURFACES) {
+  test(`teams-182b ${surface}: STORY shows Now, Last and Judged`, async ($, on) => {
+    await accSeed($, on, surface, { page: accPage('STORY', { story: 'P1' }) })
+    const ui = await atCols($, surface, 190)
+    const lines = await linesAt(ui, 190)
+    sound(lines, 190)
+    const now = at$(lines, 'Now'); const judged = at$(lines, 'Judged')
+    expect(now > 0 && judged > now).toBe(true)
+    // Now: icon · P1 · node · role · what · model · elapsed
+    expect(lines.slice(now + 1, judged).find(l => /● +\S +P1 +Implement +implementer +testing teams suite +opus +3m/.test(l))).toBeDefined()
+    // Last: the newest Log row with the Log page's cells (time · ✘ node · what with the numbers, a missing threshold `-`); its note is
+    // the reason Judged quotes below, so it is not said twice
+    const last = lines.slice(now + 1, judged).find(l => l.includes('Last'))!
+    expect(last).toMatch(/Last +11:43 +✘ accept:P1:1 +attempt 1 reject 61\/-$/)
+    expect(last).not.toContain('F2.log')
+    // Judged: this card's decisions newest first; the verdict line is left out while the newest decision says the same verdict
+    const section = lines.slice(judged + 1)
+    expect(section.some(l => /✘ reject 61\/-/.test(l))).toBe(false)
+    const decided = section.filter(l => /rejected 61% ×3|retry/.test(l))
+    expect(decided).toHaveLength(2)
+    expect(decided[0]).toMatch(/11:43 .*rejected 61% ×3 .*footer cleared on one surface only/)
+    expect(decided[1]).toMatch(/11:41 .*retry .*footer not cleared/)
+    // the grid keeps a failed gate cell as ✘ 61/-
+    expect(lines.some(l => l.includes('✘ 61/-'))).toBe(true)
+  })
+}
+
+test('teams-182b: a judge reason that differs from the newest decision\'s keeps the verdict line, and both reasons show', async ($, on) => {
+  const d = ACC_DATA() as any
+  d.tasks = JSON.parse(JSON.stringify(d.tasks))
+  const j = d.tasks[0].items.find((x: any) => x.key === 'P1').metrics.judge
+  expect(j.verdict).toBe('reject'); expect(j.score).toBe(61)
+  j.reason = 'judge saw the header missing'
+  await accSeed($, on, 'terminal', { page: accPage('STORY', { story: 'P1' }) }, undefined, d)
+  const lines = await linesAt(await atCols($, 'terminal', 190), 190)
+  const section = lines.slice(at$(lines, 'Judged') + 1)
+  expect(section.filter(l => /✘ reject 61\/-/.test(l) && l.includes('judge saw the header missing'))).toHaveLength(1)
+  expect(section.filter(l => l.includes('footer cleared on one surface only'))).toHaveLength(1)
+  expect(lines.filter(l => l.includes('judge saw the header missing'))).toHaveLength(1)
+})
+
+// ---- teams-182b: ENTRY says what was decided and why apart, the STORY's live worker (Now) and, for a hand-off, the STORY's current judgement ----
+const DECIDED = { ts: ACC.now - 30000, time: '11:55', card: 'P2', node: null, phase: 'build', kind: 'decision', actor: 'you', actor_key: 'actorHuman', text: 'Export format: CSV', reason: 'smaller files' }
+const entryData = (): Data => {
+  const d = ACC_DATA() as any
+  d.tasks = JSON.parse(JSON.stringify(d.tasks))
+  d.tasks[0].items.find((x: any) => x.key === 'P2').metrics.judge = { score: 74, threshold: null, verdict: 'reject', attempt: null, reason: 'AC 3 missing', gap: null }
+  d.decisions = () => ({ card: null, entries: [...(ACC.decisions as any).entries, DECIDED] })
+  return d
+}
+for (const surface of SURFACES) {
+  test(`teams-182b ${surface}: ENTRY shows Decided, Why, Now and the STORY's judgement`, async ($, on) => {
+    // a decision: what was decided and why on two lines, then the STORY's live worker
+    await accSeed($, on, surface, { page: accPage('ENTRY', { phase: 2, entry: 'd:2' }) }, undefined, entryData())
+    const dec = await linesAt(await atCols($, surface, 190), 190)
+    sound(dec, 190)
+    expect(dec.find(l => /Decided +Export format: CSV/.test(l))).toBeDefined()
+    expect(dec.find(l => /Why +smaller files/.test(l))).toBeDefined()
+    expect(dec.find(l => /Now +● +implement · running the next step · 7m/i.test(l))).toBeDefined()
+    expect(dec.join('\n')).not.toContain('decided') // the kind word is not said beside the text
+  })
+
+  test(`teams-182b ${surface}: the PHASE thread row of a decision has the text in the label cell and the reason in the why cell`, async ($, on) => {
+    await accSeed($, on, surface, { page: accPage('PHASE', { phase: 2 }) }, undefined, entryData())
+    const row = (await linesAt(await atCols($, surface, 190), 190)).find(l => l.includes('Export format: CSV'))
+    expect(row).toMatch(/11:55 .*Export format: CSV .*smaller files/)
+  })
+
+  test(`teams-182b ${surface}: a verdict ENTRY keeps its label and score, draws no threshold, and gains the STORY's Now line`, async ($, on) => {
+    await accSeed($, on, surface, { page: accPage('ENTRY', { phase: 2, entry: 'd:1' }) }, undefined, entryData())
+    const ver = (await linesAt(await atCols($, surface, 190), 190)).join('\n')
+    expect(ver).toContain('rejected 61% ×3')
+    expect(ver).not.toMatch(/61\/|threshold/)
+    expect(ver).toMatch(/Now +● +Implement · testing teams suite · 3m/)
+  })
+
+  test(`teams-182b ${surface}: a hand-off ENTRY shows the STORY's worker and its current judgement; none, no line`, async ($, on) => {
+    await accSeed($, on, surface, { page: accPage('ENTRY', { phase: 2, entry: 'h:0' }) }, undefined, entryData())
+    const hand = await linesAt(await atCols($, surface, 190), 190)
+    expect(hand.find(l => /Now +● +implement · running the next step · 7m/i.test(l))).toBeDefined()
+    expect(hand.find(l => /Judged +✘ reject 74\/- +"AC 3 missing"/.test(l))).toBeDefined()
+  })
+
+  test(`teams-182b ${surface}: ENTRY of a STORY with no judge or no live worker draws no Judged or Now line`, async ($, on) => {
+    const idle = ACC_DATA() as any
+    idle.tasks = JSON.parse(JSON.stringify(idle.tasks))
+    idle.tasks[0].workers = idle.tasks[0].workers.filter((w: any) => w.id !== 'P2')
+    await accSeed($, on, surface, { page: accPage('ENTRY', { phase: 2, entry: 'h:0' }) }, undefined, idle)
+    const text = (await linesAt(await atCols($, surface, 190), 190)).join('\n')
+    expect(text).not.toMatch(/Now |Judged/)
+    expect(text).toContain('Which export format?')
+  })
+}
+
+test('teams-182b: STORY page says a reason and a verdict once (Last drops a note Judged quotes; the Log threshold falls back to -)', async ($, on) => {
+  await accSeed($, on, 'terminal', { page: accPage('STORY', { story: 'P1' }) })
+  const text = (await linesAt(await atCols($, 'terminal', 190), 190)).join('\n')
+  expect(text.split('footer cleared on one surface only')).toHaveLength(2)
+  expect(text).not.toMatch(/61\/ /)
+  expect(text).not.toContain('✘ reject 61/-') // the newest decision row already says it
+})
+
+test('teams-182b: STORY page reads --format decisions', async ($, on) => {
+  const build = accPage('PHASE', { phase: 2 })
+  const seen = await accSeed($, on, 'terminal', { page: build })
+  const ui = await atCols($, 'terminal', 190)
+  seen.argv.length = 0
+  expect(await pressTo(seen, ui, 'w:P1', build)).toEqual(accPage('STORY', { story: 'P1' }))
+  const fetched = seen.argv.filter(a => a.includes('--format') && a.includes('--task'))
+  expect(fetched.some(a => a[a.indexOf('--format') + 1] === 'story' && a.includes('P1'))).toBe(true)
+  expect(fetched.some(a => a[a.indexOf('--format') + 1] === 'decisions')).toBe(true)
+})
+
+test('teams-182b: STORY with no worker, log, judge or decisions leaves Last out and draws only the Judged marker', async ($, on) => {
+  const d = ACC_DATA() as any
+  const p2 = JSON.parse(JSON.stringify((ACC.story as any).P2))
+  p2.workers = []
+  p2.log = []
+  d.stories = { P2: p2 }
+  d.decisions = () => ({ card: null, entries: [] })
+  await accSeed($, on, 'terminal', { page: accPage('STORY', { story: 'P2' }) }, undefined, d)
+  const lines = await linesAt(await atCols($, 'terminal', 190), 190)
+  expect(at$(lines, 'Now')).toBe(-1)
+  expect(lines.some(l => l.includes('Last'))).toBe(false)
+  const judged = at$(lines, 'Judged')
+  expect(judged).toBeGreaterThan(0)
+  expect(lines[judged + 1]).toMatch(/^ *–$/)
+})
+
+test('teams-182b: an accepted judged grid cell reads ✔ score/threshold', async ($, on) => {
+  const d = ACC_DATA() as any
+  const p1 = JSON.parse(JSON.stringify((ACC.story as any).P1))
+  p1.grid.attempts[0].cells.gate = { state: 'done', score: 91, threshold: 80 }
+  d.stories = { P1: p1 }
+  await accSeed($, on, 'terminal', { page: accPage('STORY', { story: 'P1' }) }, undefined, d)
+  const lines = await linesAt(await atCols($, 'terminal', 190), 190)
+  expect(lines.some(l => l.includes('✔ 91/80'))).toBe(true)
+})
+
+for (const cols of [106, 46]) {
+  test(`teams-182b: STORY lines at ${cols - 4}... no line wider than the frame, cut text ends in …`, async ($, on) => {
+    await accSeed($, on, 'terminal', { page: accPage('STORY', { story: 'P1' }) })
+    const ui = await atCols($, 'terminal', cols)
+    const lines = await linesAt(ui, cols)
+    sound(lines, cols)
+    expect(at$(lines, 'Judged')).toBeGreaterThan(0)
+    expect(lines.some(l => l.includes('…'))).toBe(true)
+  })
+}
+
+test('teams-182b: STORY Log and Report rows stay visible at 34 rows', async ($, on) => {
+  const d = ACC_DATA() as any
+  d.decisions = () => ({
+    card: null,
+    entries: Array.from({ length: 5 }, (_, i) => ({ ts: ACC.now - (5 - i) * 60000, time: `11:${40 + i}`, card: 'P1', node: 'accept:P1:1', phase: 'build', kind: 'verdict', actor: 'claude·opus', verdict: 'reject', score: 60 + i, reason: `footer cleared on one surface only ${i}` })),
+  })
+  await accSeed($, on, 'terminal', { page: accPage('STORY', { story: 'P1' }) }, undefined, d)
+  for (const cols of [190, 110]) {
+    const ui = await $.ui.mount({ plugin: 'teams', surface: 'terminal', component: 'Pane', requestId: 'teams-status', props: { title: 'Teams', isFocused: false, bodyColumns: cols - 4, placement: 'dock', scroll: { offset: 0, bodyRows: 29 } } } as never)
+    const lines = bodyOf(frame((await ui.drawn()) as any, 'Teams', cols))
+    await ui.unmount()
+    expect(lines.filter(l => /rejected \d+%/.test(l))).toHaveLength(5)
+    const log = lines.findIndex(l => /Log \d+ · last/.test(l)); const report = lines.findIndex(l => l.includes('Report: appears after the gate passes'))
+    expect([cols, log >= 0 && log < 29, report >= 0 && report < 29]).toEqual([cols, true, true])
+  }
+})
+
 // the pane mounted on the fixture draws the figures tm_status carries (and the fixture's truth for the rest)
 test('teams-179: the pane draws the cost, turns-derived figures, attempts, accepted count, running phase, models and elapsed the fixture holds', async ($, on) => {
   const seen = await accSeed($, on, 'terminal')
@@ -5438,7 +5615,9 @@ test('F5-AC-8: the STORY page Now rows of a held task say held with no minutes, 
     const word = lang === 'en' ? 'held' : '보류'
     for (const state of ['idle', 'acting']) {
       const lines = storyNow(nowPayload(state) as never, optsFor(lang), 150, H).map(l => plain(l))
-      expect(lines.length).toBe(2)
+      // heading, the held row, then (teams-182b) the Last line of the payload's log
+      expect(lines.length).toBe(3)
+      expect(lines[2]).toContain(lang === 'en' ? 'Last' : '마지막')
       expect(lines[1]).toContain('⏸')
       expect(lines[1]).toContain('P1')
       expect(lines[1]).toContain(word)
@@ -5578,10 +5757,11 @@ test('F5-AC-12: a capacity-parked task held by a person says held plus paused: p
     for (const total of [0, 1, 4]) {
       for (let d = 0; d <= total; d++) for (const w of [0, 1, 8, 12]) expect(width(plain(phaseBar(d, total, w, 'claude')))).toBe(w)
     }
-    expect(plain(phaseBar(2, 4, 8, 'claude'))).toBe('████░░░░')
+    expect(plain(phaseBar(2, 4, 8, 'claude'))).toBe('████────')
     expect(plain(phaseBar(4, 4, 8, 'success'))).toBe('████████')
-    expect(plain(phaseBar(0, 4, 8, 'claude'))).toBe('░░░░░░░░')
+    expect(plain(phaseBar(0, 4, 8, 'claude'))).toBe('────────')
     expect(phaseBar(2, 4, 8, 'claude')[0]).toEqual({ t: '████', tint: 'claude' })
+    expect(phaseBar(2, 4, 8, 'claude')[1]).toEqual({ t: '────', dim: true })
     expect(plain(phaseBar(9, 4, 8, 'claude'))).toBe('████████')
   })
 
@@ -5589,16 +5769,16 @@ test('F5-AC-12: a capacity-parked task held by a person says held plus paused: p
     const rows = floorRows(fixture({ progress: { key: 'build', done: 1, total: 3 } }), sayEn)
     const bar = (i: number) => plain(rows[i]!.cells[3] as never)
     expect(bar(0)).toBe('██████')
-    expect(bar(1)).toBe('██░░░░')
-    expect(bar(2)).toBe('░░░░░░')
+    expect(bar(1)).toBe('██────')
+    expect(bar(2)).toBe('      ')
     expect(rows.map(r => width(plain(r.cells[3] as never)))).toEqual([6, 6, 6, 6, 6, 6])
     expect(rows[0]!.tints.slice(1, 3)).toEqual(['success', 'success'])
     expect(rows[1]!.tints.slice(1, 3)).toEqual(['claude', 'claude'])
     expect(rows[2]!.tints.slice(1, 3)).toEqual(['dim', 'dim'])
     // no workers on the Phase: the EPIC's progress when it is this Phase's
     const own = floorRows(fixture({ phases: [], progress: { key: 'build', done: 1, total: 4 } }), sayEn)
-    expect(plain(own[1]!.cells[3] as never)).toBe('██░░░░')
-    expect(plain(floorRows(fixture({ phases: [] }), sayEn)[1]!.cells[3] as never)).toBe('░░░░░░')
+    expect(plain(own[1]!.cells[3] as never)).toBe('██────')
+    expect(plain(floorRows(fixture({ phases: [] }), sayEn)[1]!.cells[3] as never)).toBe('──────')
   })
 
   test('card 182 U2: floorRows tones a waiting, failed and held Phase', () => {
@@ -5618,7 +5798,7 @@ test('F5-AC-12: a capacity-parked task held by a person says held plus paused: p
       { key: 'report', state: 'pending', phase: 6, acting: 0, you: 0, stalled: 0 },
     ]
     const rows = floorRows(fixture({ steps, progress: { key: 'sg', k: 1, n: 2, stage_key: 'implement' } }), sayEn)
-    expect(rows.map(r => plain(r.cells[3] as never))).toEqual(['██████', '███░░░', '░░░░░░', '░░░░░░', '░░░░░░'])
+    expect(rows.map(r => plain(r.cells[3] as never))).toEqual(['██████', '███───', '      ', '      ', '      '])
     expect(rows[0]!.tints[1]).toBe('success')
     expect(rows[1]!.tints[1]).toBe('claude')
   })
@@ -5634,15 +5814,15 @@ test('F5-AC-12: a capacity-parked task held by a person says held plus paused: p
       })
     }
     // wide: the bar is drawn; narrow: it drops (after the desks) before the name
-    expect(plain(pageLines(rows, null, 186)[1]!)).toContain('██░░░░')
-    expect(plain(pageLines(rows, null, 40)[1]!)).not.toContain('░')
+    expect(plain(pageLines(rows, null, 186)[1]!)).toContain('██────')
+    expect(plain(pageLines(rows, null, 40)[1]!)).not.toContain('─')
   })
 
   test('card 182 U2: an empty running bar carries the running tone, a pending one stays dim', () => {
     const rows = floorRows(fixture({ phases: [], progress: undefined }), sayEn)
     const run = rows[1]!.cells[3] as unknown as Array<{ t: string; tint?: string; dim?: boolean }>
     const pend = rows[2]!.cells[3] as unknown as Array<{ t: string; tint?: string; dim?: boolean }>
-    expect(plain(run as never)).toBe('░░░░░░')
+    expect(plain(run as never)).toBe('──────')
     expect(run.every(s => s.tint === 'claude' && !s.dim)).toBe(true)
     expect(pend.every(s => s.dim === true && s.tint === undefined)).toBe(true)
     const held = floorRows(fixture({ phases: [], progress: undefined, hold: { reason: 'later', since: 1, by: 'person' } }), sayEn)
@@ -5770,9 +5950,12 @@ test('F5-AC-12: a capacity-parked task held by a person says held plus paused: p
       // the demo frame clips a grid to its body, so the Raster's own width is checked unclipped: the card's content width
       // live, the card is as wide as the lines floorSummary cuts to (body - 4 inner, border and padding inside): the strip is that wide
       expect(Number(richOf(tree, 'Raster')[0].props.columns)).toBe(cols - 12)
-      const strip = lines[bottom + 2]!.slice(1, -1)
-      expect(strip.search(/\S/) + 1).toBe(first)
-      expect(strip.trimEnd().length).toBe(first - 1 + cols - 12)
+      // row 2 is partly blank by design (Phases without cost), so the extents are read over both rows of the strip
+      const rows = [lines[bottom + 1]!, lines[bottom + 2]!].map(l => l.slice(1, -1))
+      expect(Math.min(...rows.map(r => r.search(/\S/))) + 1).toBe(first)
+      // the right edge is the Raster's columns (asserted above): no cell of either row passes it, and the last Phase label sits inside it
+      expect(Math.max(...rows.map(r => r.trimEnd().length))).toBeLessThanOrEqual(first - 1 + cols - 12)
+      expect(rows[0]!.trimEnd()).toMatch(/Report$/)
       expect(right).toBeGreaterThan(first)
     })
   }
@@ -5993,7 +6176,8 @@ test('F5-AC-12: a capacity-parked task held by a person says held plus paused: p
             const build = plainLines.filter(l => l.includes('2 Build'))
             expect(build.length).toBe(1)
             expect(build[0]).toContain('█')
-            expect(build[0]).toContain('░')
+            expect(build[0]).toContain('─')
+            expect(plainLines.some(l => l.includes('░'))).toBe(false)
           }
           const text = visible(tree)
           // the one over-long title ends in a single …, wherever it is shown

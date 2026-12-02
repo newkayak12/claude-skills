@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 import { STRINGS } from './mod'
-import { DEFAULT_COLOR, TONE_HEX, chartKind, costSteps, packageSvg, rasterCells, sparkGlyphs, timelineModel, timelineRaster, timelineSvg } from './teams-chart'
+import { DEFAULT_COLOR, TONE_HEX, chartKind, costSteps, packageSvg, rasterCells, sparkGlyphs, timelineModel, timelineRaster, timelineRasterMin, timelineSvg } from './teams-chart'
 import { costText, floorSummary, phaseSummary, plain, rowTone, since, width } from './teams-draw'
 
 // the chart keys mod.tsx adds to STRINGS (s3); until then the test supplies them
@@ -170,6 +170,37 @@ test('chart: timelineRaster leaves a blank cell between neighbouring Phase label
     expect(row).not.toMatch(/…\S/)
     expect(row).toMatch(/Int\S*\s+QA/)
   }
+})
+
+const rasterRows = (cols: number) => {
+  const r = timelineRaster(timelineModel(entry(), en, rowTone), cols)
+  const bytes = Array.from(atob(r.cells), c => c.charCodeAt(0))
+  const at = (row: number, x: number) => String.fromCodePoint((bytes[(row * cols + x) * 12]! | (bytes[(row * cols + x) * 12 + 1]! << 8) | (bytes[(row * cols + x) * 12 + 2]! << 16)) || 0x20)
+  return [0, 1].map(row => Array.from({ length: cols }, (_, x) => at(row, x)).join(''))
+}
+const PHASES = ['Plan', 'Build', 'Integrate', 'QA', 'Gate', 'Report']
+
+test('chart: teams-182b: Phase names whole in the Raster at 100 and 46 columns, and in the Svg', () => {
+  for (const cols of [100, 46]) {
+    const row = rasterRows(cols)[0]!
+    for (const p of PHASES) expect(row).toContain(p)
+    expect(row).not.toContain('…')
+  }
+  const { source } = timelineSvg(timelineModel(entry(), en, rowTone), { say: en })
+  const texts = [...source.matchAll(/<text [^>]*font-size="11" text-anchor="middle"[^>]*>([^<]*)<\/text>/g)].map(m => m[1])
+  for (const p of PHASES) expect(texts).toContain(p)
+  expect(timelineRasterMin(timelineModel(entry(), en, rowTone))).toBe(36)
+})
+
+test('chart: teams-182b: no carried level under a Phase without cost', () => {
+  const m = timelineModel(entry(), en, rowTone)
+  const row2 = rasterRows(100)[1]!
+  const row1 = rasterRows(100)[0]!
+  const at = row1.indexOf('QA')
+  expect(at).toBeGreaterThan(0)
+  expect(row2.slice(at)).toBe(' '.repeat(100 - at))
+  expect(row2.slice(0, at).trim().length).toBeGreaterThan(0)
+  expect(m.segs[3]!.usd).toBeUndefined()
 })
 
 const INNERS = [186, 106, 60, 40]

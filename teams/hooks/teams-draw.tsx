@@ -89,13 +89,15 @@ export function rowTone(s: { mark?: Mark; you?: number; held?: boolean; stalled?
   return 'inactive'
 }
 
-// A text bar of exactly w cells: █ filled in the tone, ░ dim; done/total clamped, total 0 is empty
+// The unfilled part of a bar: a thin track, one cell per cell of the bar
+const TRACK = '─'
+// A text bar of exactly w cells: █ filled in the tone, the track dim; done/total clamped, total 0 is empty
 export function phaseBar(done: number, total: number, w: number, tint?: Tone): Seg[] {
   if (w <= 0) return []
   const k = total > 0 ? Math.min(w, Math.max(0, Math.round((w * done) / total))) : 0
   return [
     ...(k > 0 ? [{ t: '█'.repeat(k), ...(tint === 'dim' ? { dim: true } : { tint }) } as Seg] : []),
-    ...(k < w ? [{ t: '░'.repeat(w - k), dim: true } as Seg] : []),
+    ...(k < w ? [{ t: TRACK.repeat(w - k), dim: true } as Seg] : []),
   ]
 }
 const BAR_W = 6
@@ -277,7 +279,7 @@ export function progressText(p: SummaryTask['progress'], say: Say): string {
 
 const miniBar = (done: number, total: number, w = 8): string => {
   const k = total > 0 ? Math.min(w, Math.round((w * done) / total)) : 0
-  return '█'.repeat(k) + '░'.repeat(w - k)
+  return '█'.repeat(k) + TRACK.repeat(w - k)
 }
 
 const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim()
@@ -488,7 +490,8 @@ export const progressGlyph = (state: Mark, own: readonly [number, number]): stri
   return '▁▂▃▄▅▆▇█'[Math.round(f * 7)]!
 }
 const barCell = (state: Mark, tone: Tone, done: number, total: number): Seg[] =>
-  state === 'running' && total <= 0 ? [{ t: '░'.repeat(BAR_W), tint: tone } as Seg] : phaseBar(state === 'done' ? 1 : state === 'running' ? done : 0, state === 'done' ? 1 : state === 'running' ? total : 0, BAR_W, tone)
+  state === 'pending' ? [{ t: ' '.repeat(BAR_W), dim: true } as Seg]
+  : state === 'running' && total <= 0 ? [{ t: TRACK.repeat(BAR_W), tint: tone } as Seg] : phaseBar(state === 'done' ? 1 : state === 'running' ? done : 0, state === 'done' ? 1 : state === 'running' ? total : 0, BAR_W, tone)
 const STEP_ID = { plan: 'p:1', implement: 'p:2', test: 'p:2t', gate: 'p:5', report: 'p:6' } as const
 // the step a Phase page stands for on an entry that carries `steps`: the FLOOR row that was selected (Implement and Test share
 // phase 2), else the first step of that phase; undefined for an entry with no steps
@@ -611,7 +614,7 @@ export function phaseSummary(t: SummaryTaskEntry, phase: (typeof PHASE_KEYS)[num
   const share = seg.usd !== undefined && model.totalUsd !== undefined && model.totalUsd > 0 ? say('chartShare', { pct: Math.round((seg.usd / model.totalUsd) * 100) }) : ''
   const first: Line = [
     toneSeg(`${MARK_ICON[seg.state]} ${no} ${phaseName(say, phase)}`, seg.tone, true), { t: ' ' },
-    ...(run && total <= 0 ? [{ t: '░'.repeat(10), tint: seg.tone } as Seg] : phaseBar(full ? 1 : run ? own[0]! : 0, total, 10, seg.tone)),
+    ...(run && total <= 0 ? [{ t: TRACK.repeat(10), tint: seg.tone } as Seg] : phaseBar(full ? 1 : run ? own[0]! : 0, total, 10, seg.tone)),
     ...(run && total > 0 ? [{ t: ` ${own[0]}/${total}`, dim: true } as Seg] : []),
   ]
   const second = joinDot([seg.wallMs === undefined ? '' : since(seg.wallMs), seg.usd === undefined ? '' : costText(seg.usd, false), share])
@@ -739,15 +742,17 @@ function decisionParts(d: DecisionX, o: PageOpts): DecisionParts {
   const kind = d.kind === 'verdict' ? o.verdictOf(d.verdict ?? null) : wo(`kind${cap(d.kind)}`, d.kind)
   const score = d.score !== null && d.score !== undefined ? ` ${d.score}%` : ''
   const times = d.times !== undefined && d.times > 1 ? ` ${o.say('f2EntryTimes', { n: d.times })}` : ''
-  const why = d.text_key !== undefined ? wo(d.text_key, d.text ?? '', d.text_vars)
-    : d.reason_key !== undefined ? wo(d.reason_key, d.reason ?? '', d.reason_vars)
-      : d.reason ?? d.text ?? d.title ?? ''
+  const textOf = d.text_key !== undefined ? wo(d.text_key, d.text ?? '', d.text_vars) : d.text ?? ''
+  const reasonOf = d.reason_key !== undefined ? wo(d.reason_key, d.reason ?? '', d.reason_vars) : d.reason ?? ''
+  // a decision keeps what was decided (the label) and why (its reason) apart; the other kinds say one thing, the reason first
+  const isDecision = d.kind === 'decision'
+  const why = isDecision ? reasonOf : d.text_key !== undefined ? textOf : d.reason_key !== undefined ? reasonOf : d.reason ?? d.text ?? d.title ?? ''
   const subs = [
     ...(d.blocking ?? []).map(x => `${o.say('lineBlocking')}: ${x}`), ...(d.problems ?? []).map(x => `${o.say('lineProblems')}: ${x}`),
     ...(d.gaps ?? []).map(x => `${o.say('lineGaps')}: ${x}`), ...(d.evidence ? [`${o.say('lineEvidence')}: ${d.evidence}`] : []),
   ]
   const tint: Dim = d.verdict === 'reject' || d.kind === 'defect' ? 'error' : d.kind === 'answer' || d.kind === 'decision' ? 'warning' : undefined
-  return { time: d.time ?? '', actor, label: `${kind}${score}${times}`, node: d.node ?? d.card ?? '', why: oneLine(why), tint, subs }
+  return { time: d.time ?? '', actor, label: isDecision && textOf !== '' ? oneLine(textOf) : `${kind}${score}${times}`, node: d.node ?? d.card ?? '', why: oneLine(why), tint, subs }
 }
 
 // The Phase's own rows, by one rule shared with rowIdsOf: its live workers (`w:<id>`), its hand-offs, five at most (`h:<i>`) and the
@@ -843,18 +848,39 @@ export function entryLines(t: PhaseEntry, phase: (typeof PHASE_KEYS)[number], en
   const meta = (parts: (string | null | undefined)[]): Line[] => (parts.filter(Boolean).length === 0 ? [] : [[{ t: parts.filter(Boolean).join(' · '), dim: true }]])
   const text = (s: string, prefix = ''): Line[] => wrapWords(s, Math.max(8, inner - width(prefix))).map((l, i): Line => [{ t: i === 0 ? prefix + l : ' '.repeat(width(prefix)) + l }])
   const at = Number(entryId?.slice(2))
+  // a labelled field: the label bold and padded to `pad`, the text wrapped under itself
+  const field = (label: string, s: string, pad: number, tint?: Tint): Line[] => wrapWords(s, Math.max(8, inner - pad)).map((l, i): Line => (i === 0 ? [{ t: padText(label, pad), bold: true }, { t: l, tint }] : [{ t: ' '.repeat(pad) + l, tint }]))
+  // the named STORY's live worker: icon · node · what · elapsed (the Running row's cells); no worker, no line
+  const now = (story: string | null | undefined): Line[] => {
+    const label = story == null ? '' : storyLabel(story)
+    const w = (t.workers as PhaseWorker[]).find(x => (x.item ?? x.id) === label && (LIVE_STATES.has(x.state) || heldDesk(t, x)))
+    if (w === undefined) return []
+    const row = runningRows([w], o, true, heldWord(t, o.say))[0]!
+    const c = row.cells as string[]
+    const tint = row.tints[0]
+    return [[{ t: `${o.say('f2StoryNow')}  `, bold: true }, { t: c[0]!, ...(tint === 'dim' || tint === undefined ? { dim: tint === 'dim' } : { tint: tint as Tint }) }, { t: ` ${[c[3], c[5], c[7]].filter(Boolean).join(' · ')}` }]]
+  }
   if (entryId?.startsWith('d:') && Number.isInteger(at)) {
     const d = phaseThread(decisions, phase)[at]
     if (d !== undefined) {
       const p = decisionParts(d, o)
-      return [[{ t: p.label, bold: true, tint: p.tint === 'dim' ? undefined : p.tint }], ...meta([p.time, p.actor === '—' ? '' : p.actor, p.node]), ...(p.why === '' ? [] : text(p.why)), ...p.subs.flatMap(x => text(x))]
+      const m = meta([p.time, p.actor === '—' ? '' : p.actor, p.node])
+      if (d.kind === 'decision') {
+        const pad = Math.max(width(o.say('f2EntryDecided')), width(o.say('f2EntryWhy'))) + 2
+        const tint = p.tint === 'dim' ? undefined : p.tint
+        return [...m, ...field(o.say('f2EntryDecided'), p.label, pad, tint), ...(p.why === '' ? [] : field(o.say('f2EntryWhy'), p.why, pad)), ...now(d.card), ...p.subs.flatMap(x => text(x))]
+      }
+      return [[{ t: p.label, bold: true, tint: p.tint === 'dim' ? undefined : p.tint }], ...m, ...now(d.card), ...(p.why === '' ? [] : text(p.why)), ...p.subs.flatMap(x => text(x))]
     }
   }
   if (entryId?.startsWith('h:') && Number.isInteger(at)) {
     const h = phaseFeedOf(t, phase)[at]
     if (h !== undefined) {
       const c = handoffCells([h], (key, vars, raw) => o.wo(key, raw, vars))[0]!
-      return [[{ t: handoffWhat(h, c[2]!, o), bold: true }], ...meta([c[0], h.story, [c[1], h.to_role !== undefined ? `→ ${h.to_role}` : c[3]].filter(Boolean).join(' ')]), ...(h.reason === undefined ? [] : text(h.reason))]
+      // the STORY's current judgement, the STORY page's verdict cells; its reason is left out where the hand-off says the same
+      const j = h.story == null ? null : currentJudge(t.items.find(x => storyLabel(x.key) === storyLabel(h.story!)))
+      const judged: Line[] = j === null ? [] : [[{ t: `${o.say('f2StoryJudged')}  `, bold: true }, ...judgeSegs(j, o, oneLine(j.reason ?? '') !== oneLine(h.reason ?? ''))]]
+      return [[{ t: handoffWhat(h, c[2]!, o), bold: true }], ...meta([c[0], h.story, [c[1], h.to_role !== undefined ? `→ ${h.to_role}` : c[3]].filter(Boolean).join(' ')]), ...now(h.story), ...judged, ...(h.reason === undefined ? [] : text(h.reason))]
     }
   }
   return [[{ t: '–', dim: true }]]
@@ -948,7 +974,7 @@ export function storyGrid(p: StoryPayload | null, max: number | null, say: Say, 
       `${a.attempt}/${max ?? '-'}`,
       ...stages.map(k => {
         const c = a.cells[k]
-        return c == null ? '' : c.state === 'failed' && c.score !== undefined ? `${MARK_ICON.failed} ${c.score}/${c.threshold ?? '-'}` : MARK_ICON[c.state]
+        return c == null ? '' : (c.state === 'failed' || c.state === 'done') && c.score !== undefined ? `${MARK_ICON[c.state]} ${c.score}/${c.threshold ?? '-'}` : MARK_ICON[c.state]
       }),
       bad?.reason ? `"${bad.reason}"` : '',
     ])
@@ -959,13 +985,55 @@ export function storyGrid(p: StoryPayload | null, max: number | null, say: Say, 
 }
 
 // who works the STORY now (the payload's workers: its drivers and the judge), under the Now heading
-export function storyNow(p: StoryPayload | null, o: PageOpts, inner: number, t?: PhaseEntry): Line[] {
+export function storyNow(p: StoryPayload | null, o: PageOpts, inner: number, t?: PhaseEntry, decisions: readonly DecisionX[] | null = null): Line[] {
   if (p === null || p.missing === true) return []
   // under a hold, the Phase page's rule: the held desk stays listed though idle
   const held = t === undefined ? undefined : heldWord(t, o.say)
   const workers = held === undefined ? p.workers : (p.workers as PhaseWorker[]).filter(w => LIVE_STATES.has(w.state) || heldDesk(t!, w))
-  const running = runningRows(workers, o, false, held)
-  return running.length === 0 ? [] : [head(o.say('f2StoryNow')), ...table(running.map(r => r.cells), running.map(r => r.tints), inner, [3])]
+  const running = runningRows(workers, o, true, held)
+  if (running.length === 0) return []
+  // the newest log row under them, drawn with the Log page's cells; a narrow pane sheds the role, then the node, then the model
+  // a note the Judged section below already quotes (the verdict's or a decision's reason) is not said again here
+  const label0 = storyLabel(p.story)
+  const list = storyDecisions(decisions, label0)
+  const j = currentJudge(t?.items.find(x => storyLabel(x.key) === label0))
+  // reasons drawn in Judged: every decision row's, and the verdict line's unless it was left out as a duplicate of the first row
+  const said = new Set([j !== null && !judgeDup(j, list) ? j.reason : undefined, ...list.map(d => d.reason)].filter((x): x is string => !!x).map(oneLine))
+  const last0 = p.log.at(-1)
+  const last = last0 !== undefined && last0.note !== null && said.has(oneLine(last0.note)) ? { ...last0, note: null } : last0
+  const label = `${o.say('f2StoryLast')} `
+  const lastLine = last === undefined ? [] : logLines({ ...p, log: [last] }, o, inner - INDENT.t.length - width(label)).map(l => clipLine([INDENT, { t: label, dim: true }, ...l], inner))
+  return [head(o.say('f2StoryNow')), ...table(running.map(r => r.cells), running.map(r => r.tints), inner, [5], [4, 3, 6]), ...lastLine]
+}
+
+// what the STORY was judged: its current verdict (an accept older than the running try is not current; a reject stays) with score/threshold
+// and reason, then the decisions the engine filed against this card, newest first, five at most. Nothing recorded is the section's dim –.
+type JudgeMetric = NonNullable<NonNullable<SummaryItem['metrics']>['judge']>
+const currentJudge = (item: SummaryItem | undefined): JudgeMetric | null => {
+  const m = item?.metrics ?? null
+  const j = m?.judge ?? null
+  const retrying = j !== null && j.attempt != null && m?.attempt != null && j.attempt < m.attempt
+  return j === null || !(j.verdict === 'reject' || (j.verdict === 'accept' && !retrying)) ? null : j
+}
+// the verdict's cells, as the STORY page and a hand-off's ENTRY both draw them: mark, verdict with score/threshold (a missing one `-`), reason
+const judgeSegs = (j: JudgeMetric, o: PageOpts, reason = true): Seg[] => [
+  { t: `${MARK_ICON[j.verdict === 'accept' ? 'done' : 'failed']} ${o.say(j.verdict === 'accept' ? 'f2PhaseAccept' : 'f2PhaseReject', { score: `${j.score}/${j.threshold ?? '-'}` })}`, tint: MARK_TINT[j.verdict === 'accept' ? 'done' : 'failed'] as Tint },
+  ...(reason && j.reason ? [{ t: `  "${oneLine(j.reason)}"`, dim: true }] : []),
+]
+const storyDecisions = (decisions: readonly DecisionX[] | null, story: string): DecisionX[] =>
+  (decisions ?? []).filter(d => d.card != null && storyLabel(d.card) === story).sort((a, b) => (b.ts ?? 0) - (a.ts ?? 0)).slice(0, 5)
+// the newest decision row says the same verdict, score and reason as the current verdict: only then the verdict line is left out
+const judgeDup = (j: JudgeMetric | null, list: readonly DecisionX[]): boolean =>
+  j !== null && list[0]?.kind === 'verdict' && list[0].verdict === j.verdict && list[0].score === j.score && oneLine(list[0].reason ?? '') === oneLine(j.reason ?? '')
+export function storyJudged(item: SummaryItem | undefined, decisions: readonly DecisionX[] | null, story: string, o: PageOpts, inner: number): Line[] {
+  const j = currentJudge(item)
+  const list = storyDecisions(decisions, story)
+  // the newest decision row already says this verdict, its score and its reason: the verdict line is left out, so each is said once
+  const dup = judgeDup(j, list)
+  const verdict: Line[] = j === null || dup ? [] : [[INDENT, ...judgeSegs(j, o)]]
+  const mine = list.map(d => decisionParts(d, o))
+  const rows = table(mine.map(d => [d.time, d.actor, d.label, d.why]), mine.map((d): Dim[] => ['dim', undefined, d.tint, undefined]), inner, [3])
+  return [head(o.say('f2StoryJudged')), ...(verdict.length + rows.length === 0 ? [none] : [...verdict, ...rows])].map(l => clipLine(l, inner))
 }
 
 // a bus key as a person reads it: `E-xxxxxxxx/P2` is P2, the person is `you` (the same word the asks use), the rest as stored
@@ -1025,7 +1093,7 @@ export function logLines(p: StoryPayload | null, o: PageOpts, inner: number): Li
   if (p === null || p.missing === true) return []
   const rows = [...p.log].reverse().map((r): { cells: Cell[]; tints: Dim[] } => ({
     cells: [r.time, r.node === null ? '' : `${r.state === 'done' ? ICON.done : r.state === 'failed' ? ICON.failed : r.state === 'waiting' ? ICON.you : ICON.acting} ${r.node}`,
-      o.wo(f2Key(r.what_key), r.what_key, r.numbers as Vars), r.note ? `"${oneLine(r.note)}"` : ''],
+      o.wo(f2Key(r.what_key), r.what_key, ('threshold' in r.numbers ? { ...r.numbers, threshold: r.numbers.threshold ?? '-' } : r.numbers) as Vars), r.note ? `"${oneLine(r.note)}"` : ''],
     tints: ['dim', r.state === 'failed' ? 'error' : r.state === 'waiting' ? 'warning' : r.state === 'done' ? 'success' : 'claude', undefined, r.state === 'failed' ? 'warning' : 'dim'],
   }))
   const widths = columnWidths(rows.map(r => r.cells.map(cellText)), inner, 2, [3, 2], 4, [3])
