@@ -229,7 +229,7 @@ stateDiagram-v2
 | `teams:document` | 설계 문서, 가이드 같은 글 산출물. |
 | `teams:plan` | PRD. |
 | `teams:qa` | 기존 결과물에 대한 테스트 케이스 작성과 실행. |
-| `teams:sprint` | 우선순위가 매겨진 백로그를 예산이나 타임박스 안에서 돌리고 회고로 마무리. |
+| `teams:sprint` | 우선순위가 매겨진 백로그를 예산이나 타임박스 안에서 돌리고 회고로 마무리하며, 마지막 단계에서 `agents:worktree-cleanup`을 실행. |
 
 관리용 스킬: `teams:install`, `teams:remove`(프로젝트 설정), `teams:patch`(이 저장소 소스의
 릴리스 버전 올리기).

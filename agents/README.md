@@ -147,10 +147,14 @@ the check before calling it done. Read only stays the default. Tests:
 ### `worktree-cleanup`
 
 Cleans the git worktrees an agent run leaves behind, in any repo. It classifies every linked
-worktree as `dirty`, `merged`, `cherry-picked`, `prunable` or `locked` (or `unmerged`), and
-removes only the ones that are merged or cherry-picked onto the base branch and clean. Dirty,
-unmerged and locked work is kept and reported with the reason (a gone branch is a reason, not a
-status). Work a removal would lose is not dropped: the tip of a worktree or branch this run removes
+worktree as `dirty`, `ignored only`, `merged`, `cherry-picked`, `prunable`, `locked` or `running`
+(or `unmerged`), and removes only the ones that are merged or cherry-picked onto the base and
+clean. A worktree holding nothing but git-ignored files reads `ignored only` and is removed when
+merged; its reason lists every ignored path the removal deletes. Merged means on `origin/main` or
+on local `main` (footer `base origin/main+main`). A teams task's worktree is `running` while its
+task is live and is left alone (`tm_clean` if no daemon is alive); a finished task's worktree is
+removed when merged, else kept and handed to `tm_clean`. Dirty, unmerged and locked work is kept
+and reported with the reason (a gone branch is a reason, not a status). Work a removal would lose is not dropped: the tip of a worktree or branch this run removes
 or finds missing, when it has commits not on the base, is pinned to `rescue/<name>` first. Other
 unreachable history, such as amended commits or dropped stashes, is not pinned. It is a dry run by
 default and prints a kept/removed table;

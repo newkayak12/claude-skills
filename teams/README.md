@@ -232,7 +232,7 @@ defaults apply. Details:
 | `teams:document` | A design doc, guide or other written artifact. |
 | `teams:plan` | A PRD. |
 | `teams:qa` | Writing and running test cases against existing work. |
-| `teams:sprint` | A prioritized backlog under a budget or timebox, ending in a retro. |
+| `teams:sprint` | A prioritized backlog under a budget or timebox, ending in a retro; its last step runs `agents:worktree-cleanup`. |
 
 Maintenance skills: `teams:install` and `teams:remove` (project setup), `teams:patch` (release
 bump for this repository's source).

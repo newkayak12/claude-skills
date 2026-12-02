@@ -61,6 +61,11 @@ exists as its own tool or field — nothing here is new mechanism, only the orde
    `carryover_candidates` in priority order and tell the person what you picked. Stop, and say
    why, when nothing carries over or two Sprints in a row shipped nothing
    ([references/close.md](references/close.md)).
+7. **Worktree cleanup — last, before the next `tm_open`.** From the repo's main checkout run
+   `agents:worktree-cleanup` as a dry run and show its table. Run `--apply` only after the person
+   confirms, and the confirm names every ignored path the apply would delete. A `running` row is a
+   live task: leave it alone. A finished task's kept row goes to `tm_clean`. Without the agents
+   plugin, say so and skip this step.
 
 ## Output Template
 
@@ -71,6 +76,7 @@ Board: | key | role | state | tasks | last verdict |
 Report: <80-report.md handoff, one paragraph>
 Retrospective: what failed and why / retries / defects left
 Next backlog (carries into context_from): unaccepted packages / unresolved defects / open questions
+Worktrees: removed N · kept N (table)
 ```
 
 ## What Claude Does / What You Do
@@ -88,3 +94,4 @@ Next backlog (carries into context_from): unaccepted packages / unresolved defec
 - `board` — the daily kanban/status call this skill's step 3 reuses verbatim
 - `inbox` — a Sprint run with `interactive: true` parks decisions here
 - `plan` — for a backlog that needs planning/PRD work before shape can split it
+- `agents:worktree-cleanup` — step 7: clears the Sprint's leftover worktrees before the next `tm_open`

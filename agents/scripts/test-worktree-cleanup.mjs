@@ -1,11 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { judge, parseWorktrees, resolveBase, run } from './worktree-cleanup.mjs'
+import { apply, bases, judge, parseWorktrees, plan, resolveBase, run } from './worktree-cleanup.mjs'
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), 'worktree-cleanup.mjs')
 const ID = ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false']
@@ -188,16 +188,208 @@ test('a failing git cherry is judged unmerged, never cherry-picked', t => {
   assert.match(j.reason, /git cherry failed/)
 })
 
-test('a merged worktree with an ignored file is kept and reported, never removed', t => {
+// repo ignoring .env, *.log, node_modules/ and .harness-run/ (committed on main)
+function ign(t) {
   const e = mk(t)
-  writeFileSync(join(e.repo, '.gitignore'), '.env\n'); g(e.repo, 'add', '.gitignore'); g(e.repo, 'commit', '-qm', 'ig')
+  writeFileSync(join(e.repo, '.gitignore'), '.env\n*.log\nnode_modules/\n.harness-run/\n')
+  g(e.repo, 'add', '.gitignore'); g(e.repo, 'commit', '-qm', 'ig')
+  return e
+}
+const putIgnored = (dir, names = ['.env']) => {
+  for (const n of names) {
+    if (n.endsWith('/')) { mkdirSync(join(dir, n)); writeFileSync(join(dir, n, 'x'), 'x') } else writeFileSync(join(dir, n), 'secret')
+  }
+}
+
+test('a merged worktree with an ignored file reads `ignored only` and is removed without force', t => {
+  const e = ign(t)
   g(e.repo, 'worktree', 'add', '-q', '-b', 'b-ig', e.wt('ig'))
   writeFileSync(join(e.wt('ig'), '.env'), 'secret')
+  const dry = run(['--repo', e.repo])
+  assert.deepEqual(rowOf(dry.out, 'b-ig').slice(2, 4), ['ignored only', 'remove'])
+  assert.match(rowOf(dry.out, 'b-ig')[4], /^1 ignored: \.env; /)
+  assert.ok(existsSync(join(e.wt('ig'), '.env')))
   const r = run(['--repo', e.repo, '--apply'])
   assert.equal(r.code, 0)
-  assert.deepEqual(rowOf(r.out, 'b-ig').slice(2, 4), ['dirty', 'kept'])
-  assert.match(rowOf(r.out, 'b-ig')[4], /1 ignored/)
+  assert.deepEqual(rowOf(r.out, 'b-ig').slice(2, 4), ['ignored only', 'removed'])
+  assert.ok(!existsSync(e.wt('ig')))
+  assert.equal(g(e.repo, 'branch', '--list', 'b-ig'), '')
+})
+
+test('an unmerged ignored-only worktree is kept as `ignored only`', t => {
+  const e = ign(t)
+  g(e.repo, 'worktree', 'add', '-q', '-b', 'b-ig', e.wt('ig'))
+  commit(e.wt('ig'), 'u', 'u')
+  putIgnored(e.wt('ig'))
+  const r = run(['--repo', e.repo, '--apply'])
+  assert.deepEqual(rowOf(r.out, 'b-ig').slice(2, 4), ['ignored only', 'kept'])
   assert.ok(existsSync(join(e.wt('ig'), '.env')))
+  assert.match(g(e.repo, 'branch', '--list', 'b-ig'), /b-ig/)
+})
+
+test('an ignored file plus an untracked file, or a modified tracked file, stays dirty and kept', t => {
+  const e = ign(t)
+  g(e.repo, 'worktree', 'add', '-q', '-b', 'b-un', e.wt('un'))
+  g(e.repo, 'worktree', 'add', '-q', '-b', 'b-mod', e.wt('mod'))
+  putIgnored(e.wt('un')); writeFileSync(join(e.wt('un'), 'new.txt'), 'content')
+  putIgnored(e.wt('mod')); writeFileSync(join(e.wt('mod'), 'f'), 'changed')
+  const r = run(['--repo', e.repo, '--apply'])
+  assert.deepEqual(rowOf(r.out, 'b-un').slice(2, 4), ['dirty', 'kept'])
+  assert.deepEqual(rowOf(r.out, 'b-mod').slice(2, 4), ['dirty', 'kept'])
+  assert.ok(existsSync(join(e.wt('un'), 'new.txt')) && existsSync(join(e.wt('mod'), '.env')))
+})
+
+test('git worktree remove without force deletes an ignored file and refuses an untracked one', t => {
+  const e = ign(t)
+  g(e.repo, 'worktree', 'add', '-q', '-b', 'b-a', e.wt('a'))
+  g(e.repo, 'worktree', 'add', '-q', '-b', 'b-b', e.wt('b'))
+  putIgnored(e.wt('a')); writeFileSync(join(e.wt('b'), 'new.txt'), 'content')
+  g(e.repo, 'worktree', 'remove', e.wt('a'))
+  assert.ok(!existsSync(e.wt('a')))
+  assert.throws(() => g(e.repo, 'worktree', 'remove', e.wt('b')))
+  assert.ok(existsSync(e.wt('b')))
+})
+
+test('a remove row names every ignored path, a kept row shortens to 3 then …', t => {
+  const e = ign(t)
+  g(e.repo, 'worktree', 'add', '-q', '-b', 'b-ig', e.wt('ig'))
+  g(e.repo, 'worktree', 'add', '-q', '-b', 'b-kept', e.wt('kept'))
+  commit(e.wt('kept'), 'k', 'k')
+  const names = ['.env', '.harness-run/', 'a.log', 'b.log', 'node_modules/']
+  putIgnored(e.wt('ig'), names); putIgnored(e.wt('kept'), names)
+  const r = run(['--repo', e.repo])
+  const reason = rowOf(r.out, 'b-ig')[4]
+  assert.match(reason, /^5 ignored: /)
+  for (const n of names) assert.ok(reason.includes(n), `${n} missing from ${reason}`)
+  assert.ok(!reason.includes('…'))
+  const kept = rowOf(r.out, 'b-kept')
+  assert.equal(kept[3], 'kept')
+  assert.match(kept[4], /^5 ignored: [^,]+, [^,]+, [^,]+, …; /)
+})
+
+// origin/main (a fake remote ref) behind a local main; b-loc is merged only into local main
+function ahead(t) {
+  const e = mk(t)
+  g(e.repo, 'update-ref', 'refs/remotes/origin/main', 'main')
+  g(e.repo, 'symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main')
+  g(e.repo, 'worktree', 'add', '-q', '-b', 'b-loc', e.wt('loc'))
+  commit(e.wt('loc'), 'l', 'l'); g(e.repo, 'merge', '-q', '--ff-only', 'b-loc')
+  return e
+}
+
+test('merged on local main counts when origin/main is behind; --base origin/main alone keeps it', t => {
+  const e = ahead(t)
+  const dry = run(['--repo', e.repo])
+  assert.deepEqual(rowOf(dry.out, 'b-loc').slice(2, 4), ['merged', 'remove'])
+  assert.match(rowOf(dry.out, 'b-loc')[4], /is on main/)
+  assert.match(dry.out, /base origin\/main\+main · dry-run/)
+  const only = run(['--repo', e.repo, '--base', 'origin/main'])
+  assert.deepEqual(rowOf(only.out, 'b-loc').slice(2, 4), ['unmerged', 'kept'])
+  assert.match(only.out, /base origin\/main · dry-run/)
+  const r = run(['--repo', e.repo, '--apply'])
+  assert.deepEqual(rowOf(r.out, 'b-loc').slice(2, 4), ['merged', 'removed'])
+  assert.ok(!existsSync(e.wt('loc')))
+  assert.equal(g(e.repo, 'branch', '--list', 'b-loc'), '')
+})
+
+// a fake teams task <dir>/tasks/<uuid> with a ledger of events; its worktree <dir>/tasks/<uuid>/worktrees/S
+const UUID = 'abcdef12-3456-7890-abcd-ef1234567890'
+function teams(t, events, { merged = true, ignored = true } = {}) {
+  const e = ign(t)
+  const task = join(e.dir, 'tasks', UUID)
+  mkdirSync(join(task, 'worktrees'), { recursive: true })
+  writeFileSync(join(task, 'task.json'), '{}')
+  if (events) writeFileSync(join(task, 'ledger.jsonl'), events.map(ev => JSON.stringify({ ts: 1, event: ev })).join('\n') + '\n')
+  const path = join(task, 'worktrees', 'S')
+  g(e.repo, 'worktree', 'add', '-q', '-b', 'b-team', path)
+  if (!merged) commit(path, 'u', 'u')
+  if (ignored) putIgnored(path)
+  return { ...e, path }
+}
+const ALIVE = `if no daemon is alive, tm_clean({task_id: "${UUID}"})`
+
+test('teams worktree of a running task is kept even when merged, reason names tm_clean', t => {
+  const e = teams(t, ['tm_open', 'daemon_spawned'])
+  const r = run(['--repo', e.repo, '--apply'])
+  assert.deepEqual(rowOf(r.out, 'b-team').slice(2, 4), ['running', 'kept'])
+  assert.ok(rowOf(r.out, 'b-team')[4].includes(`teams task E-abcdef12 running; ${ALIVE}`))
+  assert.ok(existsSync(e.path))
+})
+
+test('teams worktree with an unreadable or missing ledger counts as running', t => {
+  const e = teams(t, null)
+  const r = run(['--repo', e.repo, '--apply'])
+  assert.deepEqual(rowOf(r.out, 'b-team').slice(2, 4), ['running', 'kept'])
+  assert.ok(existsSync(e.path))
+})
+
+test('teams: the last of tm_open|tm_retry|daemon_spawned|daemon_done|clean decides', t => {
+  const e = teams(t, ['tm_open', 'daemon_spawned', 'daemon_done', 'tm_retry', 'daemon_spawned'])
+  assert.equal(rowOf(run(['--repo', e.repo]).out, 'b-team')[2], 'running')
+})
+
+test('teams worktree of a finished task, merged and ignored-only, is removed', t => {
+  for (const last of ['daemon_done', 'clean']) {
+    const e = teams(t, ['tm_open', 'daemon_spawned', last])
+    const r = run(['--repo', e.repo, '--apply'])
+    assert.deepEqual(rowOf(r.out, 'b-team').slice(2, 4), ['ignored only', 'removed'])
+    assert.ok(rowOf(r.out, 'b-team')[4].includes('teams task E-abcdef12 finished; '))
+    assert.ok(!existsSync(e.path))
+    assert.equal(g(e.repo, 'branch', '--list', 'b-team'), '')
+  }
+})
+
+test('teams worktree of a finished task that is unmerged or dirty is kept and handed to tm_clean', t => {
+  const e = teams(t, ['tm_open', 'daemon_done'], { merged: false })
+  const r = run(['--repo', e.repo, '--apply'])
+  assert.equal(rowOf(r.out, 'b-team')[3], 'kept')
+  assert.ok(rowOf(r.out, 'b-team')[4].endsWith(`hand to tm_clean({task_id: "${UUID}"})`))
+  assert.ok(existsSync(e.path))
+  const d = teams(t, ['tm_open', 'daemon_done'], { ignored: false })
+  writeFileSync(join(d.path, 'new.txt'), 'content')
+  const r2 = run(['--repo', d.repo, '--apply'])
+  assert.deepEqual(rowOf(r2.out, 'b-team').slice(2, 4), ['dirty', 'kept'])
+  assert.match(rowOf(r2.out, 'b-team')[4], /tm_clean/)
+  assert.ok(existsSync(d.path))
+})
+
+test('a worktree not under <task>/worktrees with a task.json is not a teams worktree', t => {
+  const e = ign(t)
+  const task = join(e.dir, 'tasks', UUID)
+  mkdirSync(task, { recursive: true }); writeFileSync(join(task, 'task.json'), '{}')
+  g(e.repo, 'worktree', 'add', '-q', '-b', 'b-plain', join(task, 'S'))
+  assert.deepEqual(rowOf(run(['--repo', e.repo]).out, 'b-plain').slice(2, 4), ['merged', 'remove'])
+})
+
+test('apply re-judges the branch tip: a tip that moved off every base is kept, the worktree still goes', t => {
+  const e = ign(t)
+  g(e.repo, 'worktree', 'add', '-q', '-b', 'b-mv', e.wt('mv'))
+  const p = plan(e.repo, bases(e.repo))
+  assert.equal(p.worktrees.find(r => r.name === 'b-mv').action, 'remove')
+  // a child commit with the same tree: the worktree stays clean, the tip is on no base
+  const tip = g(e.repo, 'rev-parse', 'b-mv')
+  const moved = g(e.repo, 'commit-tree', `${tip}^{tree}`, '-p', tip, '-m', 'moved')
+  g(e.repo, 'update-ref', 'refs/heads/b-mv', moved)
+  assert.equal(apply(e.repo, p), null)
+  assert.ok(!existsSync(e.wt('mv')))
+  assert.equal(g(e.repo, 'rev-parse', 'b-mv'), moved)
+  assert.match(p.worktrees.find(r => r.name === 'b-mv').reason, /branch kept \(commits not on base\)/)
+})
+
+test('the script never forces, never uses a shell, and imports nothing from teams/', () => {
+  const src = readFileSync(SCRIPT, 'utf8')
+  assert.ok(!/'--force'|"--force"|'-f'/.test(src))
+  assert.ok(!/execSync|execFileSync|[^a-zA-Z]exec\(|shell: *true/.test(src))
+  assert.ok(!/from ['"][./]*teams\/|require\(['"][./]*teams\//.test(src))
+})
+
+test('--json has bases and base, and row keys keep their order', t => {
+  const e = ahead(t)
+  const o = JSON.parse(run(['--repo', e.repo, '--json']).out)
+  assert.equal(o.base, 'origin/main')
+  assert.deepEqual(o.bases, ['origin/main', 'main'])
+  assert.deepEqual(Object.keys(o.worktrees[0]), ['path', 'branch', 'status', 'action', 'reason'])
+  assert.deepEqual(JSON.parse(run(['--repo', e.repo, '--base', 'main', '--json']).out).bases, ['main'])
 })
 
 test('--json prints one object', t => {
@@ -205,6 +397,7 @@ test('--json prints one object', t => {
   const r = run(['--repo', e.repo, '--json'])
   const o = JSON.parse(r.out)
   assert.equal(o.base, 'main')
+  assert.deepEqual(o.bases, ['main'])
   assert.equal(o.applied, false)
   assert.deepEqual(Object.keys(o.worktrees[0]), ['path', 'branch', 'status', 'action', 'reason'])
   assert.equal(o.worktrees.find(w => w.branch === 'b-merged').status, 'merged')

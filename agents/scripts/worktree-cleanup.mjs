@@ -4,14 +4,31 @@
 //   node worktree-cleanup.mjs [--repo <dir>] [--base <branch>] [--apply] [--json]
 //
 // Dry run by default: classifies every worktree and prints a table; nothing changes. --apply removes
-// worktrees that are clean and merged into the base (an ancestor, or every commit patch-equivalent per
+// worktrees that are clean and merged into a base (an ancestor, or every commit patch-equivalent per
 // `git cherry`) plus their branches, prunes dead worktree records, and first pins to rescue/<name> any
 // commit that this run would leave on no ref (a prunable worktree's HEAD). Dirty, locked, unmerged,
 // main and current worktrees are kept. Exit 0 on success, 1 if a rescue could not be made (nothing
 // removed), 2 on bad args, no base, or not a git repo.
+//
+// Rules:
+// - Bases: --base gives exactly one. Otherwise origin/HEAD's target (else main, else master) plus its
+//   local twin X when the base is <remote>/X and refs/heads/X exists; merged on any base counts, so a
+//   local main ahead of origin/main still counts. Unmerged is counted against the first base.
+// - A worktree whose only `git status --porcelain --ignored` lines are `!!` reads `ignored only`, not
+//   dirty. It is removed when merged, kept otherwise. Its reason names every ignored path git prints
+//   when the action is remove (ignored files cannot be recovered from git), at most 3 then `…` when kept.
+//   Any untracked or modified line keeps it `dirty`.
+// - Removal is `git worktree remove` without force: it deletes ignored files and refuses untracked or
+//   modified ones. `git branch -D` runs only in apply(), after the branch tip is re-judged on every base.
+// - A teams worktree is <T>/<task_id>/worktrees/<name> with <T>/<task_id>/task.json. Its task is finished
+//   when the last ledger.jsonl event among tm_open|tm_retry|daemon_spawned|daemon_done|clean is
+//   daemon_done or clean; an unreadable ledger counts as running. A running task's worktree is kept
+//   (status `running`) even when merged. A finished task's worktree is judged like any other; when kept,
+//   its reason hands it to tm_clean. Nothing here imports from teams/.
+// - git runs only through spawnSync argv arrays.
 import { spawnSync } from 'node:child_process'
-import { existsSync, realpathSync } from 'node:fs'
-import { basename, relative, resolve } from 'node:path'
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import { basename, dirname, join, relative, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 // git runs with argv arrays, never a shell string
@@ -66,46 +83,96 @@ export function resolveBase(repo, given) {
   return ['main', 'master'].find(m => ok(`refs/heads/${m}`)) || null
 }
 
-// merged: an ancestor of base. cherry-picked: every commit has a patch-equivalent on base. Else unmerged.
-export function judge(repo, base, sha) {
-  const short = sha.slice(0, 7)
-  if (git(repo, ['merge-base', '--is-ancestor', sha, base]).ok) return { status: 'merged', reason: `HEAD ${short} is on ${base}` }
-  const ch = git(repo, ['cherry', base, sha])
-  if (!ch.ok) return { status: 'unmerged', reason: `git cherry failed, kept: ${ch.err.slice(0, 80)}` }
-  const c = lines(ch.out)
-  const plus = c.filter(l => l.startsWith('+')).length
-  if (plus) return { status: 'unmerged', reason: `${plus} commit${plus === 1 ? '' : 's'} not on ${base}` }
-  return { status: 'cherry-picked', reason: `${c.length}/${c.length} commits patch-equivalent on ${base}` }
+// The bases a worktree is judged against: --base alone, else origin/HEAD's target (or main/master)
+// plus its local twin. [] when nothing resolves.
+export function bases(repo, given) {
+  const b = resolveBase(repo, given)
+  if (!b) return []
+  const m = given ? null : b.match(/^[^/]+\/(.+)$/)
+  if (m && git(repo, ['show-ref', '--verify', '-q', `refs/heads/${m[1]}`]).ok) return [b, m[1]]
+  return [b]
 }
 
-function classify(repo, base, w, isMain, cur) {
+// merged: an ancestor of a base. cherry-picked: every commit has a patch-equivalent on a base. Else
+// unmerged, counted against the first base. `base` is one name or an array of names.
+export function judge(repo, base, sha) {
+  const bs = [].concat(base)
+  const short = sha.slice(0, 7)
+  for (const b of bs) if (git(repo, ['merge-base', '--is-ancestor', sha, b]).ok) return { status: 'merged', reason: `HEAD ${short} is on ${b}` }
+  const res = bs.map(b => ({ b, ch: git(repo, ['cherry', b, sha]) }))
+  for (const { b, ch } of res) {
+    if (!ch.ok) continue
+    const c = lines(ch.out)
+    if (!c.some(l => l.startsWith('+'))) return { status: 'cherry-picked', reason: `${c.length}/${c.length} commits patch-equivalent on ${b}` }
+  }
+  const first = res[0]
+  if (!first.ch.ok) return { status: 'unmerged', reason: `git cherry failed, kept: ${first.ch.err.slice(0, 80)}` }
+  const plus = lines(first.ch.out).filter(l => l.startsWith('+')).length
+  return { status: 'unmerged', reason: `${plus} commit${plus === 1 ? '' : 's'} not on ${first.b}` }
+}
+
+// -> {id, dir, finished} for a teams worktree <T>/<task_id>/worktrees/<name>, else null
+function teamsTask(path) {
+  const wdir = dirname(path)
+  if (basename(wdir) !== 'worktrees') return null
+  const dir = dirname(wdir)
+  if (!existsSync(join(dir, 'task.json'))) return null
+  let last = null
+  try {
+    last = readFileSync(join(dir, 'ledger.jsonl'), 'utf8').split('\n').filter(Boolean)
+      .map(l => { try { return JSON.parse(l) } catch { return null } }).filter(Boolean)
+      .filter(e => ['tm_open', 'tm_retry', 'daemon_spawned', 'daemon_done', 'clean'].includes(e.event)).pop()
+  } catch { /* unreadable ledger: running */ }
+  const id = basename(dir)
+  return { id, tag: `E-${id.slice(0, 8)}`, finished: last?.event === 'daemon_done' || last?.event === 'clean' }
+}
+
+function classify(repo, bs, w, isMain, cur) {
   const r = { path: w.path, branch: w.branch || '(detached)', name: w.branch, head: w.head, status: '', action: 'kept', reason: '', del: null }
   const keep = (status, reason) => Object.assign(r, { status, reason })
   if (isMain) return keep('main', 'main worktree')
   if (cur && real(w.path) === cur) return keep('current', 'the worktree this ran from')
   if (w.locked) return keep('locked', typeof w.locked === 'string' ? `locked: ${w.locked}` : 'locked')
+  const team = teamsTask(w.path)
+  if (team && !team.finished) return keep('running', `teams task ${team.tag} running; if no daemon is alive, tm_clean({task_id: "${team.id}"})`)
+  inspect(repo, bs, w, r)
+  if (team) {
+    r.reason = `teams task ${team.tag} finished; ${r.reason}`
+    if (r.action === 'kept') r.reason += `; hand to tm_clean({task_id: "${team.id}"})`
+  }
+  return r
+}
+
+function inspect(repo, bs, w, r) {
+  const keep = (status, reason) => Object.assign(r, { status, reason })
+  let ig = null
   if (!w.prunable) {
-    // --ignored: `worktree remove` deletes ignored files (.env, local config) without a word, so they keep it
+    // --ignored: ignored files (.env, local config) are named, since `worktree remove` deletes them
     const s = git(w.path, ['status', '--porcelain', '--ignored'])
     if (!s.ok) return keep('unknown', `status failed: ${s.err.slice(0, 80)}`)
     const st = lines(s.out)
     if (st.length) {
       const un = st.filter(l => l.startsWith('??')).length
-      const ig = st.filter(l => l.startsWith('!!')).length
-      return keep('dirty', `${st.length - un - ig} modified, ${un} untracked` + (ig ? `, ${ig} ignored` : ''))
+      const igl = st.filter(l => l.startsWith('!!'))
+      if (igl.length !== st.length) return keep('dirty', `${st.length - un - igl.length} modified, ${un} untracked` + (igl.length ? `, ${igl.length} ignored` : ''))
+      ig = igl.map(l => l.slice(3))
     }
   }
   if (!/^[0-9a-f]{7,}$/.test(w.head) || /^0+$/.test(w.head)) return keep('unknown', 'no HEAD commit to judge')
   const gone = w.branch && !git(repo, ['show-ref', '--verify', '-q', `refs/heads/${w.branch}`]).ok
-  const j = judge(repo, base, w.head)
+  const j = judge(repo, bs, w.head)
   const tag = gone ? 'branch gone; ' : !w.branch ? 'detached; ' : ''
-  r.status = w.prunable ? 'prunable' : j.status
+  r.status = w.prunable ? 'prunable' : ig ? 'ignored only' : j.status
   r.reason = tag + (w.prunable ? 'directory missing; ' : '') + j.reason
   if (w.prunable) r.action = 'prune'
   if (j.status !== 'unmerged') {
     if (!w.prunable) r.action = 'remove'
-    const protectedNames = [base, base.replace(/^[^/]+\//, '')]
+    const protectedNames = bs.flatMap(b => [b, b.replace(/^[^/]+\//, '')])
     if (w.branch && !gone && !protectedNames.includes(w.branch)) r.del = j.status === 'merged' ? 'd' : 'D'
+  }
+  if (ig) {
+    const shown = r.action === 'remove' ? ig : ig.length > 3 ? [...ig.slice(0, 3), '…'] : ig
+    r.reason = `${ig.length} ignored: ${shown.join(', ')}; ${r.reason}`
   }
   return r
 }
@@ -119,11 +186,13 @@ function rescueName(repo, name, sha, taken) {
     && git(repo, ['check-ref-format', `refs/heads/${n}`]).ok)
 }
 
+// `base`: one name or an array of names (see bases())
 export function plan(repo, base) {
+  const bs = [].concat(base)
   const list = parseWorktrees(git(repo, ['worktree', 'list', '--porcelain']).out)
   const top = git(repo, ['rev-parse', '--show-toplevel'])
   const cur = top.ok ? real(top.out) : null
-  const rows = list.map((w, i) => classify(repo, base, w, i === 0, cur))
+  const rows = list.map((w, i) => classify(repo, bs, w, i === 0, cur))
   // Rescue candidates: heads of worktrees this run removes or prunes whose commits are on no ref,
   // on no kept worktree's HEAD, and not on base. Unrelated unreachable history is never looked at.
   const going = rows.filter(r => r.action !== 'kept')
@@ -132,8 +201,7 @@ export function plan(repo, base) {
   const rescue = []
   for (const r of going) {
     if (rescue.some(x => x.sha === r.head)) continue
-    const ch = git(repo, ['cherry', base, r.head])
-    if (ch.ok && !lines(ch.out).some(l => l.startsWith('+'))) continue
+    if (bs.some(b => { const ch = git(repo, ['cherry', b, r.head]); return ch.ok && !lines(ch.out).some(l => l.startsWith('+')) })) continue
     if (git(repo, ['for-each-ref', '--contains', r.head, '--format=%(refname)']).out) continue
     if (keptHeads.some(h => git(repo, ['merge-base', '--is-ancestor', r.head, h]).ok)) continue
     const name = rescueName(repo, r.name || basename(r.path), r.head, taken)
@@ -141,7 +209,7 @@ export function plan(repo, base) {
     taken.add(name)
     rescue.push({ name, sha: r.head, subject: git(repo, ['log', '-1', '--format=%s', r.head]).out, created: false })
   }
-  return { base, applied: false, cur, worktrees: rows, rescue, warnings: [] }
+  return { base: bs[0], bases: bs, applied: false, cur, worktrees: rows, rescue, warnings: [] }
 }
 
 // Performs the plan. Returns an error string (nothing removed) or null.
@@ -168,8 +236,8 @@ export function apply(repo, p) {
     if (keptBranches.has(r.name)) { r.reason += '; branch kept (checked out elsewhere)'; continue }
     const tip = git(repo, ['rev-parse', '-q', '--verify', `refs/heads/${r.name}`]).out
     if (!tip) continue
-    // re-judge the branch tip: -d/-D only once it is confirmed on base
-    const j = judge(repo, p.base, tip)
+    // re-judge the branch tip: -d/-D only once it is confirmed on a base
+    const j = judge(repo, p.bases, tip)
     if (j.status === 'unmerged') { r.reason += '; branch kept (commits not on base)'; continue }
     let d = git(repo, ['branch', j.status === 'merged' ? '-d' : '-D', r.name])
     // -d checks against the current HEAD, not base; the ancestor check above is the same bar
@@ -192,7 +260,7 @@ export function format(p) {
   t.push(p.rescue.length ? `Rescue: ${p.rescue.map(x => `${x.name} (${x.subject})`).join(', ')}` : 'Rescue: none')
   for (const w of p.warnings) t.push(`warning: ${w}`)
   const n = re => p.worktrees.filter(r => re.test(r.action)).length
-  t.push(`removed ${n(/^(remov|prun)/)} · kept ${n(/^kept$/)} · rescued ${p.rescue.filter(x => x.created).length} · base ${p.base} · ${p.applied ? 'applied' : 'dry-run'}`)
+  t.push(`removed ${n(/^(remov|prun)/)} · kept ${n(/^kept$/)} · rescued ${p.rescue.filter(x => x.created).length} · base ${p.bases.join('+')} · ${p.applied ? 'applied' : 'dry-run'}`)
   return t.join('\n')
 }
 
@@ -202,16 +270,16 @@ export function run(argv) {
   try { o = parseArgs(argv) } catch (e) { return { code: 2, err: e.message } }
   const repo = resolve(o.repo || '.')
   if (!git(repo, ['rev-parse', '--git-common-dir']).ok || !existsSync(repo)) return { code: 2, err: `not a git repository: ${repo}` }
-  const base = resolveBase(repo, o.base)
-  if (!base) return { code: 2, err: o.base ? `base not found: ${o.base}` : 'no base branch: no origin/HEAD, main or master (pass --base)' }
-  const p = plan(repo, base)
+  const bs = bases(repo, o.base)
+  if (!bs.length) return { code: 2, err: o.base ? `base not found: ${o.base}` : 'no base branch: no origin/HEAD, main or master (pass --base)' }
+  const p = plan(repo, bs)
   if (o.apply) {
     const e = apply(repo, p)
     if (e) return { code: 1, err: e }
   }
   const out = o.json
     ? JSON.stringify({
-      base, applied: p.applied,
+      base: p.base, bases: p.bases, applied: p.applied,
       worktrees: p.worktrees.map(({ path, branch, status, action, reason }) => ({ path, branch, status, action, reason })),
       rescue: p.rescue, warnings: p.warnings,
     })
