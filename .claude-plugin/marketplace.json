@@ -25,7 +25,7 @@
     {
       "name": "database",
       "description": "Read-only database access for MySQL, MariaDB, PostgreSQL and Oracle: one MCP server per vendor (readonly-mysql/-mariadb/-postgres/-oracle, own profiles; read-only transactions the database enforces, statement whitelist, row cap, timeout) and skills login (macOS password dialog into Keychain, 1Password op:// optional), logout, profile (local/dev/stage/prod; no confirmation, read-only) and query (personal-data columns hidden, prod capped at 200 rows / 10 s, local query log without values). Bundled: no npm install.",
-      "version": "0.9.3",
+      "version": "0.10.0",
       "author": {
         "name": "newkayak12"
       },
@@ -84,7 +84,7 @@
     {
       "name": "agents",
       "description": "Agent orchestration skills: dispatching parallel agents as a persona allocator (fan out independent jobs, match each to a best-fit specialist), subagent-driven development, task decomposition, and the other model as a read-only second opinion or, on request, a worker with permissions bypassed (use-codex, use-claude).",
-      "version": "1.4.0",
+      "version": "1.5.0",
       "author": {
         "name": "newkayak12"
       },
@@ -189,7 +189,7 @@
     {
       "name": "teams",
       "description": "Sibling of graph for requests too big for one pass: a TaskManager MCP sizes the request; L is planned, split into worktree packages, integrated, QA'd and gated by a daemon; S goes to the development harness. Entry skills teams:orchestrate/develop/document/plan/qa/sprint; board view tm_board, teams:board. Runs are kept in .teams_output/ and ~/.harness/tasks/.",
-      "version": "0.68.0",
+      "version": "0.69.0",
       "author": {
         "name": "newkayak12"
       },
