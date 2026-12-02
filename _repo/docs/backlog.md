@@ -82,6 +82,10 @@ order under "teams plugin bugs".
 
 ### Mods and naming — UI first (design: `_repo/docs/plans/mod/2026-10-16-mod-detail-and-parallel-runs.md`)
 
+186. **graph, harness, session, trophy and think panes draw what the mod UI can: colour per state, bars, sparklines, boxed sections — one plugin per EPIC, after teams (card 182)**
+   - Why: user, 2026-12-02: "react ink로 현재 UI 이상은 못그려?" then "team, graph, harness 및 다른거 순서대로 쭉 개선해보자". Order: teams (182) → graph → harness → session → trophy → think. graph and harness reopened for this by the user's words.
+   - Acceptance per plugin: the mod.md "UI change is done" list — demo render shown and approved, live open/close by command, band and Esc/q, all four surfaces mounted in claude plugin test, captures at 190 and 110 columns with nothing cut, README/KOR images; Svg or Raster only behind an e.surface check with a text fallback; no change to what the plugin does, only what it draws.
+
 Mods, in the user's words: "전체적으로 mod가 더 디테일해야할거 같아 일단 있다 그 이상 이하도 아니게보인다"
 (2026-10-15); "각 스킬에 특화되도록 사용자 친화적으로!"; "팀즈 하네스 그래프 병렬 실행 시 모드 어떻게
 그릴지 고민하기"; "실제 사용 유아이같이 고도로 발달하고 사람이 보기좋게가 가장 중요 정보도 다
@@ -319,7 +323,7 @@ ahead of the order above.
       `node -e '[1,2].map(x => x*2)'` runs, not refused (the earlier refusal not reproduced).
     - Acceptance (left): the user approves the 190/110 captures.
 
-182. **teams pane uses what the mod UI can draw: colour, bars, boxes — and live click/refresh checked on a real host**
+182. **teams pane uses what the mod UI can draw: colour, bars, boxes — and live click/refresh checked on a real host** — in E-17e73f38
    - Why: user, 2026-11-25, after card 179's demo: "UI 반영도 바로바로 되고 마우스 클릭도 지원하죠? 이거 react-ink인데 왜 이렇게밖에 못표현하나 싶은데". The pane is still plain text rows; Button click and Esc were only checked in mock tests (E-4b197a87 report: live host UNVERIFIED).
    - Acceptance: one live check on the current Claude Code (terminal + desktop) that a click opens a row and updates arrive without a key press, timed; the FLOOR/PHASE pages use colour per state, a progress bar per Phase and boxed sections, rendered at 190/110 and approved.
 
