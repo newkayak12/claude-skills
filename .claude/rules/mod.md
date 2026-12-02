@@ -33,11 +33,12 @@ around the model: what a person sees, and what the client adds on top.
 7. **UI is Ink.** Anything a person reads is a `ui.render` tree (Pane or AbovePrompt). A command's
    `{ text }` is the headless answer only; interactive, it opens the pane and returns one line at most.
    No ASCII-art views in `{ text }`, no browser page.
-8. **Every surface.** Every pane, band, card and toast draws on `terminal`, `desktop`, `mobile` and
-   `vscode` (user, 2026-10-25: "모든 mod로 그리는 UI는 모바일, 데스크탑, 다 대응할 수 있어야 해요").
-   The tree uses only what all four carry (`Box`, `Text`, `Button`, `Link`, `Code`, `Markdown`);
-   `Input`, `Select`, `Client`, `Svg`, `Raster` or `Image` only behind a check of `e.surface`, with a
-   fallback on the others. Interactive means any surface, not only a terminal: a command opens the
+8. **Every surface, drawn as richly as each allows.** Every pane, band, card and toast works on
+   `terminal`, `desktop`, `mobile` and `vscode` (user, 2026-10-25: "모든 mod로 그리는 UI는 모바일, 데스크탑, 다 대응할 수 있어야 해요").
+   Push the UI as far as the host draws it (user, 2026-12-02: "UI적으로 더 빡세게 해도 됩니다. mod.md에 규제를 풀고"):
+   `Svg`, `Raster`, `Image`, `Input`, `Select` and `Client` are welcome on any surface that carries them —
+   charts, diagrams, live gauges, rich cards. The only limit: a surface that lacks a component gets a
+   working rendition (bars, sparklines, colour and boxes from `Box`/`Text`), never an error or a blank. Interactive means any surface, not only a terminal: a command opens the
    pane wherever the session is drawn (the Claude app over Remote Control included).
 
 Test: `cd <plugin> && claude plugin test .`, and one live session where the pane opens and closes.
