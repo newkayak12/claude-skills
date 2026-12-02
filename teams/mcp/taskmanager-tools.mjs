@@ -322,12 +322,12 @@ const TOOLS = [
   },
   {
     name: 'tm_post',
-    description: 'Post one message on the task\'s bus. `from` is your own STORY key (E-xxxxxxxx/Pn), never `teamleader` or `person`. `to` is a STORY key, `teamleader`, `person` or `all`. A STORY may post only to a sibling STORY or the teamleader: never the person (use tm_ask), `all`, itself or a finished STORY. Body 1-8192 chars. Refusals read `tm_post refused: <reason>`. Returns `ts` and topic.',
+    description: 'Post a message on the task\'s bus. `from`: a driver posts as its own STORY key (E-xxxxxxxx/Pn), never `teamleader` or `person`; the driving session posts as `teamleader`, a person as `person`. `to`: a STORY key, `teamleader`, `person` or `all`. A STORY may post only to a sibling STORY or teamleader (person: use tm_ask). Body 1-8192 chars. Refusal: `tm_post refused: <reason>`. Returns `ts`, topic.',
     inputSchema: {
       type: 'object',
       properties: {
         task_id: { type: 'string' },
-        from: { type: 'string', description: 'your own STORY key (E-xxxxxxxx/Pn), or teamleader, or person' },
+        from: { type: 'string', description: 'a driver: its own STORY key (E-xxxxxxxx/Pn), never teamleader or person; the driving session: teamleader; a person: person' },
         to: { type: 'string', description: 'a STORY key, teamleader, person or all' },
         body: { type: 'string', description: 'the message, 1 to 8192 characters' },
         reply_to: { type: 'number', description: 'the ts of the message this answers, when it answers one' },

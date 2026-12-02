@@ -472,7 +472,7 @@ function harnessShipped(task) {
   const v = harnessOutcome(task);
   if (v && v.finished && v.accept) return true;
   const h = task.harness_run;
-  return !!(h && h.finished_via === 'report_copy' && h.finished_at && h.accepted);
+  return !!(h && (h.finished_via === 'report_copy' || h.finished_via === 'already_met') && h.finished_at && h.accepted);
 }
 
 export function buildRetro(task) {
@@ -785,7 +785,8 @@ export function renderHarnessReport(task) {
   const h = task.harness_run;
   const v = harnessOutcome(task);
   const viaCopy = h.finished_via === 'report_copy' && !!h.finished_at;
-  const finished = !!(v && v.finished) || viaCopy;
+  const alreadyMet = h.finished_via === 'already_met' && !!h.finished_at;
+  const finished = !!(v && v.finished) || viaCopy || alreadyMet;
   const bs = task.budget_stopped;
   const killed = !!(bs && bs.harness_killed);
   if (!finished && !h.exhausted && !killed) return null;
@@ -808,7 +809,7 @@ export function renderHarnessReport(task) {
   const run = h.run;
   L.push('## Harness run', '', bullets([
     run ? (run.route === 'graph' ? `graph run ${run.run_id} at ${run.cwd}` : `Agent Team fallback run at ${run.run_dir}`) : 'no run was recorded',
-    `the run wrote straight into ${h.cwd}: no worktree, no branch, nothing committed - review and commit it yourself.`,
+    alreadyMet ? 'no run was opened and nothing changed: the request was already met.' : `the run wrote straight into ${h.cwd}: no worktree, no branch, nothing committed - review and commit it yourself.`,
   ]));
   L.push(...wikiSection(task));
   return L.join('\n') + '\n';

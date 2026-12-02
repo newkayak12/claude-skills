@@ -929,3 +929,92 @@ test('S resume: hold blocks the start sweep and the daemon tick; lifted, the tic
   assert.equal(t.harness_run.waiting_capacity, undefined, 'the same park resumes once the hold is gone');
   assert.equal(countOf(readLedger(root, id), 'daemon_capacity_resumed'), 1);
 });
+
+// ---------- an "already met" code-0 exit with no run (card 184) ----------
+
+const ALREADY = 'Already met: card 120 b shipped in 85175bbc; nothing to change.';
+
+// A dead driver whose log ends in `text` and whose exit file says `code`, on a clean one-commit
+// checkout (or a plain directory) with a scope baseline recorded.
+function metTask({ text = ALREADY, code = 0, git = true, restarts = 0 } = {}) {
+  const task = unitTask({ driver_restarts: restarts });
+  const h = task.harness_run;
+  if (git) {
+    gitIn(task.cwd, 'init', '-q', '-b', 'main');
+    writeFileSync(join(task.cwd, 'a.txt'), 'x\n');
+    gitIn(task.cwd, 'add', '-A');
+    gitIn(task.cwd, 'commit', '-qm', 'init');
+  }
+  const dir = join(root, task.run_id);
+  const log = join(dir, 'S.stream.jsonl');
+  const exit = join(dir, 'S.exit.json');
+  writeFileSync(log, JSON.stringify({ type: 'result', result: text }) + '\n');
+  writeFileSync(exit, JSON.stringify({ code }) + '\n');
+  Object.assign(h.driver, { log, exit });
+  h.baseline_path = join(dir, 'scope-baseline.json');
+  writeFileSync(h.baseline_path, '{}\n');
+  return task;
+}
+
+test('S already-met: a code-0 exit with no run, no writes and a clean checkout finishes DONE without a restart', async () => {
+  const { renderHarnessReport } = await import('../mcp/docs.mjs');
+  const task = metTask({ restarts: 2 });
+  serviceHarnessRun(task);
+  const ledger = readLedger(root, task.run_id);
+  assert.equal(taskState(task).state, 'complete');
+  assert.equal(countOf(ledger, 'harness_already_met'), 1);
+  assert.equal(countOf(ledger, 'harness_driver_exhausted'), 0);
+  assert.equal(countOf(ledger, 'child_driver_restarted'), 0);
+  const gates = ledger.filter((e) => e.event === 'harness_gate');
+  assert.equal(gates.length, 1);
+  assert.equal(gates[0].accept, true);
+  assert.equal(gates[0].source, 'already_met');
+  assert.equal(task.harness_run.finished_via, 'already_met');
+  assert.ok(task.harness_run.already_met.text.startsWith('Already met'));
+  serviceHarnessRun(task);
+  assert.equal(readLedger(root, task.run_id).filter((e) => e.event === 'harness_gate').length, 1);
+  assert.equal(countOf(readLedger(root, task.run_id), 'harness_already_met'), 1);
+  const report = renderHarnessReport(task);
+  assert.match(report, /DONE/);
+  assert.match(report, /nothing (was )?changed/i);
+  assert.match(report, /card 120 b shipped/);
+  assert.doesNotMatch(report, /review and commit it yourself/);
+  assert.doesNotMatch(report, /died past its restart budget/);
+  assert.ok(existsSync(task.harness_run.report_path));
+});
+
+test('S already-met: every unproven case keeps today\'s path (harness_driver_exhausted, not complete)', () => {
+  const cases = {
+    B1_exit_code_1: () => metTask({ code: 1 }),
+    B2_graph_run_exists: () => { const t = metTask(); graphRun(t, [node('plan', 'plan', 'pending')]); return t; },
+    B3_other_text: () => metTask({ text: 'ok' }),
+    B4_not_at_start: () => metTask({ text: 'I could not confirm the request is already met: the work is missing.' }),
+    B5_new_file: () => { const t = metTask(); writeFileSync(join(t.cwd, 'b.txt'), 'new\n'); return t; },
+    B5b_baseline_path_edited: () => {
+      const t = metTask();
+      writeFileSync(join(t.cwd, 'a.txt'), 'dirty\n');
+      writeFileSync(t.harness_run.baseline_path, JSON.stringify({ 'a.txt': 'stale-hash' }));
+      return t;
+    },
+    B5c_own_writes_recorded: () => {
+      const t = metTask();
+      const p = ownWritesPath(t.cwd, t.run_id);
+      mkdirSync(dirname(p), { recursive: true });
+      writeFileSync(p, JSON.stringify({ path: 'a.txt' }) + '\n');
+      return t;
+    },
+    B6_not_a_checkout: () => metTask({ git: false }),
+  };
+  for (const [name, make] of Object.entries(cases)) {
+    const prevCeiling = process.env.GIT_CEILING_DIRECTORIES;
+    const task = make();
+    if (name === 'B6_not_a_checkout') process.env.GIT_CEILING_DIRECTORIES = dirname(realpathSync(task.cwd));
+    try { serviceHarnessRun(task); } finally {
+      if (prevCeiling === undefined) delete process.env.GIT_CEILING_DIRECTORIES; else process.env.GIT_CEILING_DIRECTORIES = prevCeiling;
+    }
+    const ledger = readLedger(root, task.run_id);
+    assert.equal(countOf(ledger, 'harness_already_met'), 0, name);
+    assert.equal(countOf(ledger, 'harness_driver_exhausted'), 1, name);
+    assert.notEqual(taskState(task).state, 'complete', name);
+  }
+});

@@ -7,7 +7,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'; import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as facade from '../mcp/taskmanager.mjs';
@@ -67,4 +67,20 @@ test('every TOOLS name has a dispatch case and every dispatch case has a TOOLS e
   const names = mod.TOOLS.map((t) => t.name).sort();
   assert.equal(names.length, 22);
   assert.deepEqual(cases, names);
+});
+
+test('a task_id tool with no task_id says task_id is required; a non-key id is still unknown', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'tm-taskid-'));
+  const saved = process.env.HARNESS_TASKS_DIR;
+  process.env.HARNESS_TASKS_DIR = dir;
+  try {
+    await assert.rejects(mod.callTool('tm_retry', {}), /task_id is required/);
+    await assert.rejects(mod.callTool('tm_retry', { task_id: null }), /task_id is required/);
+    await assert.rejects(mod.callTool('tm_retry', { task_id: '' }), /task_id is required/);
+    await assert.rejects(mod.callTool('tm_retry', { task_id: 'no-such-task' }), /unknown task/);
+  } finally {
+    if (saved === undefined) delete process.env.HARNESS_TASKS_DIR;
+    else process.env.HARNESS_TASKS_DIR = saved;
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

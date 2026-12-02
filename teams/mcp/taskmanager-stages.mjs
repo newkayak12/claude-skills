@@ -615,11 +615,16 @@ function escalateBlocking(task, n, questions) {
   return ids;
 }
 
+function requireTaskId(a) {
+  if (a.task_id === undefined || a.task_id === null || a.task_id === '') throw new Error('task_id is required');
+}
+
 export function mustFindTask(a) {
   // resolveTaskRef turns the ticket key E-xxxxxxxx into the run id it names (§8) - the same
   // 8-hex-prefix match tm_ticket resolves its key with. Every task_id-taking tool goes through
   // this one lookup (including callTool's own serviceDaemon call, which calls mustFindTask ahead
   // of dispatch), so a ticket key works anywhere a run id already did, tm_board included.
+  requireTaskId(a);
   const id = resolveTaskRef(a.task_id);
   const task = id && loadRunAt(taskPath(id));
   if (!task) throw new Error(`unknown task ${a.task_id}`);
@@ -633,6 +638,7 @@ export function mustFindTask(a) {
 // and must not call an own-transaction function (advanceDispatches, prepareReadyIntegrations,
 // foldDispatch, toolNext): those run their effects outside the lock, so call them after this.
 function withTask(a, fn) {
+  requireTaskId(a);
   const id = resolveTaskRef(a.task_id);
   if (!id || !existsSync(taskPath(id))) throw new Error(`unknown task ${a.task_id}`);
   return mutateTask(id, fn);

@@ -6,7 +6,7 @@ import { dirname, isAbsolute, join, relative } from 'node:path';
 import { epicKey } from './tickets.mjs';
 import { fileURLToPath } from 'node:url';
 import { graphRunPath, harnessVerdict, taskTag } from './harnessrun.mjs';
-import { baseline as scopeBaseline, inScope, ownVerdict } from './scope.mjs';
+import { baseline as scopeBaseline, inScope, ownVerdict, touched as scopeTouched } from './scope.mjs';
 import { loadRun, runState, saveRun } from './graph.mjs';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -51,6 +51,7 @@ function harnessPrompt(task, opts = {}) {
     `When the run has written its report, copy that report to ${h.report_path}. The task's verdict is read from the run itself, not from anything you write.`,
     h.baseline_path ? `Scope: this checkout may already hold uncommitted work (${h.baseline_count} dirty path(s) recorded in ${h.baseline_path} before the run). Your scope check counts only the paths you touched; the baseline's dirty paths, left as they were, are excluded. The engine computes your scope verdict itself when the run finishes: it takes the scope from the files your plan and setgoal results name (so name every file you will edit there) and counts only the paths your own nodes wrote. You do not compute or report a scope verdict. ${SCRATCH_RULE}` : '',
     task.base_commit ? `Gate integrity: before you report, list the files this run changed that make up the gate itself with the CLI, never from your own reading: node ${join(dirname(fileURLToPath(import.meta.url)), '..', 'scripts')}/gateintegrity.mjs --cwd ${h.cwd} --baseline ${task.base_commit} (the same script under the plugin root's scripts/ directory may be used). Judge the printed list as the L gate does. Its exit status: 0 = no test weakening found; 1 = weakened tests found, printed one per line; 2 = usage error (git cannot resolve the baseline).` : '',
+    `When the request is already met and nothing needs changing, open no run, change nothing, and end with a final message starting "Already met:" that says why.`,
     `Never end a turn while your own background agent or test run is still running; wait for it to finish first.`,
     '',
     'Request:',
@@ -156,6 +157,43 @@ function freeExit(task, h, d, run) {
   if (!used.some((f) => f.done_count === count) && openBackgroundCall(d)) return { pid: d.pid, exit, why: 'background_open', done_count: count };
   if (Number.isInteger(atSpawn) && count > atSpawn) return { pid: d.pid, exit, why: 'progressed', done_count: count };
   return null;
+}
+
+// The `result` text of the last result event in the driver's stream log; '' when none or unreadable.
+function driverResultText(driver) {
+  if (!driver || !driver.log) return '';
+  let last = '';
+  try {
+    for (const line of readFileSync(driver.log, 'utf8').split('\n')) {
+      let e;
+      try { e = JSON.parse(line); } catch { continue; }
+      if (e && e.type === 'result') last = typeof e.result === 'string' ? e.result : '';
+    }
+  } catch { return ''; }
+  return last;
+}
+
+// The driver's "Already met: ..." text when a dead driver's code-0 exit proves nothing was left to
+// do: no run, no own-write record, no path touched since the baseline (content hashes, not
+// membership), nothing committed on the run's branch. Any unknown counts as not met.
+function alreadyMet(task, h, d, run) {
+  if (run || task.cancelled || task.worktree_gone || task.budget_stopped) return null;
+  if (settledExitInfo(d)?.code !== 0) return null;
+  const text = driverResultText(d);
+  if (!/^\s*already (met|satisfied)\b/i.test(text)) return null;
+  const own = readOwnWrites(h.cwd, task.run_id);
+  if (own && own.length) return null;
+  if (!h.baseline_path) return null;
+  try {
+    const base = JSON.parse(readFileSync(h.baseline_path, 'utf8'));
+    if (scopeTouched(h.cwd, base).some((p) => p !== '.harness-run' && !p.startsWith('.harness-run/'))) return null;
+  } catch { return null; }
+  if (h.branch) {
+    if (!h.merge_target) return null;
+    const c = git(h.cwd, ['rev-list', '--count', `${h.merge_target}..HEAD`]);
+    if (!c.ok || c.out !== '0') return null;
+  }
+  return text;
 }
 
 function spawnHarnessDriver(task, opts = {}) {
@@ -412,6 +450,22 @@ export function serviceHarnessRun(task) {
     h.waiting_capacity = parkCapacity(h.last_capacity || null, usage.slice(0, 500), Date.now());
     recordFailureKind(task, { node_id: 'S' }, 'capacity', { via: 'park' });
     record(task, { event: 'child_driver_capacity', task_id: task.run_id, node_id: 'S', pid: d.pid, reason: usage.slice(0, 300) });
+    return true;
+  }
+  const met = alreadyMet(task, h, d, run);
+  if (met) {
+    const at = Date.now();
+    h.finished_at = at;
+    h.accepted = true;
+    h.finished_via = 'already_met';
+    h.already_met = { pid: d.pid, text: met.slice(0, 2000), at };
+    delete h.exhausted;
+    try {
+      mkdirSync(dirname(h.report_path), { recursive: true });
+      writeFileSync(h.report_path, `The request was already met; nothing was changed.\n\n${met}\n`);
+    } catch { /* best effort: h.already_met keeps the text and the ledger event records it, even if the report file is not written */ }
+    record(task, { event: 'harness_already_met', task_id: task.run_id, pid: d.pid, text: met.slice(0, 300) });
+    recordHarnessGate(task, { accept: true, match_pct: null, gaps: [], route: null, source: 'already_met' });
     return true;
   }
   const tb = terminalBlockedRun(run);
