@@ -166,9 +166,6 @@ toasts).
 
 ### teams plugin bugs
 
-187. **teams counts a task's spend from what was paid, not a runaway estimate that stops the run** — in E-db99eca3
-   - Why: 2026-12-02, E-13a73b34 (card 182, size S) was stopped by budget_stopped at spend $1970.94 (estimated: true) after 112 min, budget $50; its last cost_recorded said $25.62 (S 11.87 real from the driver stream's total_cost_usd, dispatch_package 12.50, judge_P1 1.25) and view.mjs showed $10.27 minutes earlier. The work was good and uncommitted; it was carried to a new task by patch.
-   - Acceptance: find where the budget check's estimate grows past cost_recorded (unverified: an estimate for a running driver multiplied per tick, or a package estimate on a size-S task); a test that replays this ledger and does not stop at $50 for a $26 task; node --test teams/scripts/test-*.mjs 0 fail, counts reported.
 
 
 Order (user, 2026-11-06: "125, 130, 129 128순으로"): 125 → 130 → 129 → 128's leftovers.
