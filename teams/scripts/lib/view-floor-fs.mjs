@@ -6,7 +6,7 @@ import { basename, join, resolve } from 'node:path';
 import { readLogTail, renderStreamLine } from '../../mcp/tasklog.mjs';
 import { graphRunPath } from '../../mcp/harnessrun.mjs';
 import { epicTicketState } from '../../mcp/tickets.mjs';
-import { findDriverStreams, collectDriverCosts, collectNodeCosts } from '../bench/lib/drivercost.mjs';
+import { taskDriverStreams, collectDriverCosts, collectNodeCosts } from '../bench/lib/drivercost.mjs';
 import { collectTask, driverLive, stallMsOf, minutesSince } from './view-collect.mjs';
 import { summarize, cardsOf, waitingCount } from './view-summary.mjs';
 import { floorOf } from './view-floor.mjs';
@@ -49,7 +49,7 @@ function memo(key, files, compute, over) {
   return value;
 }
 
-const taskCosts = (taskDir, over) => memo(`d:${taskDir}`, over ? [] : findDriverStreams(taskDir).sort(), () => collectDriverCosts(taskDir), over);
+const taskCosts = (taskDir, over) => { const streams = taskDriverStreams(taskDir); return memo(`d:${taskDir}`, over ? [] : streams, () => collectDriverCosts(taskDir, streams), over); };
 
 function nodeSessions(runDir, over) {
   const files = [];

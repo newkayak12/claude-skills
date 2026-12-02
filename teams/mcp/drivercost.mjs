@@ -13,8 +13,8 @@ const read = (p) => { try { return readFileSync(p, 'utf8'); } catch { return nul
 const ls = (p) => { try { return readdirSync(p, { withFileTypes: true }); } catch { return []; } };
 
 // Walk a tree for every directory literally named "drivers" and collect its *.stream.jsonl
-// files - not hardcoded to any one shape, so a nested child run's own drivers/ dir (found while
-// walking its worktree) is picked up the same way a top-level task's is.
+// files - for a workspace of unknown shape (a bench's). A task's own account never walks: its
+// worktrees hold other runs' drivers/ dirs (demo data, fixtures) that are not its spend.
 export function findDriverStreams(dir, acc = [], depth = 0) {
   if (depth > 14) return acc;
   for (const e of ls(dir)) {
@@ -28,6 +28,9 @@ export function findDriverStreams(dir, acc = [], depth = 0) {
   }
   return acc;
 }
+
+// A task's own driver streams: every writer puts them in <taskDir>/drivers/, nowhere deeper.
+export const taskDriverStreams = (taskDirPath) => ls(join(taskDirPath, 'drivers')).filter((f) => f.isFile() && f.name.endsWith('.stream.jsonl')).map((f) => join(taskDirPath, 'drivers', f.name)).sort();
 
 export function lastResultEvent(streamPath) {
   const txt = read(streamPath);
@@ -138,7 +141,7 @@ const streamClass = (p) => (String(p).split(/[\\/]/).pop() || '').replace(/\.str
 // stream priced at the table prices reads low by about this factor.
 const DEFAULT_UPLIFT = { S: 1.32, dispatch: 1.12, judge: 1.12, other: 1.2 };
 
-// The full account for everything under `root`: every driver stream, deduped, summed.
+// The full account for `paths` (default: every driver stream under `root`), deduped, summed.
 // A finished session (no assistant message after its last result event) reads exactly the
 // result's total_cost_usd. Any other session is ESTIMATED, so budget_usd sees it while it runs:
 //   no result yet:  sum over messages of usd(msg) * uplift(class)
@@ -148,8 +151,8 @@ const DEFAULT_UPLIFT = { S: 1.32, dispatch: 1.12, judge: 1.12, other: 1.2 };
 // else DEFAULT_UPLIFT. On the recorded S stream (teams/scripts/fixtures/s-stream-two-models.jsonl)
 // the estimate is within 5% of the next exact total; that bar is shown on that stream only (the
 // default S uplift is a median that includes it).
-export function collectDriverCosts(root) {
-  const paths = findDriverStreams(root).sort();
+export function collectDriverCosts(root, streams = findDriverStreams(root)) {
+  const paths = [...streams].sort();
   const byKey = new Map();
   const running = [];
   const uplifts = new Map();
@@ -263,13 +266,13 @@ export function collectNodeCosts(runDirs) {
   return [...byKey.values()];
 }
 
-// The whole account for a task: its driver sessions (package drivers, the S driver, manager
-// judge_ calls) PLUS every node adapter session its child runs spawned. Before this, only the
+// The whole account for a task: its driver sessions (<taskDir>/drivers/ only: package drivers, the S
+// driver, manager judge_ calls) PLUS every node adapter session its child runs spawned. Before this, only the
 // first half was counted - code-sprint-S2 (2026-09-26) showed $0.88 against $3.78 actually
 // spent, so budget_usd could not stop anything and every bench cost figure was low.
 // Same shape as collectDriverCosts, plus drivers_usd / nodes_usd split out.
 export function collectTaskCosts(taskDirPath, task) {
-  const d = collectDriverCosts(taskDirPath);
+  const d = collectDriverCosts(taskDirPath, taskDriverStreams(taskDirPath));
   const nodes = collectNodeCosts(taskRunDirs(task));
   const nodesUsd = nodes.reduce((a, s) => a + s.cost_usd, 0);
   return {

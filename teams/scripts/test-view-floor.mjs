@@ -364,6 +364,16 @@ test('cost join on drivers/<node>.stream.jsonl plus child node sessions', () => 
   } finally { w.cleanup(); }
 });
 
+test('cost join counts <taskDir>/drivers only: a finished stream under the task\'s worktrees is not a card\'s cost', () => {
+  const w = world();
+  try {
+    const l = lTask(w, { pkgs: [{ id: 'P1', streamAgeMs: 1000, lines: [asst('a'), result(0.5)] }] });
+    write(join(l.dir, 'worktrees', 'S', 'tmp', 'x', 'drivers', 'dispatch_P1_1.stream.jsonl'), asst('z', 'm9') + '\n' + result(7) + '\n');
+    const by = Object.fromEntries(entryOf(w, l.id).floor.items.map((i) => [i.key, i]));
+    assert.equal(by.P1.cost_usd, 0.5);
+  } finally { w.cleanup(); }
+});
+
 test('~ estimate for a running session without a result', () => {
   const w = world();
   try {

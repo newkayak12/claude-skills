@@ -13,9 +13,11 @@ import { unfinishedWork } from '../mcp/taskstate.mjs';
 import { epicTicketState } from '../mcp/tickets.mjs';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { PRICES, priceOf, collectTaskCosts, taskFigure, spendFigure, latestCostEvent } from '../mcp/drivercost.mjs';
+import { PRICES, priceOf, collectTaskCosts, collectDriverCosts, costByStage, taskFigure, spendFigure, latestCostEvent } from '../mcp/drivercost.mjs';
 
 const OWNED = [
   'taskSpend', 'taskElapsedMinutes', 'budgetStatus', 'closeFailedPlanning', 'enforceBudget',
@@ -639,4 +641,95 @@ test('closeFailedPlanning and unfinishedWork say rejected twice for the same gap
   assert.equal(skipped[0].result.reason, 'skipped: planning stopped at plan-integrate:2: rejected twice for the same gaps');
   assert.ok(unfinishedWork(task).partial_reasons[0].startsWith('planning stopped at plan-integrate:2: rejected twice for the same gaps: '));
   assert.ok(!skipped[0].result.reason.includes('no retry left'));
+});
+
+// ---- E-13a73b34 replay: a task's account is its own <taskDir>/drivers/ only ----
+// fixtures/budget-13a73b34 holds the ledger of E-13a73b34 (size S, budget $50, stopped at $1970.94),
+// the S stream as it stood before its result line and the five demo streams its driver wrote under
+// worktrees/S/tmp/card182/tasks/<id>/drivers/. S.stream.jsonl cannot carry a comment: it is the real
+// 3.5 MB stream reduced to its two per-model usage sums (Sonnet 3.9920 + Opus 4.4909 = $8.4829 priced),
+// with no result line, so it is a running session as at the stop. No directory in the fixture is named
+// drivers (an older teams walking a worktree of this repo would count it as spend); the layout is built
+// in a mkdtemp root.
+const FIX = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'budget-13a73b34');
+const RUN = '13a73b34-b351-4600-9b1e-4b9e44650d5c';
+const FOREIGN = {
+  'c0ffee00-0179-4a00-8000-000000000179/dispatch_P1_1.stream.jsonl': '2ea513113fdc9d627b927402c36960d76436dbe959d09c818f4b8d671de6fe3f',
+  'c0ffee00-0179-4a00-8000-000000000179/dispatch_P1_2.stream.jsonl': 'a790dc3c0ea8d6a04eba8b77adb5ddbdf14d29fe04f222f452d5f6bf3e1294fd',
+  'c0ffee00-0179-4a00-8000-000000000179/dispatch_P2_1.stream.jsonl': 'df8aec25a84f7751ec3c0e281e803b466c4cc6e48f6f962a56b6d32cd728dcb1',
+  'c0ffee00-0179-4a00-8000-000000000179/judge_P1_1.stream.jsonl': 'e310529ce59b3853a93928b2020173df9a20525bb0117ad5485cda2ded91056d',
+  '4e1d0000-0179-4a00-8000-000000000180/dispatch_P1_1.stream.jsonl': 'd54700104cf5bc33de5139146ad6d62e22ddc7a41f330b9b2a7e5ffc0e9e4e65',
+};
+const fixText = (...p) => readFileSync(join(FIX, ...p), 'utf8');
+const LEDGER_FIX = fixText('ledger.jsonl');
+const LEDGER_LINES = LEDGER_FIX.split('\n').filter(Boolean);
+const KILLED = JSON.parse(LEDGER_LINES.find((l) => l.includes('"budget_killed"'))).spend_at_kill;
+// the ledger as the daemon had it before its stop
+const BEFORE_STOP = LEDGER_LINES.slice(0, LEDGER_LINES.findIndex((l) => l.includes('"daemon_spawned"')) + 1).join('\n') + '\n';
+
+function replay(fn, ledger) {
+  const root = mkdtempSync(join(tmpdir(), 'budget-13a73b34-'));
+  const was = process.env.HARNESS_TASKS_DIR;
+  process.env.HARNESS_TASKS_DIR = root;
+  try {
+    const dir = join(root, RUN);
+    mkdirSync(join(dir, 'drivers'), { recursive: true });
+    writeFileSync(join(dir, 'drivers', 'S.stream.jsonl'), fixText('S.stream.jsonl'));
+    for (const rel of Object.keys(FOREIGN)) {
+      const [id, file] = rel.split('/');
+      mkdirSync(join(dir, 'worktrees', 'S', 'tmp', 'card182', 'tasks', id, 'drivers'), { recursive: true });
+      writeFileSync(join(dir, 'worktrees', 'S', 'tmp', 'card182', 'tasks', id, 'drivers', file), fixText('foreign', rel));
+    }
+    writeFileSync(join(dir, 'ledger.jsonl'), ledger);
+    const task = { run_id: RUN, cwd: root, size: 'S', nodes: [], created_at: Date.now() - 600000, team: { opts: { budget_usd: 50 } } };
+    return fn({ dir, task });
+  } finally {
+    if (was === undefined) delete process.env.HARNESS_TASKS_DIR; else process.env.HARNESS_TASKS_DIR = was;
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+test('E-13a73b34 fixture is pinned: ledger, five foreign streams, a result-less S stream of three lines', () => {
+  assert.equal(createHash('sha256').update(LEDGER_FIX).digest('hex'), 'a705576d122481bc384a345d8857a8388bd15eca14ffa1a0e932b40394440653');
+  for (const [rel, sha] of Object.entries(FOREIGN)) assert.equal(createHash('sha256').update(fixText('foreign', rel)).digest('hex'), sha, rel);
+  const s = fixText('S.stream.jsonl');
+  assert.equal(s.split('\n').length, 4);
+  assert.ok(s.endsWith('\n'));
+  assert.ok(!s.includes('"result"'));
+});
+
+test('E-13a73b34: the task figure counts its own S stream only, not the demo streams under its worktree', () => {
+  replay(({ dir, task }) => {
+    const f = taskFigure(dir, task);
+    // 8.4829 priced x DEFAULT_UPLIFT.S (1.32, uncalibrated: no finished S session) = 11.197; the 10% band
+    // around the exact 11.8707 depends on that constant; spend < 50 is the hard bar.
+    assert.ok(f.spend < 50, String(f.spend));
+    assert.ok(Math.abs(f.spend - 11.8707) / 11.8707 < 0.1, String(f.spend));
+    assert.deepEqual(Object.keys(costByStage(f.live)), ['S']);
+  }, BEFORE_STOP);
+});
+
+test('E-13a73b34: budgetStatus is under budget and enforceBudget writes no budget_warning or budget_stopped', () => {
+  replay(({ dir, task }) => {
+    const s = mod.budgetStatus(task);
+    assert.equal(s.over, false);
+    assert.ok(s.pct < 1, String(s.pct));
+    mod.enforceBudget(task);
+    const evs = ledgerOf(dir).map((e) => e.event);
+    assert.ok(!evs.includes('budget_stopped'));
+    assert.ok(!evs.includes('budget_warning'));
+  }, BEFORE_STOP);
+});
+
+test('E-13a73b34 control: the recursive walk (bench workspaces) reproduces the ledger\'s spend_at_kill', () => {
+  replay(({ dir }) => {
+    const c = collectDriverCosts(dir);
+    assert.ok(Math.abs(c.cost_usd - KILLED) < 1, `${c.cost_usd} vs ${KILLED}`);
+  }, BEFORE_STOP);
+});
+
+test('E-13a73b34: the full ledger with its estimated cost_recorded does not raise the figure', () => {
+  replay(({ dir, task }) => {
+    assert.ok(taskFigure(dir, task).spend < 50);
+  }, LEDGER_FIX);
 });

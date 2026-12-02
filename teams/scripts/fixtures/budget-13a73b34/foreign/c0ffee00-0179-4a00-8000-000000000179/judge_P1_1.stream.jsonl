@@ -1,0 +1,2 @@
+{"type":"system","subtype":"init","model":"claude-sonnet-4-5","session_id":"abcdef12"}
+{"type":"assistant","message":{"id":"j1","model":"claude-sonnet-4-5","content":[{"type":"tool_use","id":"jr1","name":"Read","input":{"file_path":"/work/teams/a.mjs"}}],"usage":{"input_tokens":1200,"output_tokens":300}}}

@@ -1,0 +1,5 @@
+{"type":"system","subtype":"init","model":"claude-opus-4-1","session_id":"abcdef12"}
+{"type":"assistant","message":{"id":"b1","model":"claude-opus-4-1","content":[{"type":"tool_use","id":"ag1","name":"Agent","input":{"subagent_type":"reviewer","prompt":"review"}}],"usage":{"input_tokens":1200,"output_tokens":300}}}
+{"type":"assistant","message":{"id":"b2","model":"claude-opus-4-1","content":[{"type":"tool_use","id":"ag2","name":"Agent","input":{"subagent_type":"helper","model":"sonnet","prompt":"help"}}],"usage":{"input_tokens":1200,"output_tokens":300}}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"ag2","content":"ok"}]}}
+{"type":"assistant","message":{"id":"b3","model":"claude-opus-4-1","content":[{"type":"tool_use","id":"bx1","name":"Bash","input":{"command":"cd /work/teams && claude plugin test ."}}],"usage":{"input_tokens":1200,"output_tokens":300}}}
