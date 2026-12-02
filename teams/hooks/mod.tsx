@@ -4,8 +4,9 @@ import type { EngineInterface, Register } from 'claude-code'
 import type { Dash, DecisionsPayload, ReportPayload, StatusInfo, SummaryTask, SummaryTaskEntry, TeamsEvent, TeamsView } from '../types'
 import { HOME, askBandShown, carriesInput, escRoute, fallbackSelection, levelOf, pageEsc, pageKey, pageStep, paneSlash, reconcileEpic, selectedOf, statusAnswer } from './pane'
 import type { Page, PageKey, PageNav, RowRef, StepCtx, StepResult } from './pane'
-import { HOME_PLANS, PAGE_ROWS, PHASE_KEYS, clipLine, clipText, stepKeyAt, clipWords, crumbFit, costText, entryLines, epicElapsed, floorRows, footerPlan, KEYS_CHROME, homeHeader, homeRows, isEnded, logLines, needsOf, pageLines, phaseModel, plain, renderLines, rowIdsOf, since, storyGrid, storyLabel, storyNow, storyReportLines, storyRows, storyThreads, storyTop, width, windowItems, windowOf } from './teams-draw'
-import type { DecisionX, Line, PageOpts, PageRow, PhaseEntry, PhaseItem, StoryPayload, StoryReport } from './teams-draw'
+import { chartKind, packageSvg, timelineModel, timelineRaster, timelineSvg } from './teams-chart'
+import { HOME_PLANS, PAGE_ROWS, PHASE_KEYS, TINT, epicState, floorSummary, phaseSummary, rowTone, clipLine, clipText, stepKeyAt, clipWords, crumbFit, costText, entryLines, epicElapsed, floorRows, footerPlan, KEYS_CHROME, homeHeader, homeRows, isEnded, logLines, needsOf, pageLines, phaseModel, plain, renderLines, rowIdsOf, since, storyGrid, storyLabel, storyNow, storyReportLines, storyRows, storyThreads, storyTop, width, windowItems, windowOf } from './teams-draw'
+import type { DecisionX, Line, PageOpts, PageRow, PhaseEntry, PhaseItem, StoryPayload, StoryReport, Tone } from './teams-draw'
 
 // the person's unread message rows (view-bus.mjs `unread.notice`, listed as status `notices`): `text` is the band row, already clipped by the
 // engine. Absent = none. Widened here because ../types is not this package's to edit.
@@ -120,6 +121,9 @@ const en = {
   // (F2.page.floor -> f2PageFloor; pane.ts f2Key does it for a key the engine sends, e.g. F2.log.*). Families: page, phase.name, rail,
   // crumb, hint, home, fold, row, phase, story, log, report, answer, btn, flag, foot, floor.
   f2PageFloor: 'FLOOR', f2PageLog: 'Log', f2PageReport: 'Report',
+  // the charts of FLOOR and PHASE (teams-chart.ts): cost is per Phase, never finer
+  chartCostByPhase: 'cost by Phase', chartTimeline: 'Timeline', chartPackages: 'Packages', chartTotal: 'recorded {usd}', chartByPhase: 'by Phase', chartProgress: 'progress', chartCost: 'cost',
+  chartGranularity: 'cost is per Phase, not finer', chartMore: '+{k} more', chartShare: '{pct}% of cost',
   f2PhaseNamePlan: 'Plan', f2PhaseNameBuild: 'Build', f2PhaseNameIntegrate: 'Integrate', f2PhaseNameQa: 'QA', f2PhaseNameGate: 'Gate', f2PhaseNameReport: 'Report',
   f2RailIntegrate: 'Integ', f2RailReport: 'Rep', f2CrumbStory: 'STORY {id}', f2HintNoFlag: 'No ⚑ waiting',
   f2HomeDrivers: 'drivers {n}/{max} · load {l}/{max} (machine-wide)',
@@ -209,6 +213,8 @@ export const STRINGS: Record<'en' | 'ko', Record<keyof typeof en, string>> = {
     laneRunning: '진행 중', laneYou: '내 차례', lanePending: '대기', laneDone: '완료',
     langMarker: 'l {lang}', langEN: 'EN', langKR: 'KR',
     f2PageFloor: 'FLOOR', f2PageLog: 'Log', f2PageReport: 'Report',
+    chartCostByPhase: 'Phase별 비용', chartTimeline: '타임라인', chartPackages: '패키지', chartTotal: '기록 {usd}', chartByPhase: 'Phase별', chartProgress: '진행', chartCost: '비용',
+    chartGranularity: '비용은 Phase 단위, 더 잘게는 없음', chartMore: '+{k}개 더', chartShare: '비용의 {pct}%',
     f2PhaseNamePlan: 'Plan', f2PhaseNameBuild: 'Build', f2PhaseNameIntegrate: 'Integrate', f2PhaseNameQa: 'QA', f2PhaseNameGate: 'Gate', f2PhaseNameReport: 'Report',
     f2RailIntegrate: 'Integ', f2RailReport: 'Rep', f2CrumbStory: 'STORY {id}', f2HintNoFlag: '대기 중인 ⚑ 없음',
     f2HomeDrivers: 'drivers {n}/{max} · load {l}/{max} (머신 전체)',
@@ -918,9 +924,23 @@ export const register: Register = on => {
     return { value: undefined } as never
   }).catch(($, e, next) => next(e))
 
+  // the narrowest the terminal's timeline strip is drawn (cells): under it the labels would be cut, so the card stands alone
+  const RASTER_MIN = 40
+
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const ui = $.ui.resolve(e)
     const { Box, Button, Input, Markdown, Text } = ui
+    // rich parts only where this surface's table really carries them (chartKind chooses). The host completes every table with a
+    // stand-in for the elements the surface lacks, which draws a bare Box, so a table has one when its constructor makes that element.
+    type Make = (p: Record<string, unknown>) => { type?: string }
+    const { Svg, Raster } = ui as unknown as { Svg: Make; Raster: Make }
+    const carries = (name: string, make: Make): boolean => {
+      try {
+        return make({ source: '<svg xmlns="http://www.w3.org/2000/svg"/>', alt: '-', key: 'probe', columns: 1, rows: 1, cells: '' }).type === name
+      } catch {
+        return false
+      }
+    }
     const lang$ = await read($, lang)
     const s = (key: keyof typeof en, vars?: Record<string, string | number>) => fmt(STRINGS[lang$][key], vars, key)
     // an engine word by its key: the table's word, else the raw value the engine sent (fail open)
@@ -1139,6 +1159,36 @@ export const register: Register = on => {
     const crumbEl = <Text wrap="truncate-end"><Text dimColor>{`${fittedCrumbs.slice(0, -1).join(' › ')} › `}</Text><Text bold>{fittedCrumbs[fittedCrumbs.length - 1]}</Text></Text>
     const rule = (k: string) => renderLines(ui, [[{ t: '─'.repeat(inner), dim: true }]], k)
 
+    // FLOOR and PHASE: a round card in the EPIC's (or Phase's) tone, then the chart the surface's own table allows
+    const summaryCard = (lines: readonly Line[], tone: Tone) => (
+      <Box flexDirection="column" borderStyle="round" borderColor={tone === 'dim' ? undefined : tone} borderDimColor={tone === 'dim' || tone === 'inactive'} paddingX={1}>
+        {renderLines(ui, lines, 'card')}
+      </Box>
+    )
+    // Svg where the table has it (desktop, mobile, vscode), a 2-row Raster on the terminal, nothing extra elsewhere (the card holds the
+    // numbers). The Raster goes first when the pane is short: it needs the card, its 2 rows and 3 selectable rows beside the pane's own
+    // 5 (borders, crumb, rule, footer); the card stays.
+    const chartsOf = (t: PhaseEntry, highlight: number | null, cardRows: number, at: 'floor' | 'phase') => {
+      const kind = chartKind({ Svg: carries('Svg', Svg) ? Svg : undefined, Raster: carries('Raster', Raster) ? Raster : undefined })
+      if (kind === 'text') return null
+      const model = timelineModel(t, say, rowTone)
+      if (kind === 'svg') {
+        const tl = timelineSvg(model, { say, ...(highlight === null ? {} : { highlight }) })
+        const pk = at === 'floor' ? packageSvg(t, say) : null
+        return (
+          <Box flexDirection="column">
+            <Svg key="timeline" source={tl.source} alt={tl.alt} />
+            {pk !== null && <Svg key="packages" source={pk.source} alt={pk.alt} />}
+          </Box>
+        )
+      }
+      const rowsLeft = e.props.scroll?.bodyRows ?? Infinity
+      // a narrow pane has no room for the Phase labels: the card alone then
+      if (rowsLeft < 5 + cardRows + 2 + 2 + 3 || inner - 4 < RASTER_MIN) return null
+      // indented by the card's border and padding, as wide as the card's content: first cell on its first text column, last on its right edge
+      return <Box marginLeft={2}><Raster {...timelineRaster(model, Math.max(8, inner - 4))} /></Box>
+    }
+
     let body
     if (pg.name === 'HOME') {
       const lines = pageLines(rows, sel, inner, HOME_PLANS)
@@ -1173,8 +1223,16 @@ export const register: Register = on => {
     } else {
       let page$
       if (entry === undefined) page$ = <Text dimColor>{s('loading')}</Text>
-      else if (pg.name === 'FLOOR') page$ = <Box flexDirection="column" borderStyle="single" borderDimColor paddingX={1}>{buttonRows(pageLines(rows, sel, inner - 4, HOME_PLANS), rows)}</Box>
-      else if (pg.name === 'PHASE') {
+      else if (pg.name === 'FLOOR') {
+        const lines = floorSummary(entry, say, inner - 4, now)
+        page$ = (
+          <Box flexDirection="column">
+            {summaryCard(lines, TINT[epicState(entry)])}
+            {chartsOf(entry, null, lines.length, 'floor')}
+            <Box flexDirection="column" borderStyle="single" borderDimColor paddingX={1}>{buttonRows(pageLines(rows, sel, inner - 4, HOME_PLANS), rows)}</Box>
+          </Box>
+        )
+      } else if (pg.name === 'PHASE') {
         // Running, Handed over and Decisions: each worker, hand-off and decision a Button; the window keeps the selected row in view
         const items = phaseOf(sel) ?? []
         const at = items.findIndex(i => i.row !== undefined && i.row.id === sel)
@@ -1187,8 +1245,21 @@ export const register: Register = on => {
           if (last !== undefined && last.section === i.section) last.at.push(n)
           else groups.push({ section: i.section, at: [n] })
         })
+        const phaseNo = PHASE_KEYS.indexOf(phaseKey) + 1
+        const own = phaseSummary(entry, phaseKey, say, inner - 4)
+        // a size-S entry has no step for some Phases (Integrate, QA): the card then names the Phase, never blank
+        const cardLines: Line[] = own.length > 0 ? own : [[{ t: `${phaseNo} ${say(`f2PhaseName${cap(phaseKey)}`)}`, dim: true }]]
+        // the Phase's segment(s): an L timeline has one per Phase; a size-S one has a step per segment (steps[].phase), two for Phase 2
+        const segs = timelineModel(entry, say, rowTone).segs
+        const own$ = entry.steps !== undefined
+          ? entry.steps.flatMap((st, i) => (st.phase === phaseNo && segs[i] !== undefined ? [i] : []))
+          : segs.flatMap((g, i) => (g.key === phaseKey ? [i] : []))
+        const ownSegs = own$.map(i => segs[i]!)
+        const pTone: Tone = (ownSegs.find(g => g.state === 'running' || g.state === 'failed') ?? ownSegs[0])?.tone ?? 'inactive'
         page$ = (
           <Box flexDirection="column">
+            {summaryCard(cardLines, pTone)}
+            {chartsOf(entry, own$.length > 0 ? own$[0]! + 1 : null, cardLines.length, 'phase')}
             {groups.map(g => (g.section === 'counts'
               ? <Box key={`g${g.at[0]}`} flexDirection="column">{g.at.map(n => item$(shown[n]!, n))}</Box>
               : <Box key={`g${g.at[0]}`} flexDirection="column" borderStyle="single" borderDimColor paddingX={1}>{g.at.map(n => item$(shown[n]!, n))}</Box>))}

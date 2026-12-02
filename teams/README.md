@@ -426,6 +426,21 @@ The Home tab on the terminal (fictional data): at a glance, how far the EPIC is,
 ![pane-home-app](docs/images/pane-home-app.png)
 The same Home tab as drawn on desktop, mobile and vscode: the pipeline fans out from Build to each package and folds back into Integrate, the lanes are cards, the waiting question is highlighted. Rendered from the board this surface receives; not yet seen in the Claude desktop app itself.
 
+![pane-floor](docs/images/pane-floor.png)
+The FLOOR page on the terminal (fictional data): each EPIC is a boxed card with STORY progress, elapsed time and cost, a progress sparkline and a cost sparkline by Phase beside the recorded total, and a STORY strip by state. Rows and bars are coloured by state; a tall, wide pane adds the timeline strip.
+
+![pane-floor-110](docs/images/pane-floor-110.png)
+The same FLOOR page at 110 columns: the card keeps its three lines and the strip narrows with it; text that no longer fits ends in `…`.
+
+![pane-phase](docs/images/pane-phase.png)
+The PHASE page you reach by selecting a FLOOR row: one row per Phase with a bar, wall time, cost and share, then the sections in boxes. It refreshes by itself as the ledger changes.
+
+![pane-phase-110](docs/images/pane-phase-110.png)
+The same PHASE page at 110 columns, columns still aligned.
+
+![pane-floor-app](docs/images/pane-floor-app.png)
+The timeline and the packages chart as drawn where the surface carries an Svg (desktop, mobile, vscode); the terminal draws the same facts with a strip and text. Rendered from the Svg this surface receives; not yet seen in the Claude desktop app itself.
+
 ![status-teams](docs/images/status-teams.png)
 The Teams tab: who is working on what right now, per team and card, with the stage rail and progress.
 

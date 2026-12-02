@@ -4,6 +4,7 @@ import type { On } from 'claude-code'
 
 import { frame, draw, cells } from './demo-frames.ts'
 import { STRINGS, SUBJECT_KEY } from './mod'
+import { chartKind } from './teams-chart'
 import { ALLOW, hangulIn, latinOutside } from './lang-allow'
 import { STORY_LOG_KEYS } from '../scripts/lib/view-events.mjs'
 import * as ACC from '../scripts/fixtures/pane-accuracy.mjs'
@@ -356,7 +357,7 @@ const visible = (tree: unknown): string => {
     if (n === null || n === undefined || n === false) return
     if (typeof n === 'string' || typeof n === 'number') return void out.push(String(n))
     if (Array.isArray(n)) return void n.forEach(walk)
-    if (n.type === 'Svg') return
+    if (n.type === 'Svg' || n.type === 'Raster') return
     if (n.type === 'Button') out.push(String(n.props?.label ?? ''))
     else if (n.type === 'Input') out.push(String(n.props?.placeholder ?? ''))
     else if (n.type === 'Markdown' || n.type === 'Code') out.push(String(n.props?.text ?? n.props?.source ?? ''))
@@ -3416,14 +3417,16 @@ test('PHASE: a task.decisions entry tagged qa is not on the Plan page', async ($
 
 test('PHASE: the Phase\'s own counts (working, needs you, stalled, decisions) are drawn from phases[] when present', async ($, on) => {
   const withCounts = await homeLines($, on, 190, PAGES_FIXTURE(), 'terminal', undefined, { page: PHASE_BUILD })
-  expect(withCounts.lines[2]).toMatch(/^ +2 working · ⚑ 1 · ⏸ 1 · decisions 1$/)
+  // card 182: the summary card and the chart come first, so the counts line is found, not indexed
+  expect(withCounts.lines.some(l => /^ +2 working · ⚑ 1 · ⏸ 1 · decisions 1$/.test(l))).toBe(true)
 })
 
 test('PHASE: with no phases[] from the engine no count is drawn for the Phase', async ($, on) => {
   const bare = await homeLines($, on, 190, PAGES_FIXTURE({ tasks: P_TASKS({ phases: undefined }) }), 'terminal', undefined, { page: PHASE_BUILD })
   expect(bare.lines.join('\n')).not.toMatch(/decisions \d|working · /)
-  expect(bare.lines[2]).toMatch(/^┌─+┐$/) // card 182: the Running section's box, its head on the next line
-  expect(bare.lines[3]).toContain('Running')
+  const top = bare.lines.findIndex(l => /^┌─+┐$/.test(l)) // card 182: the Running section's box (the card above it is round), its head on the next line
+  expect(top).toBeGreaterThan(2)
+  expect(bare.lines[top + 1]).toContain('Running')
 })
 
 test('PHASE: the rows are drawn through keys; w and s move the selected row, the window follows it, stopping at both ends', async ($, on) => {
@@ -3612,11 +3615,13 @@ test('PHASE thread in English keeps the engine words: the person as human, size 
 for (const surface of SURFACES) {
   for (const page of [HOME_PAGE, FLOOR_PAGE, { name: 'PHASE', epic: 'tA', story: null, phase: 2 }, { name: 'STORY', epic: 'tA', story: 'S3', phase: null }, { name: 'LOG', epic: 'tA', story: 'S3', phase: null },
     { name: 'STORY_REPORT', epic: 'tA', story: 'S3', phase: null }, { name: 'EPIC_REPORT', epic: 'tA', story: null, phase: null }]) {
-    test(`${surface}: ${page.name} mounts with Box, Text and Button only (Input behind the surface check), a breadcrumb or header on line 1`, async ($, on) => {
+    test(`${surface}: ${page.name} mounts with Box, Text and Button (charts only on FLOOR and PHASE; Input behind the surface check), a breadcrumb or header on line 1`, async ($, on) => {
       await seeded($, on, P_FIXTURE(), surface, undefined, { epic: 'tA', page })
       const ui = await pane($, surface)
       const tree = JSON.stringify(await ui.drawn())
-      for (const bad of ['"type":"Select"', '"type":"Client"', '"type":"Svg"', '"type":"Raster"', '"type":"Image"']) expect(tree).not.toContain(bad)
+      // card 182 U3: FLOOR and PHASE carry Svg or Raster (their own tests below); every other page keeps the full ban
+      const charted = page.name === 'FLOOR' || page.name === 'PHASE'
+      for (const bad of ['"type":"Select"', '"type":"Client"', '"type":"Image"', ...(charted ? [] : ['"type":"Svg"', '"type":"Raster"'])]) expect(tree).not.toContain(bad)
       expect((await ui.findAll({ type: 'Input' })).length).toBe(carriesInput(surface) ? 1 : 0)
       const text = visible(await ui.drawn())
       expect(text).toContain(page.name === 'HOME' ? 'teams' : 'Cancel payment API')
@@ -4588,7 +4593,8 @@ for (const lang of [undefined, 'korean'] as const) {
         const ko = lang !== undefined
         const { lines } = await homeLines($, on, cols, S_FLOOR(), surface, lang, { page: FLOOR_PAGE })
         sound(lines, cols)
-        const text = lines.slice(0, -1).join('\n') // the footer's "Phase detail" key hint is not a row
+        // the footer's "Phase detail" key hint is not a row; nor is the `[svg] alt` line the demo frame prints for a chart (its alt names Phases)
+        const text = lines.slice(0, -1).filter(l => !l.startsWith('[svg] ')).join('\n')
         const test_ =lines.find(l => l.includes(ko ? '테스트' : 'Test'))!
         expect(test_).toContain('3/5')
         expect(lines[0]).toContain(ko ? '테스트 · 3/5' : 'Test · 3/5')
@@ -4748,7 +4754,8 @@ for (const c of W110_CASES) {
             for (const w of lang === 'en' ? ['Plan', 'Implement', 'Test', 'Gate', 'Report'] : ['계획', '구현', '테스트', '게이트', '보고']) expect(body).toMatch(wholeName(w))
             expect(lines[0]).toContain(lang === 'en' ? 'Test · 3/5' : '테스트 · 3/5')
             expect(lines[0]).toContain('$1.20')
-            const report = row(lang === 'en' ? /(^|\s)Report( |$)/ : /(^|\s)보고( |$)/)!
+            // (card 182) a row of the Phase box, not the timeline strip above it that names the same steps
+            const report = lines.find(l => l.includes('│') && (lang === 'en' ? /(^|\s)Report( |$)/ : /(^|\s)보고( |$)/).test(l))!
             expect(report).toContain(t.f2FloorReportHintS)
             expect(report).not.toContain('EPIC')
           }
@@ -4771,7 +4778,10 @@ for (const c of W110_CASES) {
           // (card 182) the FLOOR and PHASE section boxes fill the pane (sound() below holds them to cols - 4); the STORY page has no boxes
           const boxed = /FLOOR|PHASE/.test(c.size)
           // box lines fill the frame body (cols - 4); every other line (header, counts, footer, the whole STORY page) keeps cols - 8
-          for (const l of lines) expect(width(l)).toBeLessThanOrEqual(LIVE[term] - (boxed && /^\s*[┌│└├╭╰╔║╚]/.test(l) ? 4 : 8))
+          // (card 182) the demo frame prints an Svg as one `[svg] alt` line the width of the frame body, like a box line
+          // the 2 rows of a Raster strip sit in the card's content column, so they fill the frame body like the box lines beside them
+          const cardEnd = lines.findIndex(l => /^[╰└]/.test(l))
+          lines.forEach((l, i) => expect(width(l)).toBeLessThanOrEqual(LIVE[term] - (boxed && (/^\s*[┌│└├╭╰╔║╚]/.test(l) || l.startsWith('[svg] ') || (boxed && surface === 'terminal' && cardEnd >= 0 && (i === cardEnd + 1 || i === cardEnd + 2))) ? 4 : 8)))
           sound(lines, LIVE[term])
         })
       }
@@ -5671,7 +5681,11 @@ test('F5-AC-12: a capacity-parked task held by a person says held plus paused: p
     return out
   }
   // the section boxes, not the pane root (the root carries a borderColor)
-  const nested = (tree: any) => all(tree, n => n.type === 'Box' && n.props?.borderStyle !== undefined && n.props?.borderColor === undefined)
+  const nested = (tree: any) => all(tree, n => n.type === 'Box' && n.props?.borderStyle !== undefined && n.props?.borderStyle !== 'round' && n.props?.borderColor === undefined)
+  // the summary card (round border, tone colour) and the charts: Svg / Raster nodes
+  const cardOf = (tree: any) => all(tree, n => n !== tree && n.type === 'Box' && n.props?.borderStyle === 'round')
+  const richOf = (tree: any, type: 'Svg' | 'Raster') => all(tree, n => n.type === type)
+  const BANNED = ['Image', 'Client', 'Select', 'Progress']
   const textOfKids = (n: any): string => (typeof n === 'string' ? n : (n.children ?? []).map(textOfKids).join(''))
   const keyOf = (n: any): string => String(n.props?.key ?? n.key)
   const buttonOf = (tree: any, key: string) => all(tree, n => n.type === 'Button' && keyOf(n) === key)[0]!
@@ -5679,19 +5693,39 @@ test('F5-AC-12: a capacity-parked task held by a person says held plus paused: p
   const column = (...children: any[]) => ({ type: 'Box', props: { flexDirection: 'column' }, children }) as never
 
   for (const surface of SURFACES) {
-    test(`card 182 U3 ${surface}: FLOOR draws one bordered Box holding the 6 Phase Buttons, label = children text`, async ($, on) => {
+    // card 182 U3 (second pass): a round summary card first, the chart the surface's table allows, then the same Phase-row box
+    const charts = (tree: any) => {
+      if (surface === 'terminal') {
+        expect(richOf(tree, 'Raster').length).toBe(1)
+        expect(richOf(tree, 'Svg')).toEqual([])
+      } else {
+        const svgs = richOf(tree, 'Svg')
+        expect(svgs.length).toBeGreaterThanOrEqual(1)
+        for (const s of svgs) {
+          expect(String(s.props.alt).length).toBeGreaterThan(0)
+          expect(String(s.props.source).startsWith('<svg')).toBe(true)
+        }
+        expect(richOf(tree, 'Raster')).toEqual([])
+      }
+      expect(all(tree, n => BANNED.includes(n.type))).toEqual([])
+    }
+
+    test(`card 182 U3 ${surface}: FLOOR draws the summary card, the surface's chart, then one bordered Box holding the 6 Phase Buttons`, async ($, on) => {
       await accSeed($, on, surface, { page: accPage('FLOOR') })
       const ui = await atCols($, surface, 190)
       const tree = (await ui.drawn()) as any
       const boxes = nested(tree)
       expect(boxes.length).toBe(1)
+      expect(cardOf(tree).length).toBe(1)
+      expect(visible(tree)).toContain('STORY 0/2')
       const buttons = all(boxes[0], n => n.type === 'Button')
       expect(buttons.map(keyOf)).toEqual(['p:1', 'p:2', 'p:3', 'p:4', 'p:5', 'p:6'])
       for (const b of buttons) expect(textOfKids(b)).toBe(b.props.label)
-      expect(all(tree, n => ['Progress', 'Svg', 'Client'].includes(n.type))).toEqual([])
+      expect(all(tree, n => n.type === 'Button').length).toBeGreaterThanOrEqual(6)
+      charts(tree)
     })
 
-    test(`card 182 U3 ${surface}: PHASE draws one bordered Box per non-empty section`, async ($, on) => {
+    test(`card 182 U3 ${surface}: PHASE draws the summary card, the chart, then one bordered Box per non-empty section`, async ($, on) => {
       await accSeed($, on, surface, { page: accPage('PHASE', { phase: 2 }) })
       const ui = await atCols($, surface, 190)
       const tree = (await ui.drawn()) as any
@@ -5700,9 +5734,99 @@ test('F5-AC-12: a capacity-parked task held by a person says held plus paused: p
       expect(textOfKids(boxes[0])).toContain('Running')
       expect(textOfKids(boxes[1])).toContain('Handed over')
       expect(textOfKids(boxes[2])).toContain('Decisions')
-      expect(all(tree, n => ['Progress', 'Svg', 'Client'].includes(n.type))).toEqual([])
+      expect(cardOf(tree).length).toBe(1)
+      expect(visible(tree)).toContain('2 Build')
+      charts(tree)
     })
   }
+
+  // the Raster needs the card, 2 rows and 3 selectable rows beside the pane's 5 chrome rows; a short pane drops it first and keeps the card
+  const heightAt = async ($: Engine, bodyRows: number) => {
+    const ui = await $.ui.mount({ plugin: 'teams', surface: 'terminal', component: 'Pane', requestId: 'teams-status', props: { title: 'Teams', isFocused: false, bodyColumns: 186, placement: 'dock', scroll: { offset: 0, bodyRows } } } as never)
+    const tree = await ui.drawn()
+    await ui.unmount()
+    return tree
+  }
+  // the Raster strip lines up with the card above it: first cell on the card's first text column, last on its content right edge
+  for (const cols of [190, 110]) {
+    test(`card 182 U1 FLOOR at ${cols}: the Raster starts at the card's content column and ends at its content right edge`, async ($, on) => {
+      await accSeed($, on, 'terminal', { page: accPage('FLOOR') })
+      const ui = await $.ui.mount({ plugin: 'teams', surface: 'terminal', component: 'Pane', requestId: 'teams-status', props: { title: 'Teams', isFocused: false, bodyColumns: cols - 4, placement: 'dock', scroll: { offset: 0, bodyRows: 40 } } } as never)
+      const tree = (await ui.drawn()) as any
+      const lines = frame(tree, 'Teams', cols).map(l => l.replace(/\x1b\[[0-9;]*m/g, ''))
+      await ui.unmount()
+      // the pane's own border sits at column 0; the card's is the first one further in
+      const top = lines.findIndex(l => l.indexOf('╭') > 0)
+      const bottom = lines.findIndex(l => l.indexOf('╰') > 0)
+      expect(top).toBeGreaterThanOrEqual(0)
+      expect(bottom).toBeGreaterThan(top)
+      const first = lines[top + 1]!.indexOf('STORY')
+      const left = lines[top]!.indexOf('╭')
+      const right = lines[top]!.lastIndexOf('╮')
+      // the card's first text column is its border plus one padding cell
+      expect(first).toBe(left + 2)
+      // the strip's second row is all glyphs, so its first and last non-blank cells are the Raster's first and last
+      // (the pane's own border is the first and the last character of a line)
+      // the demo frame clips a grid to its body, so the Raster's own width is checked unclipped: the card's content width
+      // live, the card is as wide as the lines floorSummary cuts to (body - 4 inner, border and padding inside): the strip is that wide
+      expect(Number(richOf(tree, 'Raster')[0].props.columns)).toBe(cols - 12)
+      const strip = lines[bottom + 2]!.slice(1, -1)
+      expect(strip.search(/\S/) + 1).toBe(first)
+      expect(strip.trimEnd().length).toBe(first - 1 + cols - 12)
+      expect(right).toBeGreaterThan(first)
+    })
+  }
+  for (const name of ['FLOOR', 'PHASE'] as const) {
+    test(`card 182 U3 ${name}: a tall pane (40 rows) draws the Raster, a short one (12 rows) drops it and keeps the card text`, async ($, on) => {
+      await accSeed($, on, 'terminal', { page: name === 'FLOOR' ? accPage('FLOOR') : accPage('PHASE', { phase: 2 }) })
+      const tall = (await heightAt($, 40)) as any
+      expect(richOf(tall, 'Raster').length).toBe(1)
+      const short = (await heightAt($, 12)) as any
+      expect(richOf(short, 'Raster')).toEqual([])
+      expect(cardOf(short).length).toBe(1)
+      expect(visible(short)).toContain(name === 'FLOOR' ? 'STORY 0/2' : '2 Build')
+      // the selectable rows are the same either way
+      expect(all(short, n => n.type === 'Button').map(keyOf)).toEqual(all(tall, n => n.type === 'Button').map(keyOf))
+    })
+  }
+
+  // a size-S entry: one timeline segment per step (plan, implement, test, gate, report = Phases 1, 2, 2, 5, 6)
+  const sData = (states: string[]): Data => {
+    const d = ACC_DATA() as any
+    const steps = ['plan', 'implement', 'test', 'gate', 'report'].map((key, i) => ({ key, state: states[i], phase: [1, 2, 2, 5, 6][i], acting: 0, you: 0, stalled: 0 }))
+    d.tasks = [{ ...d.tasks[0], hold: null, steps }, ...d.tasks.slice(1)]
+    return d
+  }
+  // the index of the one segment rect drawn with the white outline, among the timeline's segment rects
+  const litSeg = (tree: any) => {
+    const src = String(richOf(tree, 'Svg')[0].props.source)
+    const rects = src.match(/<rect x="[^"]+" y="28"[^>]*>/g) ?? []
+    expect(rects.filter(r => r.includes('stroke="#ffffff"')).length).toBe(1)
+    return rects.findIndex(r => r.includes('stroke="#ffffff"'))
+  }
+  for (const [phase, lit] of [[5, 3], [6, 4], [2, 1]] as const) {
+    test(`card 182 U3 size S: PHASE ${phase} lights the ${['Plan', 'Implement', 'Test', 'Gate', 'Report'][lit]} segment`, async ($, on) => {
+      await accSeed($, on, 'desktop', { page: accPage('PHASE', { phase }) }, undefined, sData(['done', 'running', 'pending', 'pending', 'pending']))
+      const tree = (await (await atCols($, 'desktop', 190)).drawn()) as any
+      expect(litSeg(tree)).toBe(lit)
+    })
+  }
+  for (const [phase, states, tone] of [
+    [2, ['done', 'running', 'pending', 'pending', 'pending'], 'claude'],
+    [2, ['done', 'failed', 'pending', 'pending', 'pending'], 'error'],
+    [5, ['done', 'done', 'done', 'running', 'pending'], 'claude'],
+  ] as const) {
+    test(`card 182 U3 size S: the PHASE ${phase} card border is ${tone} for steps ${states.join('/')}`, async ($, on) => {
+      await accSeed($, on, 'desktop', { page: accPage('PHASE', { phase }) }, undefined, sData([...states]))
+      expect(cardOf((await (await atCols($, 'desktop', 190)).drawn()) as any)[0].props.borderColor).toBe(tone)
+    })
+  }
+
+  test('card 182 U3: the chart is chosen by the table (Svg, else Raster, else text), never by the surface name', () => {
+    expect(chartKind({})).toBe('text')
+    expect(chartKind({ Raster: 1 })).toBe('raster')
+    expect(chartKind({ Svg: 1, Raster: 1 })).toBe('svg')
+  })
 
   for (const cols of [190, 110]) {
     for (const name of ['FLOOR', 'PHASE'] as const) {
@@ -5832,9 +5956,22 @@ test('F5-AC-12: a capacity-parked task held by a person says held plus paused: p
   const fixture = (): Data => {
     const d = ACC_DATA() as any
     const phase = (key: string, you = 0) => ({ key, workers: key === 'build' ? 2 : 0, acting: 0, you, stalled: 0, idle: 0, done: key === 'build' ? 1 : 0, stories: 0, roles: {}, decisions: key === 'build' ? 2 : 0 })
-    d.tasks = [{ ...d.tasks[0], hold: { reason: 'later', since: 1, by: 'person' }, stages: stages.map((key, i) => ({ key, state: states[i] })), phases: stages.map(k => phase(k, k === 'integrate' ? 1 : 0)) }, ...d.tasks.slice(1)]
+    // the ledger's per-Phase cost and wall time, and STORYs in mixed states (one title far past any cell)
+    const ledger = [
+      { stage: 'plan', cost_usd: 0.75, retry_cost_usd: 0, wall_ms: 180000 }, { stage: 'build', cost_usd: 3.5, retry_cost_usd: 1.25, wall_ms: 1260000 },
+      { stage: 'integrate', cost_usd: 0.5, retry_cost_usd: 0, wall_ms: 240000 },
+    ]
+    const base = d.tasks[0].items[0]
+    const items = [
+      { ...base, key: 'P1', title: 'Ledger export', state: 'acting' }, { ...base, key: 'P2', title: 'Report page', state: 'done' },
+      { ...base, key: 'P3', title: 'Settings screen', state: 'idle' },
+      { ...base, key: 'P4', title: 'Footer not cleared on any surface and a rather long title that keeps going well past every cell of the pane', state: 'failed' },
+    ]
+    d.tasks = [{ ...d.tasks[0], done: 1, total: 4, items, metrics: { ...d.tasks[0].metrics, stages: ledger }, hold: { reason: 'later', since: 1, by: 'person' }, stages: stages.map((key, i) => ({ key, state: states[i] })), phases: stages.map(k => phase(k, k === 'integrate' ? 1 : 0)) }, ...d.tasks.slice(1)]
     return d
   }
+  const U4_WORDS = ['Settings screen', 'Footer not cleared on any surface and a rather long title that keeps going well past every cell of the pane']
+    .flatMap(w => [w, ...Array.from({ length: Math.max(1, w.length - 3) }, (_, i) => w.slice(0, i + 4))]).sort((a, b) => b.length - a.length)
   const U4_FRAMES = new Map<string, { plain: string[]; ansi: string[] }>()
   for (const [pageName, page] of [['floor', accPage('FLOOR')], ['phase', accPage('PHASE', { phase: 2 })]] as [string, Record<string, unknown>][]) {
     for (const lang of ['en', 'ko'] as const) {
@@ -5859,7 +5996,14 @@ test('F5-AC-12: a capacity-parked task held by a person says held plus paused: p
             expect(build[0]).toContain('░')
           }
           const text = visible(tree)
-          if (lang === 'ko') expect(latinOutside(text, [...ACC_WORDS, ...ACC_CUTS, 'later'])).toEqual([])
+          // the one over-long title ends in a single …, wherever it is shown
+          const longTitle = plainLines.filter(l => l.includes('Footer not cleared'))
+          for (const l of longTitle) {
+            expect(l.split('…').length - 1).toBeLessThanOrEqual(1)
+            // a title cut short of its last word ends in …, never a bare stop
+            if (!l.includes('pane')) expect(l).toMatch(/Footer not cleared[^…]*…/)
+          }
+          if (lang === 'ko') expect(latinOutside(text, [...ACC_WORDS, ...ACC_CUTS, ...U4_WORDS, 'later'])).toEqual([])
         })
       }
     }

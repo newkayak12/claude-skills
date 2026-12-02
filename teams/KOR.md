@@ -421,6 +421,21 @@ STORY 페이지의 Messages 영역(실제 캡처, 가상 저장소): 메시지�
 ![pane-home-app](docs/images/pane-home-app.png)
 데스크톱·모바일·vscode에서 그리는 같은 홈 탭: 파이프라인이 구현에서 패키지마다 갈라졌다가 통합으로 모이고, 레인은 카드로, 기다리는 질문은 강조됩니다. 이 surface가 받는 보드를 렌더한 그림이며, Claude 데스크톱 앱 화면에서는 아직 보지 않았습니다.
 
+![pane-floor](docs/images/pane-floor.png)
+터미널의 FLOOR 페이지(가상 데이터): EPIC마다 상자 카드에 STORY 진행, 경과 시간, 비용과 함께 Phase별 진행 스파크라인(sparkline)·비용 스파크라인이 기록된 합계 옆에 나오고, 그 아래에 상태별 STORY 띠가 있습니다. 행과 막대는 상태별 색이며, 창이 크면 타임라인 띠가 더해집니다.
+
+![pane-floor-110](docs/images/pane-floor-110.png)
+110열의 같은 FLOOR 페이지: 카드는 세 줄을 유지하고 띠는 폭에 맞춰 줄며, 들어가지 않는 글은 `…`로 끝납니다.
+
+![pane-phase](docs/images/pane-phase.png)
+FLOOR에서 행을 골라 들어가는 PHASE 페이지: Phase마다 막대, 걸린 시간, 비용, 비중이 한 줄이고 그 아래 구역은 상자로 나뉩니다. 원장이 바뀌면 저절로 갱신됩니다.
+
+![pane-phase-110](docs/images/pane-phase-110.png)
+110열의 같은 PHASE 페이지, 열은 그대로 맞춰집니다.
+
+![pane-floor-app](docs/images/pane-floor-app.png)
+Svg를 그리는 surface(데스크톱·모바일·vscode)의 타임라인과 패키지 차트이며, 터미널은 같은 내용을 띠와 글자로 그립니다. 이 surface가 받는 Svg를 렌더한 그림이며, Claude 데스크톱 앱 화면에서는 아직 보지 않았습니다.
+
 ![status-teams](docs/images/status-teams.png)
 Teams 탭: 팀과 카드마다 지금 누가 무엇을 하는지, 단계 레일과 진행률.
 

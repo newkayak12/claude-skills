@@ -7,6 +7,7 @@
 import type { Decision, Handoff, Mark, ReportPayload, SummaryItem, SummaryTask, SummaryTaskEntry, SummaryWorker, WorkState } from '../types'
 import { f2Key } from './pane'
 import type { Page, RowRef } from './pane'
+import { sparkGlyphs, timelineModel } from './teams-chart'
 
 export type Tint = 'success' | 'claude' | 'inactive' | 'error' | 'warning' | 'suggestion'
 export type Seg = { t: string; tint?: Tint; dim?: boolean; bold?: boolean }
@@ -473,6 +474,19 @@ export function homeHeader(listed: readonly SummaryTaskEntry[], now: number, say
 // Elapsed and cost are the ledger's per-Phase numbers (metrics.stages), counts come from the engine's phases[]; absent, blank.
 // The name is never cut: at a narrow pane desks, decisions, elapsed and cost drop in that order (HOME_PLANS.phase), the hint last.
 // the Phase bar by D3: done full, pending empty, running done/total of its work (else empty in the running tone)
+// a running Phase's work [done, total]: its own workers, else the EPIC's progress when it is this Phase's (build, qa)
+const ownWork = (t: Pick<SummaryTaskEntry, 'phases' | 'progress' | 'steps'>, key: string): [number, number] => {
+  const pc = t.phases?.find(p => p.key === key)
+  const prog = t.progress
+  // a size-S entry: the running step's k/n (the same operands floorRows' bar gets)
+  if (t.steps !== undefined) return prog?.key === 'sg' ? [prog.k, prog.n] : [0, 0]
+  return pc !== undefined && pc.workers > 0 ? [pc.done, pc.workers] : prog !== undefined && prog.key === key ? [prog.done, prog.total] : [0, 0]
+}
+// the progress sparkline's glyph of one Phase on an absolute 0..1 scale: done █, running done/total, else ▁
+export const progressGlyph = (state: Mark, own: readonly [number, number]): string => {
+  const f = state === 'done' ? 1 : state === 'running' && own[1] > 0 ? Math.min(1, Math.max(0, own[0] / own[1])) : 0
+  return '▁▂▃▄▅▆▇█'[Math.round(f * 7)]!
+}
 const barCell = (state: Mark, tone: Tone, done: number, total: number): Seg[] =>
   state === 'running' && total <= 0 ? [{ t: '░'.repeat(BAR_W), tint: tone } as Seg] : phaseBar(state === 'done' ? 1 : state === 'running' ? done : 0, state === 'done' ? 1 : state === 'running' ? total : 0, BAR_W, tone)
 const STEP_ID = { plan: 'p:1', implement: 'p:2', test: 'p:2t', gate: 'p:5', report: 'p:6' } as const
@@ -511,8 +525,7 @@ export function floorRows(t: SummaryTaskEntry, say: Say): PageRow[] {
     const started = state !== 'pending'
     const tone = rowTone({ mark: state, you: pc?.you, held: !!t.hold && state === 'running' })
     // running: the Phase's own workers done/total, else the EPIC's progress when it is this Phase's (build, qa)
-    const prog = t.progress
-    const own = pc !== undefined && pc.workers > 0 ? [pc.done, pc.workers] : prog !== undefined && prog.key === key ? [prog.done, prog.total] : [0, 0]
+    const own = ownWork(t, key)
     return {
       id: `p:${i + 1}`, block: 'phase', ref: { type: 'phase', epic: t.task_id, phase: i + 1 },
       cells: [
@@ -529,6 +542,80 @@ export function floorRows(t: SummaryTaskEntry, say: Say): PageRow[] {
       tints: [undefined, tone, tone, undefined, 'dim', 'dim', 'dim', undefined, 'warning', 'error', ...(desks ? ['dim' as const, 'dim' as const] : [])],
     }
   })
+}
+
+/* --- the summary card of FLOOR and PHASE, as text: what the charts draw, in words and bars --- */
+
+const toneSeg = (t: string, tone: Tone, bold?: boolean): Seg => ({ t, ...(tone === 'dim' ? { dim: true } : { tint: tone }), ...(bold ? { bold } : {}) })
+const isNum = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n)
+const joinDot = (parts: readonly string[]) => parts.filter(Boolean).join(' · ')
+
+// FLOOR's card: at most 3 lines, each within `inner` cells, a datum the payload lacks leaves its line (or item) out.
+// (a) STORY n/m with a bar, elapsed (`now` for a running EPIC, else the stalled age) and cost; (b) cost by Phase as a sparkline with
+// the total; (c) the STORYs as a strip of mark and key, coloured by state.
+export function floorSummary(t: SummaryTaskEntry, say: Say, inner: number, now?: number): Line[] {
+  const out: Line[] = []
+  const tone: Tone = TINT[epicState(t)]
+  const elapsed = now === undefined ? t.age_ms ?? null : epicElapsed(t, now)
+  const rest = joinDot([elapsed === null ? '' : since(elapsed), isNum(t.cost?.usd) ? costText(t.cost.usd, t.cost.estimated === true) : ''])
+  const hasStory = isNum(t.done) && isNum(t.total)
+  if (hasStory || rest !== '') {
+    out.push([
+      ...(hasStory ? [{ t: `STORY ${t.done}/${t.total}`, bold: true } as Seg, { t: ' ' }, ...phaseBar(t.done, t.total, 10, tone)] : []),
+      ...(rest === '' ? [] : [{ t: `${hasStory ? '  ' : ''}${rest}`, dim: true } as Seg]),
+    ])
+  }
+  const model = timelineModel(t, say, rowTone)
+  if (model.totalUsd !== undefined) {
+    const glyphs = Array.from(sparkGlyphs(model.segs.map(s => s.usd ?? 0)))
+    out.push([
+      { t: say('chartByPhase'), dim: true }, { t: `  ${say('chartProgress')} `, dim: true },
+      ...model.segs.map((s): Seg => toneSeg(progressGlyph(s.state, ownWork(t, s.key)), s.tone)),
+      { t: `  ${say('chartCost')} `, dim: true },
+      ...model.segs.map((s, i): Seg => (s.usd === undefined ? { t: '·', dim: true } : toneSeg(glyphs[i]!, s.tone))),
+      { t: `  ${say('chartTotal', { usd: costText(model.totalUsd, false) })}` },
+    ])
+  }
+  const items = t.items.filter(i => i.key !== t.key)
+  if (items.length > 0) {
+    const strip: Line = []
+    let used = 0
+    let shown = 0
+    for (const it of items) {
+      const state = it.state
+      const cell = `${storyLabel(it.key)} ${ICON[state]}`
+      const room = used + (shown > 0 ? 2 : 0) + width(cell)
+      // keep the room for a `+k` tail while more follow
+      if (room > inner - (shown < items.length - 1 ? width(say('chartMore', { k: items.length })) + 3 : 0)) break
+      strip.push(...(shown > 0 ? [{ t: '  ' } as Seg] : []), toneSeg(cell, TINT[state]))
+      used = room
+      shown += 1
+    }
+    if (shown < items.length) strip.push({ t: `${shown > 0 ? '  ' : ''}${say('chartMore', { k: items.length - shown })}`, dim: true })
+    out.push(strip)
+  }
+  return out.slice(0, 3).map(l => clipLine(l, inner))
+}
+
+// PHASE's card: the Phase's bar, then its wall time, cost and share of the EPIC's cost; a missing number leaves its piece out
+export function phaseSummary(t: SummaryTaskEntry, phase: (typeof PHASE_KEYS)[number], say: Say, inner: number): Line[] {
+  const no = PHASE_KEYS.indexOf(phase) + 1
+  const model = timelineModel(t, say, rowTone)
+  const stepKey = t.steps?.find(st => st.phase === no)?.key
+  const seg = model.segs.find(s => s.key === phase) ?? model.segs.find(s => s.key === stepKey)
+  if (seg === undefined) return []
+  const own = ownWork(t, phase)
+  const full = seg.state === 'done'
+  const run = seg.state === 'running'
+  const total = full ? 1 : run ? own[1]! : 0
+  const share = seg.usd !== undefined && model.totalUsd !== undefined && model.totalUsd > 0 ? say('chartShare', { pct: Math.round((seg.usd / model.totalUsd) * 100) }) : ''
+  const first: Line = [
+    toneSeg(`${MARK_ICON[seg.state]} ${no} ${phaseName(say, phase)}`, seg.tone, true), { t: ' ' },
+    ...(run && total <= 0 ? [{ t: '░'.repeat(10), tint: seg.tone } as Seg] : phaseBar(full ? 1 : run ? own[0]! : 0, total, 10, seg.tone)),
+    ...(run && total > 0 ? [{ t: ` ${own[0]}/${total}`, dim: true } as Seg] : []),
+  ]
+  const second = joinDot([seg.wallMs === undefined ? '' : since(seg.wallMs), seg.usd === undefined ? '' : costText(seg.usd, false), share])
+  return [first, ...(second === '' ? [] : [[{ t: second, dim: true }] as Line])].map(l => clipLine(l, inner))
 }
 
 /* --- Phase detail, STORY detail, Log, STORY report: text pages, one Line per row --- */
@@ -708,7 +795,7 @@ export function phaseModel(t: PhaseEntry, phase: (typeof PHASE_KEYS)[number], de
     id: `h:${i}`, block: 'hand', cells: cs, tints: ['dim', 'dim', undefined, undefined, undefined], ref: { type: 'entry', epic: t.task_id, phase: no, entry: `h:${i}` },
   }))
   const thread = phaseThread(decisions, phase).map(d => decisionParts(d, o))
-  const dwidths = columnWidths(thread.map(d => [d.time, d.actor, d.label, d.node, d.why]), inner - INDENT.t.length, 2, [4, 3], 4)
+  const dwidths = columnWidths(thread.map(d => [d.time, d.actor, d.label, d.node, d.why]), inner - INDENT.t.length, 2, [4, 3], 4, [3, 1])
   const pc = t.phases?.find(p => p.key === phase)
   const counts = pc === undefined ? [] : [
     pc.acting > 0 ? `${pc.acting} ${say('wordActing')}` : '', pc.you > 0 ? `⚑ ${pc.you}` : '', pc.stalled > 0 ? `${ICON.stalled} ${pc.stalled}` : '',
@@ -729,7 +816,7 @@ export function phaseModel(t: PhaseEntry, phase: (typeof PHASE_KEYS)[number], de
       }
       return [
         { row, section: 'dec', line: [row.id === sel ? POINT : INDENT, ...rowLine(row.cells, dwidths, 2, row.tints)] },
-        ...d.subs.map((x): PhaseItem => ({ section: 'dec', line: [INDENT, { t: `  ${x}`, dim: true }] })),
+        ...d.subs.map((x): PhaseItem => ({ section: 'dec', line: [INDENT, { t: clipText(`  ${x}`, Math.max(8, inner - INDENT.t.length)), dim: true }] })),
       ]
     })),
   ]

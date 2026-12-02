@@ -139,8 +139,53 @@ function boxed(n: Node, cols: number, fill: boolean): string[] {
   ]
 }
 
+// standard padded base64 -> bytes (local; the module under test has no Buffer)
+const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+function unbase64(s: string): number[] {
+  const out: number[] = []
+  let acc = 0
+  let bits = 0
+  for (const ch of s) {
+    const v = B64.indexOf(ch)
+    if (v < 0) continue
+    acc = (acc << 6) | v
+    bits += 6
+    if (bits >= 8) {
+      bits -= 8
+      out.push((acc >> bits) & 255)
+    }
+  }
+  return out
+}
+
+// A Raster: `columns` cells per row for `rows` rows, each a little-endian u32 triplet [code point, fg, bg]; a colour is
+// 0x00RRGGBB, 0x01000000 the default. Clipped to `cols` like truncate-end, with no `…` inside a grid.
+function rasterLines(p: Record<string, any>, cols: number): string[] {
+  const columns = Math.max(0, Math.floor(num(p.columns)))
+  const rows = Math.max(0, Math.floor(num(p.rows)))
+  const b = unbase64(String(p.cells ?? ''))
+  const word = (at: number) => ((b[at] ?? 0) | ((b[at + 1] ?? 0) << 8) | ((b[at + 2] ?? 0) << 16) | ((b[at + 3] ?? 0) << 24)) >>> 0
+  const colour = (v: number, base: number) => (v & 0x01000000 ? String(base + 9) : `${base + 8};2;${(v >> 16) & 255};${(v >> 8) & 255};${v & 255}`)
+  const w = Math.min(columns, cols)
+  return Array.from({ length: rows }, (_, y) => {
+    let line = ''
+    for (let x = 0; x < w; x++) {
+      const at = (y * columns + x) * 12
+      const ch = String.fromCodePoint(word(at) || 0x20)
+      line += ansiOn ? `\x1b[${colour(word(at + 4), 30)};${colour(word(at + 8), 40)}m${ch}` : ch
+    }
+    return ansiOn && line ? line + RESET : line
+  })
+}
+
 function content(n: Node | string, cols: number, fill = true): string[] {
   if (typeof n === 'string') return wrapText(n, cols)
+  if (n.type === 'Raster') return rasterLines(n.props ?? {}, cols)
+  if (n.type === 'Svg') {
+    const line = fit(`[svg] ${String(n.props?.alt ?? '')}`, cols)
+    return [ansiOn ? `${sgr(['2'])}${line}${RESET}` : line]
+  }
+  if (n.type === 'Image') return [fit(String(n.props?.alt ?? ''), cols)]
   if (n.type === 'Text') return n.props?.wrap === 'truncate-end' || n.props?.wrap === 'truncate' ? [fit(textOf(n), cols)] : wrapText(textOf(n), cols)
   if (n.type === 'Button' || n.type === 'Input') return [fit(textOf(n), cols)]
   if (n.props?.borderStyle) return boxed(n, cols, fill)
