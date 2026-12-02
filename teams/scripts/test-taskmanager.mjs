@@ -12784,6 +12784,122 @@ test('tm_retry reopens a SETTLED task: a DONE task is refused, nothing written',
 const relevantLedger = (root, task_id) => readLedger(root, task_id).filter((e) => ['daemon_done', 'tm_retry', 'clean'].includes(e.event));
 const seedDaemonDone = (root, task_id) => appendFileSync(join(root, task_id, 'ledger.jsonl'), `${JSON.stringify({ event: 'daemon_done', task_id, ts: new Date().toISOString() })}\n`);
 
+// [budget-resume]: a size-S run budget_usd/timebox killed before its goal gate resumes on the same
+// run when the task's own spend is under the box, and is refused (nothing written) when it is not.
+const budgetKilled = (root, task_id, { spend = 11.73, stop = {}, createdAgoMin = 0, opts = {} } = {}) => {
+  const dir = join(root, task_id, 'drivers');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'S.stream.jsonl'), `${JSON.stringify({ type: 'result', total_cost_usd: spend })}\n`);
+  const path = join(root, task_id, 'task.json');
+  const task = JSON.parse(readFileSync(path, 'utf8'));
+  task.budget_stopped = { at: Date.now() - 60000, harness_killed: true, spend: 2063.28, budget_usd: 40, ...stop };
+  task.team.opts = { ...task.team.opts, ...opts };
+  if (createdAgoMin) task.created_at = Date.now() - createdAgoMin * 60 * 1000;
+  writeFileSync(path, JSON.stringify(task));
+};
+
+// The refusal itself writes nothing: the tm_next every reply carries may add its own budget_warning
+// (the toolRetry wrapper's accepted behaviour), so compare the stop and the retry events, not bytes.
+const assertUntouched = (ctx, before) => {
+  const added = readLedger(ctx.root, ctx.task_id).slice(before.ledger).map((e) => e.event).filter((e) => e !== 'budget_warning');
+  assert.deepEqual(added, []);
+  assert.deepEqual(readTask(ctx.root, ctx.task_id).budget_stopped, JSON.parse(before.task).budget_stopped);
+};
+
+test('[budget-resume] 1: fallback route, own spend under budget_usd -> retried, resumed_after budget_stopped, running again, stop cleared', async () => {
+  await withSizeS(async (ctx) => {
+    const { tm, root, cwd, task_id } = ctx;
+    writePointer(root, task_id, fallbackRunFixture(cwd, task_id));
+    budgetKilled(root, task_id);
+    seedDaemonDone(root, task_id);
+    assert.equal((await tm.call('tm_status', { task_id })).state, 'partial');
+    const retry = await tm.call('tm_retry', { task_id });
+    assert.equal(retry.retried, true, JSON.stringify(retry));
+    assert.equal(retry.resumed_after, 'budget_stopped');
+    assert.equal((await tm.call('tm_status', { task_id })).state, 'running');
+    const ledger = readLedger(root, task_id);
+    const at = ledger.findIndex((e) => e.event === 'tm_retry' && e.reopen && e.after === 'budget_stopped');
+    assert.ok(at > ledger.findIndex((e) => e.event === 'daemon_done'), 'tm_retry (after budget_stopped) lands after daemon_done');
+    assert.ok(ledger.some((e) => e.event === 'tm_retry_harness'));
+    const task = readTask(root, task_id);
+    assert.equal(task.budget_stopped, undefined);
+    assert.notEqual(task.hold && task.hold.reason, 'budget_stopped');
+    assert.equal(epicTicketState(task), 'IN_PROGRESS');
+  }, { budget_usd: 40 });
+});
+
+test('[budget-resume] 2: own spend over budget_usd -> refused naming spend and budget, nothing written', async () => {
+  await withSizeS(async (ctx) => {
+    const { tm, root, cwd, task_id } = ctx;
+    writePointer(root, task_id, fallbackRunFixture(cwd, task_id));
+    budgetKilled(root, task_id, { spend: 50 });
+    seedDaemonDone(root, task_id);
+    assert.equal((await tm.call('tm_status', { task_id })).state, 'partial');
+    const before = snapshot(ctx, null);
+    const retry = await tm.call('tm_retry', { task_id });
+    assert.equal(retry.retried, false, JSON.stringify(retry));
+    assert.match(retry.reason, /\$50\.00 of \$40/);
+    assertUntouched(ctx, before);
+  }, { budget_usd: 40 });
+});
+
+test('[budget-resume] 3: timebox stop is refused even with spend under budget_usd, naming the timebox, nothing written', async () => {
+  await withSizeS(async (ctx) => {
+    const { tm, root, cwd, task_id } = ctx;
+    writePointer(root, task_id, fallbackRunFixture(cwd, task_id));
+    budgetKilled(root, task_id, { stop: { budget_usd: null, timebox_minutes: 10 }, createdAgoMin: 11 });
+    seedDaemonDone(root, task_id);
+    assert.equal((await tm.call('tm_status', { task_id })).state, 'partial');
+    const before = snapshot(ctx, null);
+    const retry = await tm.call('tm_retry', { task_id });
+    assert.equal(retry.retried, false, JSON.stringify(retry));
+    assert.match(retry.reason, /timebox/);
+    assertUntouched(ctx, before);
+  }, { budget_usd: 40, timebox_minutes: 10 });
+});
+
+test('[budget-resume] 4: graph route, under budget -> not refused by reopenHarness, tm_retry lands after daemon_done', async () => {
+  await withSizeS(async (ctx) => {
+    const { tm, root, cwd, task_id } = ctx;
+    writePointer(root, task_id, graphRunFixture(cwd, task_id));
+    budgetKilled(root, task_id);
+    seedDaemonDone(root, task_id);
+    assert.equal((await tm.call('tm_status', { task_id })).state, 'partial');
+    const retry = await tm.call('tm_retry', { task_id });
+    assert.equal(retry.retried, true, JSON.stringify(retry));
+    assert.equal(retry.resumed_after, 'budget_stopped');
+    const ledger = readLedger(root, task_id);
+    assert.ok(ledger.findIndex((e) => e.event === 'tm_retry' && e.after === 'budget_stopped') > ledger.findIndex((e) => e.event === 'daemon_done'));
+    assert.equal(readTask(root, task_id).budget_stopped, undefined);
+  }, { budget_usd: 40 });
+});
+
+test('[budget-resume] 5: the respawned driver gets the resume prompt naming the recorded run', async () => {
+  const f = driverFixture({}, FAKE_DRIVER_RESPAWN);
+  const tm = await f.client.init();
+  try {
+    const { task_id } = await tm.call('tm_open', { roles: { qa: false }, brainstorm: false, request: 'small request', cwd: f.cwd, vendor: 'self', size: 'S', budget_usd: 40 });
+    const first = await waitFor(() => (existsSync(`${f.ran}.1`) ? JSON.parse(readFileSync(`${f.ran}.1`, 'utf8')) : null), 'the first driver');
+    const run = fallbackRunFixture(f.cwd, task_id);
+    writePointer(f.root, task_id, run);
+    await waitFor(() => !driverAliveLocal(first.pid), 'the first driver to exit');
+    budgetKilled(f.root, task_id);
+    const retry = await tm.call('tm_retry', { task_id });
+    assert.equal(retry.retried, true, JSON.stringify(retry));
+    const second = await waitFor(() => (existsSync(`${f.ran}.2`) ? JSON.parse(readFileSync(`${f.ran}.2`, 'utf8')) : null), 'the resumed driver');
+    const prompt = second.argv[second.argv.length - 1];
+    assert.match(prompt, /CONTINUE that run/);
+    assert.ok(prompt.includes(run.run_dir), prompt.slice(0, 400));
+    assert.match(prompt, /never open a second run/);
+    writeFileSync(`${f.ran}.release`, '');
+  } finally {
+    tm.close();
+    rmSync(f.cwd, { recursive: true, force: true });
+    rmSync(f.root, { recursive: true, force: true });
+    rmSync(f.drv, { recursive: true, force: true });
+  }
+});
+
 test('tm_retry reopens a SETTLED task: size L settled by a spent package budget -> a fresh attempt, running again', async () => {
   await withTask(async ({ tm, g, root, task_id }) => {
     await throughCritique(tm, task_id);

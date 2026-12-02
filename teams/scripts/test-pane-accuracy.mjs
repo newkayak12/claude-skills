@@ -58,7 +58,7 @@ function writeTask(root) {
   mkdirSync(cwd, { recursive: true });
   const stream = (name, lines, agoMs) => write(root, `tasks/${TASK_ID}/drivers/${name}.stream.jsonl`, lines.join('\n') + '\n', agoMs);
   // P1: attempt 1 (opus, finished, exact cost), attempt 2 (opus, working: a test run, two subagent calls)
-  const p1a1 = stream('dispatch_P1_1', [init(OPUS), asst('a1', OPUS, [{ type: 'text', text: 'start' }]), line({ type: 'result', subtype: 'success', total_cost_usd: 2.5, num_turns: 12 })], 25 * MIN);
+  const p1a1 = stream('dispatch_P1_1', [init(OPUS), asst('a1', OPUS, [{ type: 'text', text: 'start' }]), line({ type: 'result', subtype: 'success', total_cost_usd: 0.05, num_turns: 12 })], 25 * MIN);
   const p1a2 = stream('dispatch_P1_2', [
     init(OPUS),
     asst('b1', OPUS, [use('Agent', { subagent_type: 'reviewer', prompt: 'review' }, 'ag1')]),
@@ -121,7 +121,7 @@ const HELD_ID = '4e1d0000-0179-4a00-8000-000000000180';
 const HOLD = { reason: 'back after review', since: new Date(NOW - 50 * MIN).toISOString(), by: 'person' };
 function writeHeldTask(root, cwd) {
   const dir = join(root, 'tasks', HELD_ID);
-  const log = write(root, `tasks/${HELD_ID}/drivers/dispatch_P1_1.stream.jsonl`, [init(SONNET), asst('h1', SONNET, [{ type: 'text', text: 'start' }]), line({ type: 'result', subtype: 'success', total_cost_usd: 1.25, num_turns: 7 })].join('\n') + '\n', 51 * MIN);
+  const log = write(root, `tasks/${HELD_ID}/drivers/dispatch_P1_1.stream.jsonl`, [init(SONNET), asst('h1', SONNET, [{ type: 'text', text: 'start' }]), line({ type: 'result', subtype: 'success', total_cost_usd: 0.01, num_turns: 7 })].join('\n') + '\n', 51 * MIN);
   write(root, 'wt-held/.teams_output/broker/runs/c-held.json', JSON.stringify({ run_id: 'c-held', flow: 'develop', spec: { subgoals: [] }, nodes: [] }), 51 * MIN);
   const nodes = [
     node('size', 'size', [], { state: 'done', started_at: NOW - 119 * MIN, finished_at: NOW - 118 * MIN }),

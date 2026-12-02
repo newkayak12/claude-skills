@@ -1005,6 +1005,23 @@ function reopenHarness(task) {
   return { ok: true, repair_id: out.repair_id, round: out.round };
 }
 
+// A size-S run that budget_usd/timebox killed before its goal gate: resumed on the same run when
+// the task's own spend is now under the box (a resumed driver over the box would be stopped again;
+// a timebox only grows). A refusal writes nothing. Resuming drops the stop so the engine does not
+// settle the task again, and the caller falls through to the crash-restart respawn.
+function resumeBudgetStopped(task) {
+  const s = budgetStatus(task);
+  if (s.over) {
+    const bs = task.budget_stopped;
+    const box = [s.budget_usd != null ? `$${s.spend.toFixed(2)} of $${s.budget_usd}` : null, s.timebox_minutes != null ? `timebox ${s.timebox_minutes}m (${Math.round(s.elapsed_minutes)}m elapsed)` : null].filter(Boolean).join(', ');
+    return { ok: false, reason: `the harness run is partial: budget_usd/timebox stopped it and the task's own spend is ${box}${bs && bs.timebox_minutes != null ? ' (the timebox stop never lifts)' : ''}: a resumed driver would be stopped again - open a new task with a larger budget` };
+  }
+  record(task, { event: 'tm_retry', task_id: task.run_id, reopen: true, size: 'S', from: 'partial', after: 'budget_stopped', budget_stopped: task.budget_stopped, spend: s.spend });
+  delete task.budget_stopped;
+  if (!s.warn) delete task.budget_warned;
+  return { ok: true };
+}
+
 // A reopened settled size-L task must continue or leave the task untouched: a route that opens
 // nothing throws, which aborts the withTask transaction (graph, ledger and task.json unwritten).
 function retryTask(task, a) {
@@ -1034,12 +1051,17 @@ function retryNode(task, a, ctx) {
   // with a fresh restart budget - the same move tm_retry makes for a spent package.
   // A SETTLED one (partial) is reopened first: a repair round over its last goal gate.
   let reopened = null;
+  let resumedAfter = null;
   if (task.harness_run && a.package_id == null) {
     const h = task.harness_run;
     const st = taskState(task);
     // Validate before any run-file or ledger write: a throw after reopenHarness would leave a half-reopened run.
     if (a.avoid_executors != null && !Array.isArray(a.avoid_executors)) throw new Error('avoid_executors must be an array of executor names');
-    if (st.state === 'partial') {
+    if (st.state === 'partial' && task.budget_stopped && task.budget_stopped.harness_killed && !h.finished_at) {
+      const out = resumeBudgetStopped(task);
+      if (!out.ok) return { task_id: task.run_id, retried: false, reason: out.reason };
+      resumedAfter = 'budget_stopped';
+    } else if (st.state === 'partial') {
       reopened = reopenHarness(task);
       if (!reopened.ok) return { task_id: task.run_id, retried: false, reason: reopened.reason };
     } else if (st.state !== 'blocked') return { task_id: task.run_id, retried: false, reason: `the harness run is ${st.state}` };
@@ -1075,7 +1097,7 @@ function retryNode(task, a, ctx) {
       record(task, { event: 'tm_retry_harness', task_id: task.run_id, pid: h.driver && h.driver.pid, ...(retriedNode ? { node: retriedNode } : {}) });
     }
     saveRun(task);
-    return { task_id: task.run_id, retried: true, ...(reopened ? { reopened: true, repair_id: reopened.repair_id, round: reopened.round } : {}) };
+    return { task_id: task.run_id, retried: true, ...(resumedAfter ? { resumed_after: resumedAfter } : {}), ...(reopened ? { reopened: true, repair_id: reopened.repair_id, round: reopened.round } : {}) };
   }
   // A size-L task whose daemon died past driver_restarts with its manager graph still running:
   // nothing is wrong with the shape, so a bare tm_retry gives the daemon a fresh budget on the

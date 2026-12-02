@@ -1,0 +1,3 @@
+{"type":"system","subtype":"init","model":"claude-sonnet-5-5"}
+{"type":"assistant","message":{"id":"s1","model":"claude-sonnet-5-5","usage":{"input_tokens":464,"output_tokens":8201,"cache_read_input_tokens":13331507,"cache_creation":{"ephemeral_5m_input_tokens":690344,"ephemeral_1h_input_tokens":117321}}}}
+{"type":"assistant","message":{"id":"o1","model":"claude-opus-5-5","usage":{"input_tokens":254,"output_tokens":6390,"cache_read_input_tokens":8778252,"cache_creation":{"ephemeral_5m_input_tokens":676352,"ephemeral_1h_input_tokens":0}}}}

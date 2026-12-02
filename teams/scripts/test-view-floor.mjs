@@ -377,7 +377,7 @@ test('cost join counts <taskDir>/drivers only: a finished stream under the task\
 test('~ estimate for a running session without a result', () => {
   const w = world();
   try {
-    const l = lTask(w, { pkgs: [{ id: 'P1', streamAgeMs: 1000, lines: [asst('still going')] }, { id: 'P2', streamAgeMs: 1000, lines: [asst('done one'), result(0.3)] }] });
+    const l = lTask(w, { pkgs: [{ id: 'P1', streamAgeMs: 1000, lines: [asst('still going')] }, { id: 'P2', streamAgeMs: 1000, lines: [asst('done one'), result(0.01)] }] });
     const by = Object.fromEntries(entryOf(w, l.id).floor.items.map((i) => [i.key, i]));
     assert.equal(by.P1.cost_estimated, true);
     assert.ok(by.P1.cost_usd > 0);

@@ -667,21 +667,22 @@ const KILLED = JSON.parse(LEDGER_LINES.find((l) => l.includes('"budget_killed"')
 // the ledger as the daemon had it before its stop
 const BEFORE_STOP = LEDGER_LINES.slice(0, LEDGER_LINES.findIndex((l) => l.includes('"daemon_spawned"')) + 1).join('\n') + '\n';
 
-function replay(fn, ledger) {
+function replay(fn, ledger, { run = RUN, fix = FIX, budget = 50, own = {} } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'budget-13a73b34-'));
   const was = process.env.HARNESS_TASKS_DIR;
   process.env.HARNESS_TASKS_DIR = root;
   try {
-    const dir = join(root, RUN);
+    const dir = join(root, run);
     mkdirSync(join(dir, 'drivers'), { recursive: true });
-    writeFileSync(join(dir, 'drivers', 'S.stream.jsonl'), fixText('S.stream.jsonl'));
+    writeFileSync(join(dir, 'drivers', 'S.stream.jsonl'), readFileSync(join(fix, 'S.stream.jsonl'), 'utf8'));
+    for (const [file, text] of Object.entries(own)) writeFileSync(join(dir, 'drivers', file), text);
     for (const rel of Object.keys(FOREIGN)) {
       const [id, file] = rel.split('/');
       mkdirSync(join(dir, 'worktrees', 'S', 'tmp', 'card182', 'tasks', id, 'drivers'), { recursive: true });
       writeFileSync(join(dir, 'worktrees', 'S', 'tmp', 'card182', 'tasks', id, 'drivers', file), fixText('foreign', rel));
     }
     writeFileSync(join(dir, 'ledger.jsonl'), ledger);
-    const task = { run_id: RUN, cwd: root, size: 'S', nodes: [], created_at: Date.now() - 600000, team: { opts: { budget_usd: 50 } } };
+    const task = { run_id: run, cwd: root, size: 'S', nodes: [], created_at: Date.now() - 600000, team: { opts: { budget_usd: budget } } };
     return fn({ dir, task });
   } finally {
     if (was === undefined) delete process.env.HARNESS_TASKS_DIR; else process.env.HARNESS_TASKS_DIR = was;
@@ -721,10 +722,14 @@ test('E-13a73b34: budgetStatus is under budget and enforceBudget writes no budge
   }, BEFORE_STOP);
 });
 
-test('E-13a73b34 control: the recursive walk (bench workspaces) reproduces the ledger\'s spend_at_kill', () => {
+// The walk reached spend_at_kill ($1977.38) only while the foreign demo streams' 231x ratios calibrated S;
+// UPLIFT_BAND drops them, so the S session reads the default uplift (1.32 x 8.4829 = 11.1974) and the
+// walk is 11.1974 + foreign exact 3.75 + foreign uncalibrated estimates 0.0483 = 14.9957.
+test('E-13a73b34 control: the recursive walk (bench workspaces) no longer reaches spend_at_kill once the band drops the foreign samples', () => {
   replay(({ dir }) => {
     const c = collectDriverCosts(dir);
-    assert.ok(Math.abs(c.cost_usd - KILLED) < 1, `${c.cost_usd} vs ${KILLED}`);
+    assert.ok(Math.abs(c.cost_usd - 14.9957) < 0.01, `${c.cost_usd} vs 14.9957 (was ${KILLED})`);
+    assert.equal(c.sessions, 6);
   }, BEFORE_STOP);
 });
 
@@ -732,4 +737,73 @@ test('E-13a73b34: the full ledger with its estimated cost_recorded does not rais
   replay(({ dir, task }) => {
     assert.ok(taskFigure(dir, task).spend < 50);
   }, LEDGER_FIX);
+});
+
+// ---- E-88b3fed2 replay: the same stop, budget $40, one S session of $11.72 stopped at $2063 ----
+// fixtures/budget-88b3fed2 holds its ledger (13 lines, verbatim) and its S stream reduced to two summed
+// assistant messages (Sonnet 3.6112 + Opus 5.2662 = $8.8775 priced, no result line). The five foreign demo
+// streams are the budget-13a73b34 ones (same bytes). No directory in the fixture is named drivers.
+const FIX88 = join(dirname(fileURLToPath(import.meta.url)), 'fixtures', 'budget-88b3fed2');
+const RUN88 = '88b3fed2-9632-4c3f-b068-94a4707312e1';
+const LEDGER88 = readFileSync(join(FIX88, 'ledger.jsonl'), 'utf8');
+const L88 = LEDGER88.split('\n').filter(Boolean);
+const KILLED88 = JSON.parse(L88.find((l) => l.includes('"budget_killed"'))).spend_at_kill;
+const BEFORE_STOP88 = L88.slice(0, L88.findIndex((l) => l.includes('"daemon_spawned"')) + 1).join('\n') + '\n';
+const replay88 = (fn, ledger, own) => replay(fn, ledger, { run: RUN88, fix: FIX88, budget: 40, own });
+
+test('E-88b3fed2 fixture is pinned: a 13-line ledger and a result-less S stream of three lines', () => {
+  assert.equal(L88.length, 13);
+  assert.equal(createHash('sha256').update(LEDGER88).digest('hex'), '6c415cc3916259c1869e47d21d8718f15ebc244d844dfd253d2c4e973b4e3a43');
+  const s = readFileSync(join(FIX88, 'S.stream.jsonl'), 'utf8');
+  assert.equal(createHash('sha256').update(s).digest('hex'), '52ea8d11f6f3e4f9495735b3f29808ef113c1de9b989731664f5f249b0c010d1');
+  assert.equal(s.split('\n').length, 4);
+  assert.ok(s.endsWith('\n'));
+  assert.ok(!s.includes('"result"'));
+});
+
+test('E-88b3fed2: the task figure counts its own S stream only, not the demo streams under its worktree', () => {
+  replay88(({ dir, task }) => {
+    const f = taskFigure(dir, task);
+    // 8.8775 priced x DEFAULT_UPLIFT.S (1.32, uncalibrated: no finished S session) = 11.7182
+    assert.ok(f.spend < 40, String(f.spend));
+    assert.ok(Math.abs(f.spend - 11.7182) < 0.01, String(f.spend));
+    assert.deepEqual(Object.keys(costByStage(f.live)), ['S']);
+  }, BEFORE_STOP88);
+});
+
+test('E-88b3fed2 control: the recursive walk (bench workspaces) no longer reaches spend_at_kill once the band drops the foreign samples', () => {
+  replay88(({ dir }) => {
+    const c = collectDriverCosts(dir);
+    // S 11.7182 uncalibrated + foreign exact 3.75 + foreign uncalibrated estimates 0.0483
+    assert.ok(Math.abs(c.cost_usd - 15.5165) < 0.02, `${c.cost_usd} vs 15.5165 (was ${KILLED88})`);
+    assert.equal(c.sessions, 6);
+  }, BEFORE_STOP88);
+});
+
+test('E-88b3fed2: budgetStatus is under budget and enforceBudget writes no budget_warning or budget_stopped', () => {
+  replay88(({ dir, task }) => {
+    assert.equal(mod.budgetStatus(task).over, false);
+    mod.enforceBudget(task);
+    const evs = ledgerOf(dir).map((e) => e.event);
+    assert.ok(!evs.includes('budget_stopped'));
+    assert.ok(!evs.includes('budget_warning'));
+  }, BEFORE_STOP88);
+});
+
+test('E-88b3fed2: the full ledger with its estimated cost_recorded does not raise the figure', () => {
+  replay88(({ dir, task }) => {
+    assert.ok(taskFigure(dir, task).spend < 40);
+  }, LEDGER88);
+});
+
+test('[uplift-band] an out-of-band finished sample in the task\'s own drivers/ does not calibrate its running S session', () => {
+  const finished = readFileSync(join(FIX, 'foreign', 'c0ffee00-0179-4a00-8000-000000000179', 'dispatch_P1_1.stream.jsonl'), 'utf8');
+  replay88(({ dir, task }) => {
+    const f = taskFigure(dir, task);
+    // S 11.7182 (default uplift: the 231x sample is outside UPLIFT_BAND) + the finished session's exact 2.5
+    assert.ok(Math.abs(f.spend - 14.2182) < 0.01, `${f.spend} vs 14.2182`);
+    assert.equal(mod.budgetStatus(task).over, false);
+    mod.enforceBudget(task);
+    assert.ok(!ledgerOf(dir).some((e) => e.event === 'budget_stopped'));
+  }, BEFORE_STOP88, { 'dispatch_P1_1.stream.jsonl': finished });
 });
