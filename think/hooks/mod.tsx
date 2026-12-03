@@ -2,7 +2,10 @@ import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
 import type { Snap } from '../types'
-import { byPersona, newest, page, parse, summarize } from './debate'
+import { byPersona, newest, parse, summarize } from './debate'
+import { chartKind, optionsModel, optionsRaster, optionsSvg } from './think-chart'
+import { WORDS_EN, WORDS_KO, bandLine, cardLine, cells, headerLine, optionsLines, paneFooter, renderLines, resultLines, roundTone, summaryLines, timelineLines } from './think-draw'
+import type { Line } from './think-draw'
 
 // Read only: the think:brainstorming skill writes the debate log; the mod never writes it.
 const snap = atom({ plugin: 'think', key: 'snap' } as const, null as Snap | null)
@@ -19,6 +22,7 @@ const MAX_BYTES = 4 * 1024 * 1024
 const LIVE_MS = 30 * 60 * 1000
 const TICK_MS = 3000
 const ROWS = 12
+const RASTER_MIN = 40 // the narrowest the terminal's options strip is drawn (cells), the same as graph
 
 const en = {
   tabTimeline: 'Timeline', tabOptions: 'Options', tabResult: 'Result',
@@ -28,6 +32,7 @@ const en = {
   forAgainst: '+{pros} / −{cons}', cutBy: 'cut: {why}', noOptions: 'No options yet.', noResult: 'No result yet.',
   fallback: 'Fell back to normal mode', card: 'Brainstorming · debate ended', open: 'Open', dismiss: 'Dismiss',
   cmdDesc: 'Open the brainstorming debate pane', opened: 'pane opened', closed: 'pane closed',
+  chartOptions: '{n} options', chartLeader: 'leading {id} {title}', chartCut: '{n} cut',
 }
 
 export const STRINGS: Record<'en' | 'ko', Record<keyof typeof en, string>> = {
@@ -40,6 +45,7 @@ export const STRINGS: Record<'en' | 'ko', Record<keyof typeof en, string>> = {
     forAgainst: '찬 {pros} / 반 {cons}', cutBy: '탈락: {why}', noOptions: '아직 옵션이 없습니다.', noResult: '아직 결과가 없습니다.',
     fallback: '일반 모드로 전환됨', card: '브레인스토밍 · 토론 끝', open: '열기', dismiss: '닫기',
     cmdDesc: '브레인스토밍 토론 창 열기', opened: '창을 열었습니다', closed: '창을 닫았습니다',
+    chartOptions: '옵션 {n}개', chartLeader: '선두 {id} {title}', chartCut: '탈락 {n}개',
   },
 }
 type Key = keyof typeof en
@@ -145,59 +151,77 @@ export const register: Register = on => {
     const d = sn.debate
     const items = [{ key: 'timeline', label: s('tabTimeline') }, { key: 'options', label: s('tabOptions') }, { key: 'result', label: s('tabResult') }]
 
+    // what the pane draws is width-fitted lines (think-draw); the card, chart and sections sit in boxes: a border and padding take 4 cells
+    const words = lang$ === 'ko' ? WORDS_KO : WORDS_EN
+    const width = Math.max(20, e.props.bodyColumns - 4)
+    const inBox = Math.max(16, width - 4)
+    const ui = { Box, Text }
+    const section = (lines: readonly Line[]) => (
+      <Box flexDirection="column" borderStyle="single" borderDimColor paddingX={1}>{renderLines(ui, lines)}</Box>
+    )
+    // rich parts only where this surface's table really carries them: the host completes every table with a stand-in that draws a
+    // bare Box, so a table has an element when its constructor makes that type
+    type Make = (p: Record<string, unknown>) => { type?: string }
+    const { Svg, Raster } = $.ui.resolve(e) as unknown as { Svg: Make; Raster: Make }
+    const carries = (name: string, make: Make): boolean => {
+      try {
+        return make({ source: '<svg xmlns="http://www.w3.org/2000/svg"/>', alt: '-', key: 'probe', columns: 1, rows: 1, cells: '' }).type === name
+      } catch {
+        return false
+      }
+    }
+    // Svg where the table has it, a Raster on the terminal when the pane has the rows and the width, else the option lines alone
+    const chart = () => {
+      const svg = carries('Svg', Svg)
+      const kindOf = chartKind({ Svg: svg ? Svg : undefined, Raster: !svg && carries('Raster', Raster) ? Raster : undefined })
+      if (kindOf === 'text') return null
+      const model = optionsModel(d)
+      if (model.bars.length === 0) return null
+      if (kindOf === 'svg') {
+        const f = optionsSvg(model, { say: (key, vars) => s(key as Key, vars) })
+        return <Svg key="options" source={f.source} alt={f.alt} />
+      }
+      const r = optionsRaster(model, inBox)
+      const rowsLeft = e.props.scroll?.bodyRows ?? Infinity
+      if (rowsLeft < 11 + r.rows + model.bars.length || inBox < RASTER_MIN) return null
+      return <Box marginLeft={2}><Raster {...r} /></Box>
+    }
+
     let body
     if (kind === 'timeline') {
       const who = await read($, filter)
       const lines = byPersona(d.lines, who)
-      const win = page(lines, await read($, offset), ROWS)
+      const win = timelineLines(lines, d, { width: inBox, offset: await read($, offset), rows: ROWS, words })
       const chips = [null, ...d.personas]
+      const tone = roundTone(d, sn.live)
       body = (
         <Box flexDirection="column">
-          <Box columnGap={2}>
+          <Box flexDirection="column" borderStyle="round" borderColor={tone} borderDimColor={tone === 'inactive'} paddingX={1}>{renderLines(ui, summaryLines(d, { width: inBox, words }))}</Box>
+          <Box columnGap={2} marginTop={1}>
             {chips.map(p => (
               <Button key={`who:${p ?? ''}`} plain dimColor={who !== p} label={`${who === p ? '● ' : ''}${p ?? s('all')}`}
                 onPress={async () => { await update($, filter, () => p); await update($, offset, () => 0) }} />
             ))}
           </Box>
-          <Box flexDirection="column" marginTop={1}>
-            {win.items.map((l, i) => (
-              // one plain span per line: a nested span split a wide first glyph on the terminal
-              <Text key={`l${win.offset + i}`} wrap="truncate-end" color={l.persona === d.speaking ? 'claude' : undefined}>
-                {`r${l.round} ${l.persona} · ${l.kind}${l.to ? ` → ${l.to}` : ''}: ${l.text}`}
-              </Text>
-            ))}
-          </Box>
-          {lines.length > ROWS && <Text dimColor>{`${win.offset + 1}-${win.offset + win.items.length}/${lines.length}`}</Text>}
+          {section([...win.rows, ...(win.counter === null ? [] : [win.counter])])}
         </Box>
       )
     } else if (kind === 'options') {
-      body = d.options.length === 0 ? <Text dimColor>{s('noOptions')}</Text> : (
+      const lines = optionsLines(d, { width: inBox, words })
+      body = lines.length === 0 ? <Text dimColor>{s('noOptions')}</Text> : (
         <Box flexDirection="column">
-          {d.options.map(o => (
-            <Box key={o.id} flexDirection="column">
-              <Box>
-                <Box flexShrink={1}><Text wrap="truncate-end" dimColor={o.cut !== null}>{`${o.id} ${o.title}`}</Text></Box>
-                <Box flexShrink={0} marginLeft={2}><Text color={o.pros >= o.cons ? 'success' : 'warning'}>{s('forAgainst', { pros: o.pros, cons: o.cons })}</Text></Box>
-              </Box>
-              {o.cut !== null && <Text color="error" wrap="truncate-end">{`  ${s('cutBy', { why: o.cut })}`}</Text>}
-            </Box>
-          ))}
+          {chart()}
+          {section(lines)}
         </Box>
       )
     } else {
-      body = d.result === null ? <Text dimColor>{s('noResult')}</Text> : (
-        <Box flexDirection="column">
-          {d.fallback && <Text color="warning">{s('fallback')}</Text>}
-          <Text>{d.result}</Text>
-        </Box>
-      )
+      const lines = resultLines(d, { width: inBox, words })
+      body = lines.length === 0 ? <Text dimColor>{s('noResult')}</Text> : section(lines)
     }
     return (
       <Box flexDirection="column" borderStyle="round" borderColor="claude" paddingX={1}>
         <Box>
-          <Box flexShrink={1} flexGrow={1}><Text bold wrap="truncate-end">{sn.slug.replace(/\.jsonl$/, '')}</Text></Box>
-          <Box flexShrink={0} marginLeft={2}><Text color={d.ended ? 'success' : 'claude'}>{d.ended ? s('ended') : d.speaking ? s('speaking', { who: d.speaking }) : `${d.phase}/3`}</Text></Box>
-          <Box flexShrink={0} marginLeft={2}>{closeBtn}</Box>
+          <Box flexShrink={1} flexGrow={1}>{renderLines(ui, [headerLine(sn, { width: Math.max(10, width), words })])}</Box>
         </Box>
         <Box marginY={1}>
           {/* a tab that does not fit moves whole to the next line, never splits */}
@@ -209,6 +233,13 @@ export const register: Register = on => {
           </Box>
         </Box>
         {body}
+        <Box marginTop={1} columnGap={1}>
+          <Box flexShrink={1}>{renderLines(ui, [paneFooter(words)])}</Box>
+          <Box columnGap={1} flexShrink={0}>
+            <Button key="close" role="dismiss" dimColor label="q" hotkey="q" onPress={() => $.ui.close({ id: PANE })} />
+            <Text dimColor>{s('close')}</Text>
+          </Box>
+        </Box>
       </Box>
     )
   })
@@ -222,11 +253,14 @@ export const register: Register = on => {
     const s = (k: Key, v?: Record<string, string | number>) => fmt(STRINGS[lang$][k], v)
     const d = sn.debate
     const { Box, Text, Button } = $.ui.resolve(e)
+    const words = lang$ === 'ko' ? WORDS_KO : WORDS_EN
+    const ui = { Box, Text }
+    const width = e.props.bodyColumns
     if (sn.live) {
       return (
         <Box flexDirection="column">
           <Box>
-            <Box flexShrink={1}><Text dimColor wrap="truncate-end">{d.speaking ? s('band', { phase: d.phase, who: d.speaking }) : s('bandIdle', { phase: d.phase })}</Text></Box>
+            <Box flexShrink={1}>{renderLines(ui, [bandLine(sn, { width, reserve: cells(s('open')) + 5, words })])}</Box>
             <Box flexShrink={0} marginLeft={1}><Button key="open" label={s('open')} onPress={() => $.ui.open(OPEN)} /></Box>
           </Box>
           {await next(e)}
@@ -238,8 +272,7 @@ export const register: Register = on => {
       return (
         <Box flexDirection="column">
           <Box>
-            <Box flexShrink={0}><Text bold color={d.fallback ? 'warning' : 'success'}>{d.fallback ? `${s('card')} · ${s('fallback')}` : s('card')}</Text></Box>
-            {d.result && <Box flexShrink={1} marginLeft={1}><Text dimColor wrap="truncate-end">{`— ${d.result}`}</Text></Box>}
+            <Box flexShrink={1}>{renderLines(ui, [cardLine(sn, { width, reserve: cells(s('open')) + cells(s('dismiss')) + 10, words })])}</Box>
             <Box flexShrink={0} marginLeft={1}><Button key="result" label={s('open')} onPress={async () => { await done(); await update($, view, () => 'result'); await $.ui.open(OPEN) }} /></Box>
             <Box flexShrink={0} marginLeft={1}><Button key="dismiss" label={s('dismiss')} onPress={done} /></Box>
           </Box>

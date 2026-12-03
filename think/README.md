@@ -126,18 +126,30 @@ questions are appended to `docs/확인할-것.md`.
 
 **`/brainstorming-status` pane** (Claude Code, interactive sessions only; never required). Reads the
 newest debate log: tabs Timeline (↑↓ scroll, Tab onto a persona to filter, who is speaking now),
-Options (for/against per option), Result. A band line shows the debate while it runs
-(`Brainstorming · 2/3 · speaking: X`), an end card after. Closes on Esc, q, or the command again.
+Options (for/against per option), Result. A band line shows the debate while it runs, an end card after
+(`[ Open ]` on either opens the pane). Closes on Esc, q, or the command again.
 Pane, band and card draw on terminal, desktop, mobile and vscode (the Claude app over Remote Control included).
+The Options chart is an Svg on desktop, mobile and vscode and a Raster on the terminal (when the pane is at least
+40 cells wide and tall enough); a surface that carries neither keeps the option lines below it, which say the same in text.
+The band, the card, Timeline and Result are text on every surface.
 
 ![status-band](docs/images/status-band.png)
-The band while a debate runs: which round and who is speaking.
+The band while a debate runs: phase bar, round, who is speaking and the leading option with its for/against. One line, on every surface.
 
 ![status-timeline](docs/images/status-timeline.png)
-Timeline: every proposal, attack and rebuttal in order, so you see how an option won or lost.
+Timeline: a round card (phase, who has spoken, rounds so far) above every proposal, attack and merge in order, so you see how an option won or lost. Tab onto a persona to filter.
 
 ![status-options](docs/images/status-options.png)
-Options: for and against per option at a glance.
+Options: for and against per option as bars, the leader starred, cut options marked with their reason. The chart is the Raster here on the terminal; desktop, mobile and vscode get an Svg.
+
+![status-result](docs/images/status-result.png)
+Result: the outcome once the debate has ended, with how many options were cut. Before that it says there is no result yet.
+
+![status-card](docs/images/status-card.png)
+The end card, shown once when a debate ends: the outcome in one line, `[ Open ]` jumps to Result, `[ Dismiss ]` clears it.
+
+![status-110](docs/images/status-110.png)
+The same pane at 110 columns: rows narrow and text that no longer fits ends in `…`, nothing is cut mid-glyph.
 
 ### `grill`
 

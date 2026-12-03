@@ -86,6 +86,24 @@ const pane = ($: Engine, surface: Surface = 'terminal') =>
   $.ui.mount({ plugin: 'think', surface, component: 'Pane', requestId: PANE, props: { title: 'Brainstorming', isFocused: true, bodyColumns: 80, placement: 'dock' } } as never)
 const band = ($: Engine, surface: Surface = 'terminal') =>
   $.ui.mount({ plugin: 'think', surface, component: 'AbovePrompt', props: { hasSurvey: false, isWorking: false, maxRows: 10, bodyColumns: 80, scroll: { offset: 0, bodyRows: 10, contentRows: 0 }, view: {} } } as never)
+const sized = ($: Engine, surface: Surface, bodyColumns: number, bodyRows?: number) =>
+  $.ui.mount({ plugin: 'think', surface, component: 'Pane', requestId: PANE, props: { title: 'Brainstorming', isFocused: true, bodyColumns, placement: 'dock', ...(bodyRows === undefined ? {} : { scroll: { offset: 0, bodyRows } }) } } as never)
+const bandAt = ($: Engine, surface: Surface, bodyColumns: number) =>
+  $.ui.mount({ plugin: 'think', surface, component: 'AbovePrompt', props: { hasSurvey: false, isWorking: false, maxRows: 10, bodyColumns, scroll: { offset: 0, bodyRows: 10, contentRows: 0 }, view: {} } } as never)
+type N = { type: string; props: Record<string, any>; children: any[] }
+const all = (tree: any, pick: (n: N) => boolean): N[] => {
+  const out: N[] = []
+  const walk = (n: any) => {
+    if (n === null || typeof n !== 'object') return
+    if (pick(n)) out.push(n)
+    for (const c of n.children ?? []) walk(c)
+  }
+  walk(tree)
+  return out
+}
+const richOf = (tree: any, type: 'Svg' | 'Raster') => all(tree, n => n.type === type)
+const bannedOf = (tree: any) => all(tree, n => ['Image', 'Client', 'Select'].includes(n.type))
+const cardsOf = (tree: any) => all(tree, n => n !== tree && n.type === 'Box' && n.props?.borderStyle === 'round')
 const shown = async (ui: { drawn: () => Promise<unknown> }) => JSON.stringify(await ui.drawn())
 
 async function seeded($: Engine, on: On, lines: string[], mtimeMs = NOW + 1000, opts: { language?: string; surface?: Surface } = {}) {
@@ -128,19 +146,84 @@ for (const surface of SURFACES) {
     const { seen } = await seeded($, on, LIVE, NOW + 1000, at)
     await run($)
     const ui = await pane($, surface)
+    // the dismiss Button now sits in the one dim footer row (as graph does), not the title row; key, hotkey and press are unchanged
     expect((await ui.find({ key: 'close' }))?.props).toMatchObject({ hotkey: 'q' })
     await ui.press({ key: 'close' })
     expect(seen.closed).toEqual([PANE])
   })
 
-  test(`${surface}: pane tabs draw only shared elements`, async ($, on) => {
+  test(`${surface}: Options draws the chart this surface carries, Timeline and Result draw none`, async ($, on) => {
     await seeded($, on, ENDED, NOW + 1000, at)
-    const ui = await pane($, surface)
-    onlyShared(await ui.drawn())
-    for (const key of ['options', 'result']) {
-      await ui.press({ key })
-      await ui.redraw()
-      onlyShared(await ui.drawn())
+    const ui = await sized($, surface, 110, 40)
+    let tree = await ui.drawn()
+    expect(richOf(tree, 'Svg')).toEqual([])
+    expect(richOf(tree, 'Raster')).toEqual([])
+    expect(cardsOf(tree).length).toBe(1)
+    expect(bannedOf(tree)).toEqual([])
+    await ui.press({ key: 'options' })
+    await ui.redraw()
+    tree = await ui.drawn()
+    expect(bannedOf(tree)).toEqual([])
+    expect(cardsOf(tree)).toEqual([])
+    if (surface === 'terminal') {
+      expect(richOf(tree, 'Raster').length).toBe(1)
+      expect(richOf(tree, 'Svg')).toEqual([])
+    } else {
+      const svgs = richOf(tree, 'Svg')
+      expect(svgs.length).toBe(1)
+      expect(String(svgs[0]!.props.source).startsWith('<svg')).toBe(true)
+      expect(String(svgs[0]!.props.alt).length).toBeGreaterThan(0)
+      expect(String(svgs[0]!.props.alt)).not.toContain('\n')
+      expect(richOf(tree, 'Raster')).toEqual([])
+    }
+    await ui.press({ key: 'result' })
+    await ui.redraw()
+    tree = await ui.drawn()
+    expect(richOf(tree, 'Svg')).toEqual([])
+    expect(richOf(tree, 'Raster')).toEqual([])
+  })
+
+  test(`${surface}: a host whose Svg and Raster are plain Boxes draws neither and still draws the option lines`, async ($, on) => {
+    let drawnStand = 0
+    on('ui.resolve', { component: 'Pane' }, async (_$$, e, next) => {
+      const t: any = await next(e)
+      const stand = (p: any) => {
+        if (p?.key !== 'probe') drawnStand++
+        return t.Box({ key: p?.key })
+      }
+      return { ...t, Svg: stand, Raster: stand } as never
+    })
+    await seeded($, on, ENDED, NOW + 1000, at)
+    const ui = await sized($, surface, 110, 40)
+    await ui.press({ key: 'options' })
+    await ui.redraw()
+    const tree = await ui.drawn()
+    expect(drawnStand).toBe(0)
+    expect(richOf(tree, 'Svg')).toEqual([])
+    expect(richOf(tree, 'Raster')).toEqual([])
+    const text = JSON.stringify(tree)
+    expect(text).toContain('Split queues')
+    expect(text).toContain('Single queue')
+  })
+
+  test(`${surface}: band and card are one truncate-end row at 190 and 110 columns, from shared elements`, async ($, on) => {
+    await seeded($, on, LIVE, NOW + 1000, at)
+    for (const cols of [190, 110]) {
+      const tree = await (await bandAt($, surface, cols)).drawn()
+      expect(all(tree, n => n.type === 'Text' && n.props?.wrap === 'truncate-end').length).toBe(1)
+      onlyShared(tree)
+    }
+  })
+
+  test(`${surface}: the end card is one truncate-end row at 190 and 110 columns, from shared elements`, async ($, on) => {
+    await seeded($, on, ENDED, NOW + 1000, at)
+    for (const cols of [190, 110]) {
+      const ui = await bandAt($, surface, cols)
+      const tree = await ui.drawn()
+      expect(all(tree, n => n.type === 'Text' && n.props?.wrap === 'truncate-end').length).toBe(1)
+      onlyShared(tree)
+      expect((await ui.find({ key: 'result' }))?.props.label).toBe('Open')
+      expect((await ui.find({ key: 'dismiss' }))?.props.label).toBe('Dismiss')
     }
   })
 
@@ -148,7 +231,7 @@ for (const surface of SURFACES) {
     await seeded($, on, LIVE, NOW + 1000, at)
     const ui = await pane($, surface)
     let text = await shown(ui)
-    expect(text).toContain('Speaking now: PO')
+    expect(text).toContain('speaking: PO') // the header names who speaks (was 'Speaking now: PO')
     expect(text).toContain('doubles on-call')
     expect(text).toContain('shared runbook')
     await ui.press({ key: 'who:SRE' })
@@ -187,7 +270,8 @@ for (const surface of SURFACES) {
     await ui.press({ key: 'options' })
     await ui.redraw()
     let text = await shown(ui)
-    expect(text).toContain('O2 Split queues')
+    expect(text).toContain('Split queues') // id and title are aligned columns of their own now (was 'O2 Split queues')
+    expect(text).toContain('O2')
     expect(text).toContain('+1 / −1')
     expect(text).toContain('cut: over budget')
     await ui.press({ key: 'result' })
@@ -199,7 +283,11 @@ for (const surface of SURFACES) {
   test(`${surface}: band while live, in Korean, draws only shared elements`, async ($, on) => {
     await seeded($, on, LIVE, NOW + 1000, { language: 'Korean', surface })
     const ui = await band($, surface)
-    expect(await shown(ui)).toContain('브레인스토밍 · 2/3 · 발언 중: PO')
+    const text = await shown(ui)
+    // the band is styled segments now: brand, bar and speaker are separate spans (was one string '브레인스토밍 · 2/3 · 발언 중: PO')
+    expect(text).toContain('브레인스토밍')
+    expect(text).toContain('2/3')
+    expect(text).toContain('발언 중: PO')
     onlyShared(await ui.drawn())
   })
 
@@ -218,3 +306,36 @@ for (const surface of SURFACES) {
     expect(await shown(await band($, surface))).not.toContain('Brainstorming')
   })
 }
+
+// the terminal's Raster: two separate conditions, rows and width, each at its edge
+const rasterAt = async ($: Engine, on: On, cols: number, rows?: number) => {
+  await seeded($, on, ENDED, NOW + 1000, { surface: 'terminal' })
+  const ui = await sized($, 'terminal', cols, rows)
+  await ui.press({ key: 'options' })
+  await ui.redraw()
+  return richOf(await ui.drawn(), 'Raster')
+}
+test('Raster rows: a 40-row terminal pane draws a Raster', async ($, on) => {
+  expect((await rasterAt($, on, 110, 40)).length).toBe(1)
+})
+test('Raster rows: 12 body rows draw no Raster and keep the option lines', async ($, on) => {
+  await seeded($, on, ENDED, NOW + 1000, { surface: 'terminal' })
+  const ui = await sized($, 'terminal', 110, 12)
+  await ui.press({ key: 'options' })
+  await ui.redraw()
+  const tree = await ui.drawn()
+  expect(richOf(tree, 'Raster')).toEqual([])
+  expect(JSON.stringify(tree)).toContain('Split queues')
+})
+test('Raster width: 40 cells inside the box draws a Raster', async ($, on) => {
+  const r = await rasterAt($, on, 48, 40)
+  expect(r.length).toBe(1)
+  expect(Number(r[0]!.props.columns)).toBe(40)
+})
+test('Raster width: 39 cells inside the box draws none', async ($, on) => {
+  expect(await rasterAt($, on, 47, 40)).toEqual([])
+})
+test('Timeline draws exactly one round card', async ($, on) => {
+  await seeded($, on, LIVE, NOW + 1000)
+  expect(cardsOf(await (await sized($, 'terminal', 110, 40)).drawn()).length).toBe(1)
+})
