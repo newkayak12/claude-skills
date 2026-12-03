@@ -74,3 +74,31 @@ box-and-arrow, redraw the ones another form says better (user, 2026-11-22: "도�
 share one layout of forms: bench17 opened all four results pages with the same single stat card and
 judges read them as one template. Each results page takes its form from that chapter's own result:
 a before/after, a ratio, a timeline of what was caught, a count against its total.
+
+## Redrawing a figure (SKILL.md step 3b)
+
+Then run `check` and read every `figure text ~Npt` warning: generated art is this skill's own
+output, so that warning is not a judgment call. Redraw the figure until `check` shows it no more
+— fewer words per label, wider boxes, or the figure split in two (user, 2026-11-19:
+"스킬을 갈고 닦는 건데"). Shorten words, never facts: before redrawing, list what the figure says —
+each step, number, name, lane, column, warning and its marks (①②③) — and after, tick each one off
+in the new figure; a fact with no room moves into the slide's text or `notes:`, it is not dropped.
+A new figure has no old copy to compare: in a `manage` workspace run `manage.mjs claims --file
+portfolio-deck.mdx` after drawing — it reads each slide's .svg text with its cited items, and every
+`not_in_material` figure is fixed to the material's number or taken out (a sandbox build drew Jira 14
+for 15 and 3 tables for 11, 2026-11-22).
+Keep a copy of each figure before redrawing it, and after, run `deck.py facts --deck deck.mdx
+--before <copy> --after <assets/x.svg>`: it lists every word of the old figure found nowhere in the
+new one or its slide's text and notes. Put each back, or move it to text or `notes:`, until it
+prints none, or report why a listed word was no fact (blind bench 2026-11-20: a merged bullet lost
+"콜백·재시도" though the redraw's own list called it kept).
+`notes:` never reach the page. A fact a reader of the PDF needs — a step's sub-line, a metric to
+watch, a state the figure shows ("송신·수신 모두 운영 중") — stays on the slide: in the figure at a
+smaller weight, its own title inside the figure (caption slots are dropped, except an attachment's `[ 내용 ]` and the template's own pictures), or the panel's text. `notes:` take only what a presenter would say
+aloud on top (blind bench 2026-11-20: page 7's step sub-lines and metric line moved to notes read
+as dropped to both judges).
+Then look at the rendered page: no label may touch or cross its box's edge (`check` warns on one
+within 1pt of it) (blind bench 2026-11-19:
+the first redraw read better on 32 of 36 judgments but every loss was a dropped step, lane or
+warning, and one label clipped). `render` raising text in the raster copy only saves what was missed; its `!`
+lines (`labels fit their boxes only up to`) send the figure back here.

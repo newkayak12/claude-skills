@@ -64,18 +64,11 @@ procedure and presets in `references/recolor.md` — discover, map by lightness,
 - **Keep the template's gaps.** Each shape's critical zone comes from the gaps the template repeats. `render` measures text crossing one and keeps it (user, 2026-11-18: "글 넘침 조정해야지"): the shapes below move down, or a panel row gives back room to text growing up into it; a crossing the template's own page shows is its design and stays. A drift from a centre-anchored text sitting lower in its frame is evened by lifting that frame. What it could not keep (no room above the safe area, a `place:`d shape in the way) and any other `drift` goes in the report; fix those by shortening, never by shrinking type. `place:` moves a frame only when the user asks, or to close the gap a `!drop` left. All of a deck's layout lives in `deck.mdx` (`place:`, `[text]{#hex|sup}`, `captions:`, `panel_margin:` — `references/mdx-syntax.md`), never in a script run after the build.
 - **Charts are read-only.** Say this out loud when the chosen archetype has one; the template's numbers ship unless the user edits the chart in PowerPoint.
 
----
-
 ## Process
 
 ### Step 0 · Get the reference template
 
-Ask for the `.pptx` before anything else if you don't have one:
-
-> "레퍼런스 템플릿 pptx를 주세요. deck-builder는 템플릿 슬라이드를 복제하는 방식이라, 템플릿 없이는 만들 수 있는 슬라이드가 없습니다."
-
-Do not proceed on a description of a template, a similar-looking deck, or a promise to
-supply one later.
+Ask for the `.pptx` before anything else if you don't have one ("레퍼런스 템플릿 pptx를 주세요. deck-builder는 템플릿 슬라이드를 복제하는 방식이라, 템플릿 없이는 만들 수 있는 슬라이드가 없습니다."). Do not proceed on a description of a template, a similar-looking deck, or a promise to supply one later.
 
 ### Step 1 · Catalog the template
 
@@ -89,29 +82,17 @@ What the catalog prints (slots, per-slot budget, critical zones) and how font wi
 ### Step 2 · Map content onto archetypes
 
 Ask the user for the content if you don't have it. Then, before writing any md, show a
-one-line-per-slide plan:
-
-```
-1. @s1  표지            — 제목 + 부제
-2. @s3  요약            — 불릿 3개 + 한 줄 결론
-3. @s7  숫자            — 표 4행
-```
-
-Get a nod on the plan. Wrong archetype choice is the expensive mistake, not wrong wording.
+one-line-per-slide plan (`1. @s1 표지 — 제목 + 부제`, `2. @s3 요약 — 불릿 3개 + 한 줄 결론`, `3. @s7 숫자 — 표 4행`)
+and get a nod. Wrong archetype choice is the expensive mistake, not wrong wording.
 
 ### Step 3 · Write `deck.mdx`
 
-A whole `deck.mdx` as a worked example, paragraph formats (`[text]{n}`, `<br>`), `extract`, picture `fit` and `| transparent`, and `textN_plusK` cloning: `references/mdx-syntax.md` — read when writing a slide for the first time or when a slot needs more than plain text.
-
-Full syntax — slot forms, `!drop`, `notes:`, inline emphasis, outline levels, and what
-`template_hash` protects against — is in `references/mdx-syntax.md`. Read it before
-writing the first slide.
+Full syntax — a worked example, slot forms, `!drop`, `notes:`, paragraph formats (`[text]{n}`, `<br>`), inline emphasis, outline levels, `extract`, picture `fit` and `| transparent`, `textN_plusK` cloning, and what `template_hash` protects against — is in `references/mdx-syntax.md`. Read it before writing the first slide.
 
 A results page (성과, 결과, 배운 점) is never words alone: its headline result goes in the frame the
 template gives it as a figure or stat card — the number, its unit, and what it was before or what it
 is out of (`491 / 19,500건`, `p95 21.5초 → 1.7초`). A `check` hole warning on such a page is filled
-this way, not left. Blind judges marked every text-only results page down against the user's own
-deck with KPI cards (2026-11-22).
+this way, not left (blind judges marked text-only results pages down, 2026-11-22).
 
 ### Step 3b · Generate the art the deck needs
 
@@ -125,33 +106,14 @@ table and why: `references/generated-art.md` § Choosing a form.
 
 A tech-stack table names technologies, not settings or features (`AWS ALB`, never `ALB 헬스체크`).
 
-Then run `check` and read every `figure text ~Npt` warning: generated art is this skill's own
-output, so that warning is not a judgment call. Redraw the figure until `check` shows it no more
-— fewer words per label, wider boxes, or the figure split in two (user, 2026-11-19:
-"스킬을 갈고 닦는 건데"). Shorten words, never facts: before redrawing, list what the figure says —
-each step, number, name, lane, column, warning and its marks (①②③) — and after, tick each one off
-in the new figure; a fact with no room moves into the slide's text or `notes:`, it is not dropped.
-A new figure has no old copy to compare: in a `manage` workspace run `manage.mjs claims --file
-portfolio-deck.mdx` after drawing — it reads each slide's .svg text with its cited items, and every
-`not_in_material` figure is fixed to the material's number or taken out (a sandbox build drew Jira 14
-for 15 and 3 tables for 11, 2026-11-22).
-Keep a copy of each figure before redrawing it, and after, run `deck.py facts --deck deck.mdx
---before <copy> --after <assets/x.svg>`: it lists every word of the old figure found nowhere in the
-new one or its slide's text and notes. Put each back, or move it to text or `notes:`, until it
-prints none, or report why a listed word was no fact (blind bench 2026-11-20: a merged bullet lost
-"콜백·재시도" though the redraw's own list called it kept).
-`notes:` never reach the page. A fact a reader of the PDF needs — a step's sub-line, a metric to
-watch, a state the figure shows ("송신·수신 모두 운영 중") — stays on the slide: in the figure at a
-smaller weight, its own title inside the figure (caption slots are dropped, except an attachment's `[ 내용 ]` and the template's own pictures), or the panel's text. `notes:` take only what a presenter would say
-aloud on top (blind bench 2026-11-20: page 7's step sub-lines and metric line moved to notes read
-as dropped to both judges).
-Then look at the rendered page: no label may touch or cross its box's edge (`check` warns on one
-within 1pt of it) (blind bench 2026-11-19:
-the first redraw read better on 32 of 36 judgments but every loss was a dropped step, lane or
-warning, and one label clipped). `render` raising text in the raster copy only saves what was missed; its `!`
-lines (`labels fit their boxes only up to`) send the figure back here.
+Then run `check` and read every `figure text ~Npt` warning: that warning is not a judgment call for
+generated art. Redraw until `check` shows it no more, shortening words, never facts: list what the
+figure says before redrawing, tick each off after, run `deck.py facts --deck deck.mdx --before <copy>
+--after <assets/x.svg>` and `manage.mjs claims --file portfolio-deck.mdx` (a `manage` workspace) until
+nothing is lost or `not_in_material`. `notes:` never reach the page: a fact a PDF reader needs stays on
+the slide. Then look at the rendered page: no label may touch or cross its box's edge.
 
-Rules, rationale and a worked example: `references/generated-art.md`.
+The procedure, with its reasons and benches: `references/generated-art.md` § Redrawing a figure.
 
 ### Step 4 · Check
 
@@ -205,32 +167,20 @@ Report after a build:
 빌드 완료 — <출력 경로>
   슬라이드 <N>개 · 템플릿 <이름> · 이미지 <M>개 삽입
   렌더 검사 — 겹침 0건 (또는: 3페이지 제목이 본문과 겹칩니다)
-
-아키타입 사용
-  @s1 ×1  표지
-  @s3 ×4  본문
-
+아키타입 사용: @s1 ×1 표지 · @s3 ×4 본문
 확인 필요
   · 3번 슬라이드 title 58자 (프레임 ~39자/줄) — 두 줄로 넘어갑니다
   · 5번 슬라이드 chart1 — 차트 수치는 템플릿 값 그대로입니다
-
 다음 수정은 deck.mdx만 고치고 다시 build 하세요. 출력 pptx는 손대면 날아갑니다.
 ```
-
----
 
 ## What Claude Does / What You Do
 
 | Claude | You |
 |---|---|
 | Asks for the reference pptx, refuses to proceed without it | Provides the template — mandatory — and the raw content |
-| Runs `catalog`, reads the slot map | Reviews the archetype list |
-| Proposes the archetype-per-slide plan | Approves or rearranges the plan |
-| Writes and revises `deck.mdx` | Edits `deck.mdx` directly whenever you prefer |
-| Runs `check`, reports every warning | Decides whether an overflow warning matters |
-| Runs `render`, looks at the previews, reports collisions | Opens the pptx, edits charts if needed |
-
----
+| Runs `catalog`, proposes the archetype-per-slide plan | Reviews the archetype list; approves or rearranges the plan |
+| Writes and revises `deck.mdx`; runs `check` and `render`, reports every warning and collision | Edits `deck.mdx` directly whenever you prefer; decides whether a warning matters; opens the pptx, edits charts if needed |
 
 ## Limitations
 
