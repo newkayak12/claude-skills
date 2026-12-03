@@ -4,7 +4,7 @@ import { spawnSync, execFileSync } from 'node:child_process'
 import { mkdtempSync, mkdirSync, writeFileSync, copyFileSync, realpathSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, dirname, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 // The write refusal applies only to the hook's own repo (its git common dir, found from the script's
 // location). A write-deny fixture is therefore its own hook repo: it carries a copy of the hook and runs
@@ -230,6 +230,130 @@ for (const [label, id, branch] of [
   check(`${label} package worktree: clean event -> allow`, freeHere())
   drop(id)
 }
+
+// backlog-only exemption: a held push whose every commit changes only _repo/docs/backlog.md passes; anything else keeps the hold.
+// Repo config only: the developer's global git config must not decide these results.
+const prevGlobal = process.env.GIT_CONFIG_GLOBAL
+process.env.GIT_CONFIG_GLOBAL = '/dev/null'
+const bkOrigin = join(wtRoot, 'bk-origin')
+const bkOther = join(wtRoot, 'bk-other')
+const bk = join(wtRoot, 'bk')
+for (const d of [bkOrigin, bkOther]) { mkdirSync(d); sh(d, 'init', '-q', '--bare', '-b', 'main') }
+sh(wtRoot, 'clone', '-q', bkOrigin, bk)
+const ci = (...a) => sh(bk, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a)
+const BL = '_repo/docs/backlog.md'
+mkdirSync(join(bk, '_repo/docs'), { recursive: true })
+writeFileSync(join(bk, BL), 'b0\n')
+writeFileSync(join(bk, 'other.md'), 'o0\n')
+sh(bk, 'add', BL, 'other.md')
+ci('commit', '-q', '-m', 'base')
+sh(bk, 'push', '-q', '-u', 'origin', 'main')
+sh(bk, 'push', '-q', 'origin', 'main:other')
+sh(bk, 'remote', 'add', 'other', bkOther)
+sh(bk, 'push', '-q', 'other', 'main')
+sh(bk, 'fetch', '-q', '--all')
+let n = 0
+const bl = () => { writeFileSync(join(bk, BL), `b${++n}\n`); sh(bk, 'add', BL); ci('commit', '-q', '-m', 'backlog') }
+const oth = () => { writeFileSync(join(bk, 'other.md'), `o${++n}\n`); sh(bk, 'add', 'other.md'); ci('commit', '-q', '-m', 'other') }
+const reset = () => { sh(bk, 'checkout', '-q', '-f', 'main'); sh(bk, 'reset', '-q', '--hard', 'origin/main'); try { sh(bk, 'branch', '-q', '-D', 'nou') } catch { /* none */ } }
+const cfg = (k, v) => v === undefined ? sh(bk, 'config', '--unset', k) : sh(bk, 'config', k, v)
+const heads = () => ({ l: gitOut(bk, 'rev-parse', 'HEAD'), r: gitOut(bk, 'rev-parse', 'origin/main') })
+const ref = (lref = 'refs/heads/main', rref = 'refs/heads/main') => { const { l, r } = heads(); return `${lref} ${l} ${rref} ${r}` }
+const prepushIn = input => spawnSync('node', [hook, 'prepush'], { cwd: bk, input, encoding: 'utf8' })
+const ZEROS = '0'.repeat(40)
+task('t-bk', bk, ['tm_open'])
+const denyBk = cmd => denied(bash(cmd, bk), 't-bk')
+
+bl()
+check('backlog-only + open task: git push -> pass', free(bash('git push', bk)))
+check('backlog-only + open task: git push origin main -> pass', free(bash('git push origin main', bk)))
+check('backlog-only + open task: git push origin HEAD -> pass', free(bash('git push origin HEAD', bk)))
+check('backlog-only + open task: pull --rebase && push -> pass', free(bash('git pull --rebase && git push', bk)))
+check('backlog-only + open task: pull --rebase origin main && push -> pass', free(bash('git pull --rebase origin main && git push', bk)))
+check('backlog-only + open task: git -C clone push from other cwd -> pass', free(bash(`git -C ${bk} push`, unrelated)))
+check('backlog-only + open task: cd clone && git push from other cwd -> pass', free(bash(`cd ${bk} && git push`, unrelated)))
+check('backlog-only + open task: prepush exit 0', prepushIn(ref()).status === 0)
+check('predecessor commit && push -> deny', denyBk('git add other.md && git commit -m x && git push'))
+check('bump script in command -> deny', denyBk('node _repo/scripts/patch-harness.mjs x && git push'))
+check('two push segments -> deny', denyBk('git push && git push'))
+check('pull --rebase origin other && push -> deny', denyBk('git pull --rebase origin other && git push'))
+check('pull --ff-only origin other && push -> deny', denyBk('git pull --ff-only origin other && git push'))
+check('fetch origin other:main && push -> deny', denyBk('git fetch origin other:main && git push'))
+check('pull --rebase=false && push -> deny', denyBk('git pull --rebase=false && git push'))
+check('-c push.default=matching push -> deny', denyBk('git -c push.default=matching push'))
+check('-c remote.origin.push refspec push -> deny', denyBk('git -c remote.origin.push=refs/heads/*:refs/heads/* push'))
+for (const [name, form] of [['HEAD:other', 'origin HEAD:other'], ['+main', 'origin +main'], ['-f', '-f'], ['--force-with-lease', '--force-with-lease'],
+  ['--tags', '--tags'], ['--all', '--all'], ['--mirror', '--mirror'], ['--delete', '--delete origin main'], ['two branches', 'origin main other'], ['-u', '-u']]) {
+  check(`push form ${name} -> deny`, denyBk(`git push ${form}`))
+}
+check('prepush empty stdin -> exit 1', prepushIn('').status === 1)
+check('prepush new branch -> exit 1', prepushIn(`refs/heads/x ${heads().l} refs/heads/x ${ZEROS}`).status === 1)
+check('prepush delete -> exit 1', prepushIn(`(delete) ${ZEROS} refs/heads/main ${heads().r}`).status === 1)
+check('prepush tag ref -> exit 1', prepushIn(ref('refs/tags/v1', 'refs/tags/v1')).status === 1)
+sh(bk, 'checkout', '-q', '-b', 'mix', 'origin/main')
+oth()
+const mixSha = gitOut(bk, 'rev-parse', 'HEAD')
+sh(bk, 'checkout', '-q', 'main')
+check('prepush two lines, one mixed -> exit 1', prepushIn(`${ref()}\nrefs/heads/mix ${mixSha} refs/heads/main ${heads().r}`).status === 1)
+sh(bk, 'branch', '-q', '-D', 'mix')
+// push.default / pushRemote / remote config that redirects the push
+cfg('push.default', 'matching')
+check('config push.default=matching -> deny', denyBk('git push'))
+cfg('push.default')
+cfg('remote.origin.push', 'refs/heads/*:refs/heads/*')
+check('config remote.origin.push refspec -> deny', denyBk('git push'))
+cfg('remote.origin.push')
+cfg('remote.origin.mirror', 'true')
+check('config remote.origin.mirror -> deny', denyBk('git push'))
+cfg('remote.origin.mirror')
+cfg('push.followTags', 'true')
+check('config push.followTags -> deny', denyBk('git push'))
+cfg('push.followTags')
+check('config unset again: git push -> pass', free(bash('git push', bk)))
+// `git push origin HEAD` hands pre-push lref 'HEAD'; the range check keeps it safe
+check('prepush HEAD lref backlog-only -> exit 0', prepushIn(ref('HEAD')).status === 0)
+cfg('branch.main.pushRemote', 'other')
+check('pushRemote: @{push} != @{upstream} -> deny', denyBk('git push'))
+cfg('branch.main.pushRemote')
+check('remote mismatch -> deny', denyBk('git push other main'))
+cfg('push.default', 'upstream')
+cfg('branch.main.merge', 'refs/heads/other')
+check('branch.merge != refs/heads/b with second positional -> deny', denyBk('git push origin HEAD'))
+cfg('branch.main.merge', 'refs/heads/main')
+cfg('push.default')
+// the same hold with other commits in the range
+reset(); bl(); oth()
+check('backlog + other file, two commits -> deny', denyBk('git push'))
+check('backlog + other file, two commits: prepush exit 1', prepushIn(ref()).status === 1)
+reset(); writeFileSync(join(bk, BL), 'bm\n'); writeFileSync(join(bk, 'other.md'), 'om\n'); sh(bk, 'add', BL, 'other.md'); ci('commit', '-q', '-m', 'both')
+check('backlog + other file, one commit -> deny', denyBk('git push'))
+check('backlog + other file, one commit: prepush exit 1', prepushIn(ref()).status === 1)
+reset(); ci('commit', '-q', '--allow-empty', '-m', 'empty'); bl()
+check('empty commit ahead -> deny', denyBk('git push'))
+reset(); sh(bk, 'checkout', '-q', '-b', 'side', 'origin/main'); bl(); sh(bk, 'checkout', '-q', 'main'); bl(); ci('merge', '-q', '--no-ff', '-s', 'ours', 'side', '-m', 'merge')
+check('merge commit ahead -> deny', denyBk('git push'))
+check('merge commit ahead: prepush exit 1', prepushIn(ref()).status === 1)
+sh(bk, 'branch', '-q', '-D', 'side')
+reset(); sh(bk, 'mv', '-f', 'other.md', BL); ci('commit', '-q', '-m', 'rename into backlog')
+check('rename into backlog -> deny', denyBk('git push'))
+reset(); bl(); sh(bk, 'checkout', '-q', '--detach')
+check('detached HEAD -> deny', denyBk('git push'))
+reset(); sh(bk, 'checkout', '-q', '-b', 'nou'); bl()
+check('no upstream: git push -> deny', denyBk('git push'))
+check('no upstream: git push origin branch -> deny', denyBk('git push origin nou'))
+reset(); bl()
+const throwing = (cwd, args, t) => {
+  if (['merge-base', 'log', 'symbolic-ref', 'config'].includes(args[0]) || (args[0] === 'rev-parse' && args.some(a => a.includes('@{')))) throw new Error('no git')
+  return execFileSync('git', args, { cwd, timeout: t, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+}
+const { decide } = await import(pathToFileURL(realHook).href)
+const dctx = { tool_name: 'Bash', tool_input: { command: 'git push' }, cwd: bk }
+check('fail closed: throwing run on exemption -> deny', denied({ out: decide('bash', dctx, process.env, throwing) }, 't-bk') && decide('bash', dctx, process.env).hookSpecificOutput === undefined)
+drop('t-bk')
+check('no task: backlog-only push -> pass', free(bash('git push', bk)))
+oth()
+check('no task: mixed push -> pass', free(bash('git push', bk)))
+if (prevGlobal === undefined) delete process.env.GIT_CONFIG_GLOBAL; else process.env.GIT_CONFIG_GLOBAL = prevGlobal
 
 // unquoted variable as an rm argument: refused; every other shape passes (the hook only classifies `rm` as a simple command's first word)
 const rmReason = r => r.out.hookSpecificOutput?.permissionDecisionReason ?? ''

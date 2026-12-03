@@ -10,6 +10,11 @@
 //          then `git -C <path>` relative to that; `~` and `~/x` expanded with $HOME, else cwd); `git commit` with a staged README.md and no staged
 //          KOR.md beside it gets a systemMessage. An unquoted `$NAME` argument to `rm` and an in-place write
 //          to a file of this repo (sed -i, redirect, inline code) are denied; see bashDeny and ownRepo.
+//   A held push is exempt when every commit it sends changes only _repo/docs/backlog.md (bash: current branch
+//   upstream..HEAD; prepush: every stdin ref line is a refs/heads update, lref/rref names may differ). Fails closed:
+//   a merge, rename, empty commit, new/deleted branch, no upstream, odd push form or any git error keeps the hold;
+//   the bash check judges the local tracking ref's range, so a hand-moved tracking ref (update-ref) or a rewound
+//   remote is covered only by the pre-push path, which judges the range git really sends.
 import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
@@ -140,6 +145,92 @@ function targetDir(cmd, cwd, env = process.env) {
 function targetRoot(cmd, cwd, run, env) {
   try { return run(targetDir(cmd, cwd, env), ['rev-parse', '--show-toplevel']).trim() || run(cwd, ['rev-parse', '--show-toplevel']).trim() } catch { /* fall back */ }
   return run(cwd, ['rev-parse', '--show-toplevel']).trim()
+}
+
+// Backlog-only exemption of the push hold. Fail closed: any git error, unparsed form or doubt keeps the hold.
+const BACKLOG = '_repo/docs/backlog.md'
+// true only when base..tip holds >= 1 commit, each a non-merge changing exactly [BACKLOG].
+// --no-renames lists both sides of a rename; %P rejects merges (--name-only prints none for them).
+function backlogOnly(dir, base, tip, run = git) {
+  try {
+    run(dir, ['merge-base', '--is-ancestor', base, tip])
+    const commits = run(dir, ['log', '--no-renames', '--format=%x01%P', '--name-only', `${base}..${tip}`]).split('\x01').slice(1)
+    if (!commits.length) return false
+    return commits.every(c => {
+      const [parents, ...files] = c.split('\n')
+      const f = files.filter(Boolean)
+      return parents.trim().split(/\s+/).length === 1 && f.length === 1 && f[0] === BACKLOG
+    })
+  } catch { return false }
+}
+
+const PUSH_OPTS = new Set(['-q', '--quiet', '-v', '--verbose'])
+const PULL_OPTS = new Set([...PUSH_OPTS, '--autostash'])
+// Bash mode: the one push of cmd sends only upstream..HEAD of the current branch and that range is backlog-only.
+// Segments before the push may only be cd, fetch, pull --rebase|--ff-only (own remote + branch at most), so no
+// commit or merge is made after the range is judged. The upstream is the local tracking ref; a hand-moved one
+// is caught only by pre-push.
+function pushExempt(cmd, cwd, env, run) {
+  try {
+    if (/patch-harness\.mjs|skills\/patch\/patch\.mjs/.test(cmd)) return false
+    const segs = segments(cmd)
+    const pushes = segs.flatMap((s, i) => new RegExp(GIT_PUSH).test(s) ? [i] : [])
+    if (pushes.length !== 1) return false
+    const dir = targetDir(cmd, cwd, env)
+    const g = (...a) => run(dir, a).trim()
+    const gc = key => { try { return g('config', key) } catch (e) { if (e?.status === 1) return ''; throw e } }
+    const b = g('symbolic-ref', '-q', '--short', 'HEAD')
+    const up = g('rev-parse', '--symbolic-full-name', '@{upstream}')
+    const remote = gc(`branch.${b}.remote`), merge = gc(`branch.${b}.merge`)
+    if (!b || !up || !remote || !merge) return false
+    if (g('rev-parse', '--symbolic-full-name', '@{push}') !== up || gc('push.default') === 'matching') return false
+    // repo config that changes what a bare push sends (extra refspecs, mirror, tags) keeps the hold
+    const all = key => { try { return g('config', '--get-all', key) } catch (e) { if (e?.status === 1) return ''; throw e } }
+    if (all(`remote.${remote}.push`) || /^(true|yes|on|1)$/i.test(gc(`remote.${remote}.mirror`)) || /^(true|yes|on|1)$/i.test(gc('push.followTags'))) return false
+    for (const seg of segs.slice(0, pushes[0])) {
+      if (!seg.trim() || new RegExp(String.raw`^\s*cd\s+${ARG}\s*$`).test(seg)) continue
+      const t = words(seg)
+      if (t.some(w => w.op)) return false
+      const a = t.map(w => w.text)
+      let k = 0
+      if (a[k++] !== 'git') return false
+      while (a[k] === '-C' && a.length > k + 1) k += 2
+      const sub = a[k++]
+      if (sub !== 'fetch' && sub !== 'pull') return false
+      const rest = a.slice(k)
+      if (sub === 'pull' && rest.filter(x => x === '--rebase' || x === '--ff-only').length !== 1) return false
+      const pos = rest.filter(x => !(PULL_OPTS.has(x) || x === '--rebase' || x === '--ff-only' && sub === 'pull'))
+      if (pos.some(x => x.startsWith('-'))) return false
+      if (pos.length && !(pos.length === 2 && pos[0] === remote && pos[1] === merge.replace(/^refs\/heads\//, ''))) return false
+    }
+    const seg = segs[pushes[0]]
+    const m = seg.match(new RegExp(GIT_PUSH))
+    if (seg.slice(0, m.index).trim() || /(?:^|\s)-c\s/.test(m[1])) return false
+    const args = words(seg.slice(m.index + m[0].length))
+    if (args.some(w => w.op)) return false
+    const toks = args.map(w => w.text)
+    if (toks.some(x => x.startsWith('-') && !PUSH_OPTS.has(x))) return false
+    const pos = toks.filter(x => !PUSH_OPTS.has(x))
+    if (pos.length > 2) return false
+    if (pos.length && pos[0] !== remote) return false
+    if (pos.length === 2 && ((pos[1] !== 'HEAD' && pos[1] !== b) || merge !== `refs/heads/${b}`)) return false
+    return backlogOnly(dir, up, 'HEAD', run)
+  } catch { return false }
+}
+
+// Pre-push mode: input is git's stdin, one `<lref> <lsha> <rref> <rsha>` per ref. Exempt only when EVERY line is a
+// refs/heads update (not a new branch, delete or tag) whose range rsha..lsha is backlog-only. lref and rref may
+// differ in name: the range is checked against that remote ref's own sha, so it is safe.
+function prepushExempt(input, dir, run = git) {
+  const lines = String(input).split('\n').map(l => l.trim()).filter(Boolean)
+  if (!lines.length) return false
+  return lines.every(l => {
+    const [lref, lsha, rref, rsha] = l.split(/\s+/)
+    if (!lref || !lsha || !rref || !rsha || /^0+$/.test(lsha) || /^0+$/.test(rsha)) return false
+    // `git push origin HEAD` gives lref 'HEAD'; the range rsha..lsha below is what is judged, so accepting it is safe
+    if (!(lref === 'HEAD' || lref.startsWith('refs/heads/')) || !rref.startsWith('refs/heads/')) return false
+    return backlogOnly(dir, rsha, lsha, run)
+  })
 }
 
 // Two denies on a simple command, parsed with segments(); anything not parsed is allowed. Claude Code only.
@@ -392,7 +483,7 @@ export function decide(mode, input, env, run = git) {
     if (input.tool_name !== 'Bash' || typeof cmd !== 'string') return {}
     if (ASK.test(cmd)) {
       const held = openTasks(targetRoot(cmd, cwd, run, env), env, run)
-      if (held.length) {
+      if (held.length && !pushExempt(cmd, cwd, env, run)) {
         return {
           hookSpecificOutput: {
             hookEventName: 'PreToolUse',
@@ -417,7 +508,8 @@ export function decide(mode, input, env, run = git) {
 const isEntry = process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))
 
 // prepush: run by git's pre-push hook (_repo/hooks/pre-push), so the hold applies to every
-// client, not only Claude Code. Exit 1 refuses the push; read errors fail open.
+// client, not only Claude Code. Exit 1 refuses the push; read errors fail open. A held push is exempt only when
+// stdin (git's ref lines) shows every ref a backlog-only update; a stdin read error or doubt keeps the refusal.
 if (isEntry && process.argv[2] === 'prepush') {
   let held = []
   try {
@@ -426,6 +518,13 @@ if (isEntry && process.argv[2] === 'prepush') {
     // fail open
   }
   if (held.length) {
+    let exempt = false
+    try {
+      let raw = ''
+      if (!process.stdin.isTTY) for await (const c of process.stdin) raw += c
+      exempt = prepushExempt(raw, process.cwd())
+    } catch { /* keep the hold */ }
+    if (exempt) process.exit(0)
     process.stderr.write(`push refused — teams task still holds this repo: ${held.join(', ')}. It is released by daemon_done plus its 80-report.md, or by tm_clean.\n`)
     process.exit(1)
   }
