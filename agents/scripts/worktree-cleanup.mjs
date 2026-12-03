@@ -25,8 +25,9 @@
 // - Removal is `git worktree remove` without force: it deletes ignored files and refuses untracked or
 //   modified ones. `git branch -D` runs only in apply(), after the branch tip is re-judged on every base.
 // - A teams worktree is <T>/<task_id>/worktrees/<name> with <T>/<task_id>/task.json. Its task is finished
-//   when the last ledger.jsonl event among tm_open|tm_retry|daemon_spawned|daemon_done|clean is
-//   daemon_done or clean; an unreadable ledger counts as running. A running task's worktree is kept
+//   when the last ledger.jsonl event among tm_open|tm_retry*|daemon_spawned|daemon_restarted|
+//   daemon_resumed|daemon_done|clean is daemon_done or clean and task.json's daemon.pid is not a live
+//   process (kill -0 succeeds or EPERM = live); an unreadable ledger counts as running. A running task's worktree is kept
 //   (status `running`) even when merged. A finished task's worktree is judged like any other, but one
 //   that would be removed gets action `tm_clean` instead: this script leaves it (and its branch) alone
 //   and the skill calls tm_clean({task_id}), so teams records `clean`. Otherwise it is kept with its
@@ -133,10 +134,22 @@ function teamsTask(path) {
   try {
     last = readFileSync(join(dir, 'ledger.jsonl'), 'utf8').split('\n').filter(Boolean)
       .map(l => { try { return JSON.parse(l) } catch { return null } }).filter(Boolean)
-      .filter(e => ['tm_open', 'tm_retry', 'daemon_spawned', 'daemon_done', 'clean'].includes(e.event)).pop()
+      .filter(e => RELEVANT.includes(e.event) || String(e.event).startsWith('tm_retry')).pop()
   } catch { /* unreadable ledger: running */ }
   const id = basename(dir)
-  return { id, tag: `E-${id.slice(0, 8)}`, finished: last?.event === 'daemon_done' || last?.event === 'clean' }
+  let finished = last?.event === 'daemon_done' || last?.event === 'clean'
+  if (finished) {
+    try { if (pidAlive(JSON.parse(readFileSync(join(dir, 'task.json'), 'utf8')).daemon?.pid)) finished = false } catch { /* no pid check */ }
+  }
+  return { id, tag: `E-${id.slice(0, 8)}`, finished }
+}
+
+const RELEVANT = ['tm_open', 'daemon_spawned', 'daemon_restarted', 'daemon_resumed', 'daemon_done', 'clean']
+
+// alive when signal 0 lands or is refused (EPERM); a zombie reads alive, which keeps the worktree
+function pidAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false
+  try { process.kill(pid, 0); return true } catch (e) { return e.code === 'EPERM' }
 }
 
 function classify(repo, bs, w, isMain, cur) {

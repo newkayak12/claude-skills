@@ -294,11 +294,11 @@ test('merged on local main counts when origin/main is behind; --base origin/main
 
 // a fake teams task <dir>/tasks/<uuid> with a ledger of events; its worktree <dir>/tasks/<uuid>/worktrees/S
 const UUID = 'abcdef12-3456-7890-abcd-ef1234567890'
-function teams(t, events, { merged = true, ignored = true } = {}) {
+function teams(t, events, { merged = true, ignored = true, daemon = null } = {}) {
   const e = ign(t)
   const task = join(e.dir, 'tasks', UUID)
   mkdirSync(join(task, 'worktrees'), { recursive: true })
-  writeFileSync(join(task, 'task.json'), '{}')
+  writeFileSync(join(task, 'task.json'), daemon ? JSON.stringify({ daemon }) : '{}')
   if (events) writeFileSync(join(task, 'ledger.jsonl'), events.map(ev => JSON.stringify({ ts: 1, event: ev })).join('\n') + '\n')
   const path = join(task, 'worktrees', 'S')
   g(e.repo, 'worktree', 'add', '-q', '-b', 'b-team', path)
@@ -326,6 +326,30 @@ test('teams worktree with an unreadable or missing ledger counts as running', t 
 test('teams: the last of tm_open|tm_retry|daemon_spawned|daemon_done|clean decides', t => {
   const e = teams(t, ['tm_open', 'daemon_spawned', 'daemon_done', 'tm_retry', 'daemon_spawned'])
   assert.equal(rowOf(run(['--repo', e.repo]).out, 'b-team')[2], 'running')
+})
+
+test('teams: tm_retry_harness, daemon_restarted or daemon_resumed after daemon_done reads running', t => {
+  for (const evs of [
+    ['tm_open', 'daemon_spawned', 'daemon_done', 'tm_retry_harness', 'daemon_restarted'],
+    ['tm_open', 'daemon_done', 'daemon_resumed'],
+  ]) {
+    const e = teams(t, evs)
+    const row = rowOf(run(['--repo', e.repo]).out, 'b-team')
+    assert.deepEqual(row.slice(2, 4), ['running', 'kept'])
+    assert.ok(!row[4].includes('finished'))
+  }
+})
+
+test('teams: a live daemon pid keeps a task whose ledger ends daemon_done running', t => {
+  const e = teams(t, ['tm_open', 'daemon_spawned', 'daemon_done'], { daemon: { pid: process.pid } })
+  assert.deepEqual(rowOf(run(['--repo', e.repo]).out, 'b-team').slice(2, 4), ['running', 'kept'])
+})
+
+test('teams: a dead daemon pid does not block a finished task', t => {
+  // pid of an exited child; a small risk remains that the OS reuses it before the run
+  const pid = spawnSync(process.execPath, ['-e', '']).pid
+  const e = teams(t, ['tm_open', 'daemon_spawned', 'daemon_done'], { daemon: { pid } })
+  assert.deepEqual(rowOf(run(['--repo', e.repo]).out, 'b-team').slice(2, 4), ['ignored only', 'tm_clean'])
 })
 
 test('teams worktree of a finished task, merged and ignored-only, is left to tm_clean', t => {
