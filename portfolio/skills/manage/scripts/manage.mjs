@@ -1235,7 +1235,7 @@ function checkRoundInput(input) {
   if (seen.length !== 7 || seen.some((s, i) => s !== i + 1)) {
     throw new Error(`steps must be exactly seven entries, one for each of steps 1-7 (rounds.md: the seven-step rule); got [${seen.join(', ')}]`)
   }
-  if (input.round > input.n) throw new Error(`round ${input.round} is past n ${input.n}: a loop has no round beyond n`)
+  if (input.round > input.n) throw new Error(`round ${input.round} is past n ${input.n}: a loop has no round beyond n (after a finished loop, give a new n ≥ ${input.round}: n counts from round 1)`)
 }
 
 // The predecessor is read as a record, never as "whatever parses": a wrong shape is refused before any .map.
@@ -1404,6 +1404,11 @@ function chapterText(skel, [a, b]) {
   return lines.slice(start, end < 0 ? undefined : end).join('\n')
 }
 const sha = t => createHash('sha256').update(t).digest('hex')
+// a reopen review's hash leaves out the chapter's `## 남은 검수`: the findings it just made are listed there afterwards
+const chapterSha = (skel, pages, reopened) => {
+  const t = chapterText(skel, pages)
+  return sha(reopened ? t.split(/^##\s+남은 검수.*$/m)[0] : t)
+}
 
 // Findings in a reviewer's output: one per line starting with an ID (the appendix-line shape intake reads), counted once per ID.
 // A list marker and bold around the ID are accepted (`- R4 …`, `**R1** …`).
@@ -1433,6 +1438,7 @@ export function chapterReview(root, input) {
   // `reopen`: a whole-review finding on a closed chapter, edited since its last review, gets one more recorded
   // review (once per chapter per round); it closes the chapter again whatever it finds
   if (input.reopen) {
+    if (input.mode !== 'subagent') throw new Error('--reopen needs --mode subagent: the re-review is another agent\'s')
     if (!cur?.reviews.at(-1).closed) throw new Error(`chapter ${k} is not closed: --reopen is for a closed chapter`)
     if (cur.reviews.some(r => r.reopened)) throw new Error(`chapter ${k} was already reopened this round: one reopen per chapter`)
     if (sha(chapterText(readFileSync(wsFile(root, SKELETON), 'utf8'), cur.pages)) === cur.reviews.at(-1).sha256) throw new Error(`chapter ${k} is unchanged since its last review: edit it, then reopen`)
@@ -1449,7 +1455,7 @@ export function chapterReview(root, input) {
   for (const [j, c] of Object.entries(rec)) {
     if (Number(j) !== k && pages[0] <= c.pages[1] && c.pages[0] <= pages[1]) throw new Error(`pages ${pages.join('-')} overlap chapter ${j} (${c.pages.join('-')})`)
   }
-  const hash = sha(chapterText(readFileSync(wsFile(root, SKELETON), 'utf8'), pages))
+  const hash = chapterSha(readFileSync(wsFile(root, SKELETON), 'utf8'), pages, input.reopen === true)
   const findings = reviewFindings(input.findings)
   if (input.findings.trim() === '') throw new Error('empty review — write 없음 or finding IDs')
   if (findings.length === 0 && input.findings.split('\n').some(l => l.trim() !== '' && l.trim().replace(/[*_\s.!。]/g, '') !== '없음')) {
@@ -1479,8 +1485,16 @@ function chaptersClosed(root, n) {
   if (open.length) throw new Error(`step 3 cannot pass: chapter ${open.join(', ')} not closed`)
   const missing = pages.filter(p => !Object.values(rec).some(c => p >= c.pages[0] && p <= c.pages[1]))
   if (missing.length) throw new Error(`step 3 cannot pass: pages ${missing.join(', ')} are in no reviewed chapter`)
-  const stale = Object.entries(rec).filter(([, c]) => sha(chapterText(skel, c.pages)) !== c.reviews.at(-1).sha256).map(([k]) => k)
+  const stale = Object.entries(rec).filter(([, c]) => chapterSha(skel, c.pages, !!c.reviews.at(-1).reopened) !== c.reviews.at(-1).sha256).map(([k]) => k)
   if (stale.length) throw new Error(`step 3 cannot pass: chapter ${stale.join(', ')} changed after its last review (hash differs)`)
+  // a reopen review is the last one: its findings are listed, not edited, so each ID must stand under the chapter's `## 남은 검수`
+  for (const [k, c] of Object.entries(rec)) {
+    const last = c.reviews.at(-1)
+    if (!last.reopened) continue
+    const left = chapterText(skel, c.pages).split(/^##\s+남은 검수.*$/m)[1] ?? ''
+    const unlisted = last.findings.map(f => f.id).filter(id => !new RegExp(`\\b${id}\\b`).test(left))
+    if (unlisted.length) throw new Error(`step 3 cannot pass: chapter ${k}'s reopen review found ${unlisted.join(', ')}: list each ID under its \`## 남은 검수\``)
+  }
 }
 
 export function round(root, input, { skip = [] } = {}) {
@@ -1615,7 +1629,7 @@ export function slotsOf(text) {
     }
     const kv = l.match(/^([a-z][a-z0-9_]*):[ \t]*(.*)$/)
     if (kv) {
-      key = SKIP_KEYS.has(kv[1]) || kv[2] === '!drop' || /\.(png|jpe?g|svg|gif)(\s*\|.*)?$/i.test(kv[2]) ? null : kv[1]
+      key = SKIP_KEYS.has(kv[1]) || /^!drop(\s+#.*)?\s*$/.test(kv[2]) || /\.(png|jpe?g|svg|gif)(\s*\|.*)?$/i.test(kv[2]) ? null : kv[1]
       if (key) { cur.order.push(key); cur.slots.set(key, kv[2] ? [kv[2].trim()] : []) }
     } else if (key && /^[ \t]+\S/.test(l)) cur.slots.get(key).push(l.replace(/^( {2}|\t)/, '').trimEnd())   // nesting kept
     else key = null
@@ -2081,13 +2095,18 @@ export function verifyBuild(root) {
   const deckSlots = slotsOf(deckText)
   // slotsOf leaves `!drop` slots out: read them from the deck text, slide by slide
   const dropped = new Set()
+  const present = new Set()   // `slide|key` the deck source gives something other than `!drop`
+  const deckSlides = new Set()
   {
     let cur = null
     for (const l of deckText.split('\n')) {
       const h = l.match(/^##\s.*@(s\d+)\b/)
-      if (h) { const p = l.match(/(\d+)\s*쪽/); cur = p ? `${h[1]} ${p[1]}쪽` : h[1]; continue }
-      const m = cur && l.match(/^([a-z][a-z0-9_]*):\s*!drop\s*$/)
-      if (m) dropped.add(`${cur}|${m[1]}`)
+      if (h) { const p = l.match(/(\d+)\s*쪽/); cur = p ? `${h[1]} ${p[1]}쪽` : h[1]; deckSlides.add(cur); continue }
+      const m = cur && l.match(/^([a-z][a-z0-9_]*):\s*(.*)$/)
+      if (!m) continue
+      // `!drop # why` is a drop too
+      if (/^!drop(\s+#.*)?\s*$/.test(m[2])) dropped.add(`${cur}|${m[1]}`)
+      else present.add(`${cur}|${m[1]}`)
     }
   }
   const intoPicture = /^captions:\s*into-picture\s*$/m.test(deckText.match(/^---\n[\s\S]*?\n---/)?.[0] ?? '')
@@ -2104,7 +2123,7 @@ export function verifyBuild(root) {
   const figures_dropped = []
   for (const [sid, s] of slotsOf(readFileSync(wsFile(root, SKELETON), 'utf8'))) {
     for (const key of s.order) {
-      if (dropped.has(`${sid}|${key}`) && s.slots.get(key).some(v => /그림 필요/.test(v))) figures_dropped.push({ slide: sid, key })
+      if (/^pic\d+$/.test(key) && dropped.has(`${sid}|${key}`) && s.slots.get(key).some(v => /그림 필요(?!\s*없)/.test(v))) figures_dropped.push({ slide: sid, key })
       for (const v of s.slots.get(key)) {
         if (skip(sid, key, v)) continue
         // a footnote mark is checked on its own: the text matches with the mark or without it
@@ -2123,9 +2142,10 @@ export function verifyBuild(root) {
     try { cat = readFileSync(join(root, 'deck.catalog.md'), 'utf8') } catch { /* no catalog: only the skeleton rule applies */ }
     const led = new Map(composition(catalogSlots(cat)).filter(a => a.count.pic >= 2 && !a.count.list && !a.count.table)
       .map(a => [a.id.slice(1), a.slots.filter(s => s.kind === 'pic').map(s => s.id)]))
-    for (const sid of new Set([...dropped].map(d => d.split('|')[0]))) {
+    // a catalog pic slot the deck source does not mention at all counts as dropped
+    for (const sid of deckSlides) {
       const pics = led.get(sid.split(' ')[0])
-      if (pics && pics.every(k => dropped.has(`${sid}|${k}`))) figure_led_empty.push({ slide: sid, pics })
+      if (pics && pics.every(k => dropped.has(`${sid}|${k}`) || !present.has(`${sid}|${k}`))) figure_led_empty.push({ slide: sid, pics })
     }
   }
   const footnotes = [...deckText.matchAll(/\[([^\]]+)\]\{[^}]*\bsup\b[^}]*\}/g)].map(m => m[1])

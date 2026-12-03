@@ -1106,8 +1106,9 @@ test('chapter-review --reopen: a closed chapter edited after a whole-review find
   const sk = join(root, 'portfolio-skeleton.md')
   writeFileSync(sk, readFileSync(sk, 'utf8').replace('## 4쪽', '## 4쪽 (고침)'))
   assert.throws(() => cr(root, { chapter: 1 }), /already closed .*--reopen/)
-  const r = cr(root, { chapter: 1, reopen: true, mode: 'single-context', findings: REVIEW })
-  assert.deepEqual([r.review, r.findings, r.closed, r.mode], [2, 2, true, 'single-context'])
+  assert.throws(() => cr(root, { chapter: 1, reopen: true, mode: 'single-context', findings: REVIEW }), /needs --mode subagent/)
+  const r = cr(root, { chapter: 1, reopen: true, mode: 'subagent', findings: REVIEW })
+  assert.deepEqual([r.review, r.findings, r.closed, r.mode], [2, 2, true, 'subagent'])
   const rec = JSON.parse(readFileSync(join(root, 'snapshot/rounds/chapters-1.json'), 'utf8'))
   assert.equal(rec[1].reviews[1].reopened, true)
   assert.notEqual(rec[1].reviews[1].sha256, rec[1].reviews[0].sha256)
@@ -1214,6 +1215,24 @@ test('a chapter\'s trailing 남은 검수 is part of its hash', () => {
   cr(root, { chapter: 1, pages: '1-9', findings: '없음' })
   writeFileSync(p, readFileSync(p, 'utf8').replace('R1 남김', 'R1 바뀜'))
   assert.throws(() => step(root, { round: 1, step: 3, verdict: 'pass', by: 'judge' }), /chapter 1 changed after its last review/)
+})
+
+test('a reopen review with findings: step 3 passes only once each ID is listed under the chapter\'s 남은 검수', () => {
+  const root = bare()
+  to3(root, 1)
+  s3Criteria(root, 1)
+  const p = join(root, 'portfolio-skeleton.md')
+  cr(root, { chapter: 1, pages: '1-9', findings: '없음' })
+  writeFileSync(p, readFileSync(p, 'utf8').replace('## 맞춰야 할 것', '## 남은 검수\n- R1 남김\n\n## 맞춰야 할 것'))
+  cr(root, { chapter: 1, reopen: true, mode: 'subagent', findings: 'R1 3쪽 문제\nR2 4쪽 문제' })
+  const pass = () => step(root, { round: 1, step: 3, verdict: 'pass', by: 'judge' })
+  assert.throws(pass, /reopen review found R2: list each ID/)
+  writeFileSync(p, readFileSync(p, 'utf8').replace('- R1 남김', '- R1 남김\n- R2 남김'))
+  const listed = readFileSync(p, 'utf8')
+  writeFileSync(p, listed.replace('## 4쪽', '## 4쪽 (몰래 고침)'))
+  assert.throws(pass, /changed after its last review/)
+  writeFileSync(p, listed)
+  pass()   // listing under 남은 검수 after the review is not an unrecorded edit
 })
 
 test('step 3 cannot pass without every chapter closed, and not when a chapter changed after its last review', () => {
@@ -1827,6 +1846,14 @@ test('verify-build: a dropped figure the skeleton asks for, and a page of pictur
   assert.deepEqual([kept.figures_dropped, kept.figure_led_empty], [[], []])
   const part = run('## @s5 1쪽\ntext1: 이름\npic1: a.svg\npic2: !drop\n\n## @s6 2쪽\ntext1: 이름\n')
   assert.deepEqual([part.figures_dropped.length, part.figure_led_empty.length], [1, 0])
+  // `!drop # why` is a drop; a catalog pic slot the deck never mentions counts as dropped on a figure-led page
+  const note = run('## @s5 1쪽\ntext1: 이름\npic1: !drop # 나중에\npic2: !drop # 나중에\n\n## @s6 2쪽\ntext1: 이름\n')
+  assert.deepEqual([note.figures_dropped.length, note.figure_led_empty.length], [2, 1])
+  const missing = run('## @s5 1쪽\ntext1: 이름\n\n## @s6 2쪽\ntext1: 이름\n')
+  assert.deepEqual([missing.figures_dropped.length, missing.figure_led_empty.length], [0, 1])
+  // `그림 필요 없음` and a non-picture slot naming a figure are not a needed figure
+  writeFileSync(join(root, 'portfolio-skeleton.md'), `version: v1.0.0\n\n## 1쪽 · @s5 첨부\n\n| 슬롯 | 내용 |\n|---|---|\n| 제목 \`text1\` | 이름 |\n| 그림 \`pic1\`·\`pic2\` | \`[그림 필요 없음]\` · \`[그림 필요 없음]\` |\n`)
+  assert.equal(run('## @s5 1쪽\ntext1: 이름\npic1: !drop\npic2: !drop\n').figures_dropped.length, 0)
 })
 
 test('layout: optional folders are present or absent, a stray deck conflict copy warns', () => {
