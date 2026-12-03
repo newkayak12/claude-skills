@@ -127,6 +127,29 @@ test('image not on its own line → code 3 naming it (or 1 without a browser); c
   assert.match(r.msg, /own line[^\n]*fig-1-1\.svg/);
 });
 
+function stub(body) {
+  const p = join(mkdtempSync(join(tmpdir(), 'tech-book-stub-')), 'chrome');
+  writeFileSync(p, `#!/bin/sh\n${body}\n`, { mode: 0o755 });
+  return p;
+}
+
+test('browser exits non-zero after writing a %PDF file (teardown hang) → still success', { skip: process.platform === 'win32' }, () => {
+  const dir = fixture();
+  const CHROME = stub('for a in "$@"; do case "$a" in --print-to-pdf=*) printf "%%PDF-1.4 stub" > "${a#--print-to-pdf=}";; esac; done\necho "Teardown watchdog expired" >&2\nexit 1');
+  const r = render(dir, { CHROME });
+  assert.equal(r.code, 0, r.msg);
+  assert.ok(existsSync(join(dir, 'book.pdf')));
+});
+
+test('browser exits non-zero with no PDF, or a non-PDF file → code 1 print failed', { skip: process.platform === 'win32' }, () => {
+  const none = render(fixture(), { CHROME: stub('exit 1') });
+  assert.equal(none.code, 1);
+  assert.match(none.msg, /print failed/);
+  const junk = render(fixture(), { CHROME: stub('for a in "$@"; do case "$a" in --print-to-pdf=*) printf "junk" > "${a#--print-to-pdf=}";; esac; done\nexit 1') });
+  assert.equal(junk.code, 1);
+  assert.match(junk.msg, /print failed/);
+});
+
 const browser = findBrowser();
 test('toc chapter without final/ file → code 3, book.pdf still written, chapter named', { skip: browser ? false : 'no Chrome-family browser on this host' }, () => {
   const dir = fixture();

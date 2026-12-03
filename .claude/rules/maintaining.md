@@ -14,7 +14,8 @@ Then the plugin you touched:
 | Touched | Run |
 |---|---|
 | a mod (`<plugin>/hooks/*.tsx`) | `cd <plugin> && claude plugin test .` |
-| teams / graph / harness / knowledge scripts | `node --test <plugin>/scripts/test-*.mjs` |
+| teams / graph / harness scripts | `node --test <plugin>/scripts/test-*.mjs` |
+| knowledge scripts and hooks | `node --test knowledge/scripts/*.test.mjs knowledge/hooks/*.test.mjs` |
 | teams bench scripts | `node --test teams/scripts/bench/test-*.mjs` |
 | session scripts (`session/scripts/`) | `node --test session/scripts/test-*.mjs` |
 | agents scripts (`agents/scripts/`, `use-codex` / `use-claude`) | `node --test agents/scripts/test-*.mjs` |

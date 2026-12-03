@@ -4776,6 +4776,25 @@ if (n < 2) { process.exit(0); } else {
 }
 `;
 
+// FAKE_DRIVER_RESPAWN where invocations 1 and 2 die at once (the first spawn and the one restart a
+// budget of 1 allows) with FAKE_DRIVER's stderr line, and invocation 3+ (tm_retry's fresh driver)
+// stays up. With a driver that always dies, the retry's own fresh driver can be respawned by
+// serviceDeadDriver (restart 1) before tm_retry's reply is built, so its restarts are not undefined.
+const FAKE_DRIVER_SPENT_THEN_ALIVE = FAKE_DRIVER_RESPAWN
+  .replace('if (n < 2) { process.exit(0); } else {', 'if (n < 3) { process.exit(0); } else {')
+  .replace('console.error(`fake driver attempt ${n} drove nothing`);', "console.error('fake driver drove nothing');");
+assert.notEqual(FAKE_DRIVER_SPENT_THEN_ALIVE, FAKE_DRIVER_RESPAWN, 'the replaces must hit');
+assert.ok(FAKE_DRIVER_SPENT_THEN_ALIVE.includes('n < 3') && FAKE_DRIVER_SPENT_THEN_ALIVE.includes("'fake driver drove nothing'"), 'both replaces must hit');
+
+// FAKE_DRIVER_RESPAWN where attempt 1 stays up until "<FAKE_DRIVER_OUT>.die1" exists (or the dir is
+// removed), then exits 0. A test that must have task.budget_stopped on disk BEFORE the first driver
+// dies (the order taskmanager-budget.mjs has: stop first, kill after) writes the marker afterwards.
+const FAKE_DRIVER_DIES_ON_MARKER = FAKE_DRIVER_RESPAWN.replace(
+  'if (n < 2) { process.exit(0); } else {',
+  'if (n < 2) { setInterval(() => { if (existsSync(`${out}.die1`) || !existsSync(dirname(out))) process.exit(0); }, 20); } else {',
+);
+assert.notEqual(FAKE_DRIVER_DIES_ON_MARKER, FAKE_DRIVER_RESPAWN, 'the replace must hit');
+
 // Emits a usage-limit result event on its stdout stream - the same NDJSON shape
 // \`claude -p --output-format stream-json\` writes - then exits. serviceDeadDriver reads this
 // back from the log, not from stderr, exactly as scripts/bench/drive.sh does.
@@ -4965,8 +4984,10 @@ test('a driver that dies mid-run is respawned on the SAME run_id with a resume p
 });
 
 test('once the restart budget is spent, the dispatch folds blocked with every attempt\'s stderr', async () => {
-  const f = driverFixture(); // FAKE_DRIVER: dies immediately, every single time
+  // The first spawn and its one restart die at once; tm_retry's fresh driver stays up, so nothing can respawn it before the reply.
+  const f = driverFixture({}, FAKE_DRIVER_SPENT_THEN_ALIVE);
   const tm = await f.client.init();
+  let live;
   try {
     const { task_id } = await tm.call('tm_open', { roles: { qa: false }, brainstorm: false, request: 'big request', cwd: f.cwd, vendor: 'self', driver_restarts: 1 });
     await throughCritique(tm, task_id);
@@ -4994,11 +5015,19 @@ test('once the restart budget is spent, the dispatch folds blocked with every at
     assert.equal(rt.children[0].node_id, 'dispatch:P1:2');
     assert.ok(Number.isInteger(rt.children[0].driver.pid), 'the retry spawns its own driver');
     assert.equal(rt.children[0].driver.restarts, undefined, 'a fresh dispatch starts with no restarts of its own');
+    live = rt.children[0].driver.pid;
   } finally {
+    // tm_retry replies when the retry's driver is spawned, not when it has started: it writes the
+    // counter and ran.json.3 a moment later. Wait for that, then release it and wait for it to exit
+    // BEFORE the dir goes; a driver writing into f.drv while rmSync walks it made rmSync throw ENOTEMPTY.
+    if (live) await waitFor(() => existsSync(`${f.ran}.3`), 'the retry driver to start', 5000).catch(() => {});
+    writeFileSync(`${f.ran}.release`, '');
+    if (live) await waitFor(() => !driverAliveLocal(live), 'the retry driver to exit', 5000).catch(() => {});
     tm.close();
+    killDriversIn(f.drv);
     rmSync(f.cwd, { recursive: true, force: true });
     rmSync(f.root, { recursive: true, force: true });
-    rmSync(f.drv, { recursive: true, force: true });
+    rmSync(f.drv, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
@@ -12875,15 +12904,18 @@ test('[budget-resume] 4: graph route, under budget -> not refused by reopenHarne
 });
 
 test('[budget-resume] 5: the respawned driver gets the resume prompt naming the recorded run', async () => {
-  const f = driverFixture({}, FAKE_DRIVER_RESPAWN);
+  const f = driverFixture({}, FAKE_DRIVER_DIES_ON_MARKER);
   const tm = await f.client.init();
   try {
     const { task_id } = await tm.call('tm_open', { roles: { qa: false }, brainstorm: false, request: 'small request', cwd: f.cwd, vendor: 'self', size: 'S', budget_usd: 40 });
     const first = await waitFor(() => (existsSync(`${f.ran}.1`) ? JSON.parse(readFileSync(`${f.ran}.1`, 'utf8')) : null), 'the first driver');
     const run = fallbackRunFixture(f.cwd, task_id);
     writePointer(f.root, task_id, run);
-    await waitFor(() => !driverAliveLocal(first.pid), 'the first driver to exit');
+    // Production order: budget_stopped is on disk first, the driver dies after. A driver that dies
+    // before it is a dead S driver the engine rightly respawns, and tm_retry then refuses a running run.
     budgetKilled(f.root, task_id);
+    writeFileSync(`${f.ran}.die1`, '');
+    await waitFor(() => !driverAliveLocal(first.pid), 'the first driver to exit');
     const retry = await tm.call('tm_retry', { task_id });
     assert.equal(retry.retried, true, JSON.stringify(retry));
     const second = await waitFor(() => (existsSync(`${f.ran}.2`) ? JSON.parse(readFileSync(`${f.ran}.2`, 'utf8')) : null), 'the resumed driver');
@@ -12891,12 +12923,13 @@ test('[budget-resume] 5: the respawned driver gets the resume prompt naming the 
     assert.match(prompt, /CONTINUE that run/);
     assert.ok(prompt.includes(run.run_dir), prompt.slice(0, 400));
     assert.match(prompt, /never open a second run/);
-    writeFileSync(`${f.ran}.release`, '');
   } finally {
+    writeFileSync(`${f.ran}.release`, '');
     tm.close();
+    killDriversIn(f.drv);
     rmSync(f.cwd, { recursive: true, force: true });
     rmSync(f.root, { recursive: true, force: true });
-    rmSync(f.drv, { recursive: true, force: true });
+    rmSync(f.drv, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
 
