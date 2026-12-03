@@ -17,8 +17,13 @@ import {
   isInUse, parseWorktrees, pushesMain, ROW_MAX_AGE_MS, ROW_PREFIX, rowKey, rowText, SEND_GAP_MS, shortId, wtReason, wtText,
 } from './board.ts'
 import type { BoardRow, BoardTab, Cell, Runs, WtRow } from './board.ts'
-import { appendLog, dayOf, parseTask, TASK_KEY, TASK_LOG_KEY, taskStatus, todayLines } from './timer.ts'
+import { appendLog, dayOf, fmtDur, parseTask, TASK_KEY, TASK_LOG_KEY, taskStatus, todayLines } from './timer.ts'
 import type { Done, Task } from './timer.ts'
+import {
+  barText, carries, chartKind, levelTone, retroModel, retroRaster, retroSvg, sessionsModel, sessionsRaster, sessionsSvg, sparkGlyphs, todayModel,
+  todayRaster, todaySvg,
+} from './session-chart'
+import type { Say } from './session-chart'
 import { DENIALS_KEY, register as registerGuard } from './guard.tsx'
 import { register as registerMemo } from './memo.tsx'
 import { register as registerHint } from './hint.ts'
@@ -42,6 +47,37 @@ const boardWorktrees = atom({ plugin: 'session', key: 'boardWorktrees' } as cons
 
 const PANE = 'session'
 const LAST_KEY = 'session.last'
+
+// ---- charts: Svg where the surface's table carries it, a Raster on a roomy terminal, else the Box/Text drawing alone ----
+
+const CHART_WORDS: Record<string, (v: Record<string, string | number>) => string> = {
+  chartRetro: v => `${v.files} files, +${v.add} -${v.del}`,
+  chartSessions: v => `Context used by ${v.n} session${v.n === 1 ? '' : 's'}`,
+  chartToday: v => `${v.n} task${v.n === 1 ? '' : 's'} finished today, ${v.total} in all`,
+}
+const say: Say = (key, vars = {}) => (CHART_WORDS[key] ?? (() => key))(vars)
+
+const RASTER_MIN_COLS = 40 // a terminal narrower than this, or short of rows, gets the card alone
+const RASTER_SPARE_ROWS = 15 // rows the lists under the chart keep
+const HEAD_ROWS = 3 // the tab header box
+
+type Make = (p: Record<string, unknown>) => { type?: string }
+// The host completes every table with a stand-in that draws a bare Box, so a table has an element when its constructor makes that type.
+function chartOf(e: any, ui: any, headCard: number, svg: () => { source: string; alt: string }, raster: (columns: number) => Record<string, unknown>) {
+  const { Svg, Raster, Box } = ui as { Svg: Make; Raster: Make; Box: any }
+  const isSvg = carries('Svg', Svg)
+  const kind = chartKind({ Svg: isSvg ? Svg : undefined, Raster: !isSvg && carries('Raster', Raster) ? Raster : undefined })
+  if (kind === 'svg') {
+    const f = svg()
+    return <Svg key="chart" source={f.source} alt={f.alt} />
+  }
+  if (kind === 'raster') {
+    const cols = Number(e.props.bodyColumns)
+    const rows = e.props.scroll?.bodyRows ?? Infinity
+    if (cols >= RASTER_MIN_COLS && rows >= headCard + RASTER_SPARE_ROWS) return <Box key="chart" marginLeft={1}><Raster {...raster(cols - 4)} /></Box>
+  }
+  return null
+}
 
 const recapSeenKey = (root: string) => `recap.seen:${root}`
 
@@ -645,6 +681,8 @@ export const register: Register = (on, options) => {
         )}
         {last && (
         <Box borderStyle="round" borderDimColor paddingX={1} gap={1}>
+          {last.commits > 0 && <Text color="success">✔</Text>}
+          {last.denied > 0 && <Text color="error">✘</Text>}
           <Box flexShrink={1}>
             <Text wrap="truncate-end">
               {`last session: ${last.files} files, ${last.commits} commits, ${last.denied} denied, longest gap ${fmtMs(last.longestMs)}`}
@@ -679,7 +717,11 @@ export const register: Register = (on, options) => {
   }).catch(($, e, next) => next(e))
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const { Box, Button, Text } = $.ui.resolve(e)
+    const ui = $.ui.resolve(e)
+    const { Box, Button, Text } = ui
+    const section = (key: string, children: unknown) => (
+      <Box key={key} flexDirection="column" borderStyle="single" borderDimColor paddingX={1}>{children}</Box>
+    )
     const current = await read($, tab)
     const header = (
       <Box borderStyle="round" borderColor="claude" gap={1}>
@@ -705,25 +747,31 @@ export const register: Register = (on, options) => {
         return (
           <Box flexDirection="column">
             {header}
-            <Text dimColor>process list is off on Windows</Text>
+            {section('off', <Text dimColor>process list is off on Windows</Text>)}
             <Text dimColor>background shells and subagents: see /tasks</Text>
           </Box>
         )
       }
       const rows = await read($, orphansAtom)
       const now = (await $.clock.now()) as number
+      const pidW = Math.max(1, ...rows.map(r => String(r.pid).length))
+      const ageW = Math.max(1, ...rows.map(r => fmtAge(r.start, now).length))
       return (
         <Box flexDirection="column">
           {header}
-          <Text bold color="claude">{`claude -p children (${rows.length})`}</Text>
-          {rows.length === 0 && <Text dimColor>○ none</Text>}
-          {rows.map(r => (
-            <Box key={`o-${r.pid}`} gap={1}>
-              <Text color="warning">●</Text>
-              <Box flexShrink={0}><Text>{String(r.pid)}</Text></Box>
-              <Box flexShrink={1}><Text wrap="truncate-end">{r.cmd}</Text></Box>
-              <Box flexShrink={0}><Text dimColor>{fmtAge(r.start, now)}</Text></Box>
-              <Button key={`stop-${r.pid}`} label="stop" onPress={() => stopOrphan($, r)} />
+          {section('orphans', (
+            <Box flexDirection="column">
+              <Text bold color="claude">{`claude -p children (${rows.length})`}</Text>
+              {rows.length === 0 && <Text dimColor>○ none</Text>}
+              {rows.map(r => (
+                <Box key={`o-${r.pid}`} gap={1}>
+                  <Text color="warning">●</Text>
+                  <Box flexShrink={0} width={pidW}><Text>{String(r.pid)}</Text></Box>
+                  <Box flexShrink={1}><Text wrap="truncate-end">{r.cmd}</Text></Box>
+                  <Box flexShrink={0} width={ageW}><Text dimColor>{fmtAge(r.start, now)}</Text></Box>
+                  <Button key={`stop-${r.pid}`} label="stop" onPress={() => stopOrphan($, r)} />
+                </Box>
+              ))}
             </Box>
           ))}
           <Text dimColor>background shells and subagents: see /tasks</Text>
@@ -733,50 +781,100 @@ export const register: Register = (on, options) => {
     const l = await read($, ledger)
     const stats = await read($, statsAtom)
     const last = await read($, lastAtom)
+    // the round summary card, tinted: a denied call warns, a commit is a good round, an empty one is dim
+    const toneOf = (denied: number, commits: number) => (denied > 0 ? 'warning' : commits > 0 ? 'success' : 'inactive')
+    const card = (tone: string, lines: unknown[]) => (
+      <Box key="card" flexDirection="column" borderStyle="round" borderColor={tone} borderDimColor={tone === 'inactive'} paddingX={1}>{lines}</Box>
+    )
     // Nothing yet this session: show what the previous one left, as `/session retro` promises.
     if (isEmpty(l) && last) {
       return (
         <Box flexDirection="column">
           {header}
-          <Text bold color="claude">{`last session  ${last.day}`}</Text>
-          <Text bold color="claude">{`files (${last.files})`}</Text>
-          {last.fileList.map(f => <Text key={`f-${f}`} wrap="truncate-start">{`· ${f}`}</Text>)}
-          <Text>{`${last.commits} commits · ${last.denied} denied · longest gap ${fmtMs(last.longestMs)}`}</Text>
+          {card(toneOf(last.denied, last.commits), [
+            <Text key="day" bold color="claude">{`last session  ${last.day}`}</Text>,
+            <Text key="sum">{`${last.commits} commits · ${last.denied} denied · longest gap ${fmtMs(last.longestMs)}`}</Text>,
+          ])}
+          {section('files', (
+            <Box flexDirection="column">
+              <Text bold color="claude">{`files (${last.files})`}</Text>
+              {last.fileList.map(f => <Text key={`f-${f}`} wrap="truncate-start">{`· ${f}`}</Text>)}
+            </Box>
+          ))}
         </Box>
       )
     }
+    const model = retroModel(stats, l.files, l.steps)
+    const hasStats = l.files.some(f => statOf(stats, f))
+    const add = model.churn.reduce((n, c) => n + c.add, 0)
+    const del = model.churn.reduce((n, c) => n + c.del, 0)
+    const top = Math.max(1, ...model.churn.map(c => c.add + c.del))
+    const CHURN_W = 10
+    const cellsOf = (n: number) => (n > 0 ? Math.max(1, Math.round((n / top) * CHURN_W)) : 0)
+    const CARD_ROWS = 4 // two lines and the border
+    const chart = l.files.length > 0 && hasStats
+      ? chartOf(e, ui, HEAD_ROWS + CARD_ROWS, () => retroSvg(model, { say }), cols => retroRaster(model, cols))
+      : null
     return (
       <Box flexDirection="column">
         {header}
-        <Text bold color="claude">{`files (${l.files.length})`}</Text>
-        {l.files.length === 0 && <Text dimColor>○ none</Text>}
-        {l.files.map(f => (
-          <Text key={`f-${f}`} wrap="truncate-start">{`· ${f}${statOf(stats, f) ? `  ${statOf(stats, f)}` : ''}`}</Text>
-        ))}
-        <Text bold color="claude">{`commits (${l.commits.length})`}</Text>
-        {l.commits.length === 0 && <Text dimColor>○ none</Text>}
-        {l.commits.map(c => (
-          <Box key={`c-${c.hash}`} gap={1}>
-            <Text color="success">✔</Text>
-            <Text wrap="truncate-end">{`${c.hash} ${c.subject}`}</Text>
+        {card(toneOf(l.denied.length, l.commits.length), [
+          <Text key="sum" bold>{`${l.files.length} files${hasStats ? `  +${add} -${del}` : ''} · ${l.commits.length} commits · ${l.denied.length} denied`}</Text>,
+          <Text key="gap" color="claude">{`longest gap  ${fmtMs(stepSpan(l.steps))}${model.gaps.length > 0 ? `  ${sparkGlyphs(model.gaps, 30)}` : ''}`}</Text>,
+        ])}
+        {chart}
+        {section('files', (
+          <Box flexDirection="column">
+            <Text bold color="claude">{`files (${l.files.length})`}</Text>
+            {l.files.length === 0 && <Text dimColor>○ none</Text>}
+            {model.churn.map(c => (
+              <Box key={`f-${c.file}`} gap={1}>
+                <Box flexShrink={1}><Text wrap="truncate-start">{`· ${c.file}${statOf(stats, c.file) ? `  ${statOf(stats, c.file)}` : ''}`}</Text></Box>
+                {statOf(stats, c.file) !== undefined && (
+                  <Box flexShrink={0}>
+                    <Text color="success">{'█'.repeat(cellsOf(c.add))}</Text>
+                    <Text color="error">{'█'.repeat(cellsOf(c.del))}</Text>
+                  </Box>
+                )}
+              </Box>
+            ))}
           </Box>
         ))}
-        <Text bold color="claude">{`denied (${l.denied.length})`}</Text>
-        {l.denied.length === 0 && <Text dimColor>○ none</Text>}
-        {l.denied.map((d, i) => (
-          <Box key={`d-${i}`} gap={1}>
-            <Text color="error">✘</Text>
-            <Text wrap="truncate-end">{`${d.tool}  ${d.reason}`}</Text>
+        {section('commits', (
+          <Box flexDirection="column">
+            <Text bold color="claude">{`commits (${l.commits.length})`}</Text>
+            {l.commits.length === 0 && <Text dimColor>○ none</Text>}
+            {l.commits.map(c => (
+              <Box key={`c-${c.hash}`} gap={1}>
+                <Text color="success">✔</Text>
+                <Text wrap="truncate-end">{`${c.hash} ${c.subject}`}</Text>
+              </Box>
+            ))}
           </Box>
         ))}
-        <Text bold color="claude">{`longest gap  ${fmtMs(stepSpan(l.steps))}`}</Text>
+        {section('denied', (
+          <Box flexDirection="column">
+            <Text bold color="claude">{`denied (${l.denied.length})`}</Text>
+            {l.denied.length === 0 && <Text dimColor>○ none</Text>}
+            {l.denied.map((d, i) => (
+              <Box key={`d-${i}`} gap={1}>
+                <Text color="error">✘</Text>
+                <Text wrap="truncate-end">{`${d.tool}  ${d.reason}`}</Text>
+              </Box>
+            ))}
+          </Box>
+        ))}
       </Box>
     )
   }).catch(($, e, next) => next(e))
 
   // The board: sessions, and the 0.3.0 views (recap, lessons, today) as tabs.
   on('ui.render', { component: 'Pane', requestId: BOARD_PANE }, async ($, e) => {
-    const { Box, Button, Text } = $.ui.resolve(e)
+    const ui = $.ui.resolve(e)
+    const { Box, Button, Text } = ui
+    const section = (key: string, children: unknown) => (
+      <Box key={key} flexDirection="column" borderStyle="single" borderDimColor paddingX={1}>{children}</Box>
+    )
     const current = await read($, boardTab)
     const now = (await $.clock.now()) as number
     const tabs: [BoardTab, string, string][] = [['sessions', 'Sessions', '1'], ['recap', 'Recap', '2'], ['lessons', 'Lessons', '3'], ['today', 'Today', '4'], ['worktrees', 'Worktrees', '5']]
@@ -809,12 +907,14 @@ export const register: Register = (on, options) => {
         <Box flexDirection="column">
           {header}
           {isFresh(r, now) ? (
-            <Box flexDirection="column" paddingX={1}>
-              <Text bold color="claude">{`recap, ${fmtAgo(now - r.ts)}`}</Text>
-              <Text>{r.text}</Text>
-            </Box>
+            section('recap', (
+              <Box flexDirection="column">
+                <Text bold color="claude">{`recap, ${fmtAgo(now - r.ts)}`}</Text>
+                <Text>{r.text}</Text>
+              </Box>
+            ))
           ) : (
-            <Text dimColor>○ no recap for this project in the last 7 days; /handoff makes one</Text>
+            section('recap', <Text dimColor>○ no recap for this project in the last 7 days; /handoff makes one</Text>)
           )}
         </Box>
       )
@@ -825,9 +925,13 @@ export const register: Register = (on, options) => {
       return (
         <Box flexDirection="column">
           {header}
-          <Text bold color="claude">{`lessons (${kept.length})`}</Text>
-          {kept.length === 0 && <Text dimColor>○ none yet: they come from each recap's Corrections</Text>}
-          {kept.map((l, i) => <Text key={`l-${i}`}>{`${i + 1}. ${l}`}</Text>)}
+          {section('lessons', (
+            <Box flexDirection="column">
+              <Text bold color="claude">{`lessons (${kept.length})`}</Text>
+              {kept.length === 0 && <Text dimColor>○ none yet: they come from each recap's Corrections</Text>}
+              {kept.map((l, i) => <Text key={`l-${i}`}>{`${i + 1}. ${l}`}</Text>)}
+            </Box>
+          ))}
           {kept.length > 0 && <Text dimColor>worth keeping? move it to CLAUDE.md · /lessons clear empties the list</Text>}
         </Box>
       )
@@ -837,13 +941,31 @@ export const register: Register = (on, options) => {
       const log = ((await $.store.get(TASK_LOG_KEY).catch(() => undefined)) as Done[] | undefined) ?? []
       const lines = todayLines(log, dayOf(now))
       const t = await runningTask($)
+      const model = todayModel(log, dayOf(now))
+      const top = Math.max(1, ...model.rows.map(r => r.ms))
+      const chart = model.rows.length > 0 ? chartOf(e, ui, HEAD_ROWS + 2, () => todaySvg(model, { say }), cols => todayRaster(model, cols)) : null
       return (
         <Box flexDirection="column">
           {header}
           {t && <Text color="claude">{taskStatus(t, now)}</Text>}
-          <Text bold color="claude">finished today</Text>
-          {lines.length === 0 && <Text dimColor>○ none</Text>}
-          {lines.map((l, i) => <Text key={`t-${i}`}>{l}</Text>)}
+          {chart}
+          {section('today', (
+            <Box flexDirection="column">
+              <Text bold color="claude">finished today</Text>
+              {lines.length === 0 && <Text dimColor>○ none</Text>}
+              {lines.map((l, i) => {
+                const r = model.rows[i]
+                return r === undefined ? (
+                  <Text key={`t-${i}`} dimColor>{l}</Text>
+                ) : (
+                  <Box key={`t-${i}`} gap={1}>
+                    <Box flexShrink={1}><Text wrap="truncate-end">{l}</Text></Box>
+                    <Box flexShrink={0}><Text color="claude">{barText(r.ms, top, 12)}</Text></Box>
+                  </Box>
+                )
+              })}
+            </Box>
+          ))}
         </Box>
       )
     }
@@ -853,6 +975,8 @@ export const register: Register = (on, options) => {
       return (
         <Box flexDirection="column">
           {header}
+          {section('worktrees', (
+          <Box flexDirection="column">
           <Text bold color="claude">{`worktrees (${wts.length})`}</Text>
           {wts.length === 0 && <Text dimColor>○ none</Text>}
           {wts.map(w => {
@@ -860,6 +984,7 @@ export const register: Register = (on, options) => {
             return (
               <Box key={`w-${w.path}`} flexDirection="column" marginBottom={1}>
                 <Box gap={1}>
+                  <Text color={why === '' ? 'success' : 'inactive'}>{why === '' ? '●' : '○'}</Text>
                   <Box flexShrink={1}><Text wrap="truncate-end">{wtText(w, now)}</Text></Box>
                   {why === '' ? (
                     <Button key={`clean-${w.path}`} label="Clean" onPress={() => cleanWorktree($, w)} />
@@ -871,6 +996,8 @@ export const register: Register = (on, options) => {
               </Box>
             )
           })}
+          </Box>
+          ))}
         </Box>
       )
     }
@@ -878,9 +1005,14 @@ export const register: Register = (on, options) => {
     const rows = await read($, boardRows)
     const me = String(await $.session.id())
     const TINT: Record<string, string> = { running: 'claude', finished: 'success', failed: 'error' }
+    const smodel = sessionsModel(rows)
+    const schart = rows.length > 0 ? chartOf(e, ui, HEAD_ROWS + 2, () => sessionsSvg(smodel, { say }), cols => sessionsRaster(smodel, cols)) : null
     return (
       <Box flexDirection="column">
         {header}
+        {schart}
+        {section('sessions', (
+        <Box flexDirection="column">
         <Text bold color="claude">{`sessions (${rows.length})`}</Text>
         {rows.length === 0 && <Text dimColor>○ none</Text>}
         {rows.map(r => {
@@ -891,16 +1023,20 @@ export const register: Register = (on, options) => {
               <Box gap={1}>
                 <Text color={r.sessionId === me ? 'claude' : undefined} bold={r.sessionId === me}>{r.sessionId === me ? '● this' : `○ ${shortId(r.sessionId)}`}</Text>
                 <Box flexShrink={1}><Text wrap="truncate-end">{r.branch || '?'}</Text></Box>
-                <Box flexShrink={0}><Text>{`${r.percent}%`}</Text></Box>
+                <Box flexShrink={0}><Text color={levelTone(r.percent)}>{barText(r.percent, 100, 8)}</Text></Box>
+                <Box flexShrink={0} width={4}><Text>{`${r.percent}%`}</Text></Box>
                 <Box flexShrink={0}><Text>{`$${r.usd.toFixed(2)}`}</Text></Box>
                 {r.task !== '' && <Box flexShrink={0}><Text>{`⏱ ${r.task}`}</Text></Box>}
                 {isIdle && <Text dimColor>{`idle ${fmtAgo(now - r.ts)}`}</Text>}
               </Box>
               <Box gap={2} paddingLeft={2}>
                 {(['harness', 'graph', 'teams'] as const).map(k => (
-                  <Text key={`${r.sessionId}-${k}`} color={r.runs[k] ? TINT[r.runs[k]!.state] : undefined} dimColor={!r.runs[k]}>
-                    {`${k} ${cellText(r.runs[k])}`}
-                  </Text>
+                  <Box key={`${r.sessionId}-${k}`} gap={1}>
+                    <Text color={r.runs[k] ? TINT[r.runs[k]!.state] : undefined} dimColor={!r.runs[k]}>
+                      {`${k} ${cellText(r.runs[k])}`}
+                    </Text>
+                    {r.runs[k] && r.runs[k]!.total > 0 && <Text color={TINT[r.runs[k]!.state]}>{barText(r.runs[k]!.done, r.runs[k]!.total, 4)}</Text>}
+                  </Box>
                 ))}
               </Box>
               {live.length > 0 && <Text dimColor>{`  detail: ${live.map(k => DETAIL[k]).join(', ')}${r.sessionId === me ? '' : ' (in that session)'}`}</Text>}
@@ -908,6 +1044,8 @@ export const register: Register = (on, options) => {
             </Box>
           )
         })}
+        </Box>
+        ))}
       </Box>
     )
   }).catch(($, e, next) => next(e))

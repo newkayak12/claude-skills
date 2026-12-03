@@ -5,7 +5,7 @@ import type { Engine } from 'claude-code/testing'
 
 import { rowKey } from './board.ts'
 import { lessonsKey, recapKey } from './recap.ts'
-import { bash, guardWorld, onlyShared, ran, SURFACES, texts } from './testkit.ts'
+import { bash, guardWorld, onlyRich, onlyShared, ran, SURFACES, texts } from './testkit.ts'
 import type { GuardWorld, Surface } from './testkit.ts'
 
 const NOW = Date.parse('2026-10-08T09:00:00Z')
@@ -94,33 +94,33 @@ for (const surface of SURFACES) {
   const here = (w: W = {}) => world(guardOn, { ...w, surfaces: [surface] })
   let guardOn: any
 
-  const pane = (name: string, requestId: string, title: string, w: W, before: ($: Engine, seen: ReturnType<typeof world>['seen']) => Promise<void>, expectLine: string) =>
+  const pane = (name: string, requestId: string, title: string, w: W, before: ($: Engine, seen: ReturnType<typeof world>['seen']) => Promise<void>, expectLine: string, check: (tree: any) => void = onlyShared) =>
     test(`${surface}: ${name}`, async ($, on) => {
       guardOn = on
       const { seen } = here(w)
       await start($, surface)
       await before($, seen)
       const tree = await (await mountPane($, surface, requestId, title)).drawn()
-      onlyShared(tree)
+      check(tree)
       expect(texts(tree).join('\n')).toContain(expectLine)
     })
 
-  pane('session pane, Retro tab', 'session', 'Session', {}, async (_$, seen) => { seen.cells.set('session.ledger', LEDGER) }, 'files (1)')
-  pane('session pane, Retro tab with only the last session', 'session', 'Session', {}, async (_$, seen) => { seen.cells.set('session.last', LAST) }, 'last session  2026-10-07')
+  pane('session pane, Retro tab', 'session', 'Session', {}, async (_$, seen) => { seen.cells.set('session.ledger', LEDGER) }, 'files (1)', onlyRich)
+  pane('session pane, Retro tab with only the last session', 'session', 'Session', {}, async (_$, seen) => { seen.cells.set('session.last', LAST) }, 'last session  2026-10-07', onlyRich)
   pane('session pane, Orphans tab', 'session', 'Session', {}, async (_$, seen) => {
     seen.cells.set('session.tab', 'orphans')
     seen.cells.set('session.orphans', [ORPHAN])
   }, 'claude -p children (1)')
   pane('session pane, Orphans tab empty', 'session', 'Session', {}, async (_$, seen) => { seen.cells.set('session.tab', 'orphans') }, 'claude -p children (0)')
-  pane('memo pane', 'memo', 'Memo', { store: { 'memo.global': [{ text: 'reply in Korean', ts: NOW }] } }, async $ => { await run($, 'memo') }, 'reply in Korean')
+  pane('memo pane', 'memo', 'Memo', { store: { 'memo.global': [{ text: 'reply in Korean', ts: NOW }] } }, async $ => { await run($, 'memo') }, 'reply in Korean', onlyRich)
   pane('memo pane, no notes', 'memo', 'Memo', {}, async $ => { await run($, 'memo') }, 'no notes')
-  pane('guard pane', 'guard-denials', 'Denied calls', { store: { 'session.denials': DENIALS } }, async () => {}, 'git reset --hard')
+  pane('guard pane', 'guard-denials', 'Denied calls', { store: { 'session.denials': DENIALS } }, async () => {}, 'git reset --hard', onlyRich)
   pane('guard pane, empty', 'guard-denials', 'Denied calls', {}, async () => {}, 'no denials')
-  pane('board, Sessions tab', 'board', 'Board', { store: { [rowKey('a')]: peer } }, async $ => { await run($, 'board') }, 'sessions (')
+  pane('board, Sessions tab', 'board', 'Board', { store: { [rowKey('a')]: peer } }, async $ => { await run($, 'board') }, 'sessions (', onlyRich)
   pane('board, Recap tab (compact, /handoff and /last-recap land here)', 'board', 'Board', { store: { [recapKey('/proj')]: RECAP } }, async $ => { await run($, 'last-recap') }, 'Goal: ship')
   pane('board, Recap tab with no recap', 'board', 'Board', {}, async $ => { await run($, 'last-recap') }, 'no recap for this project')
   pane('board, Lessons tab', 'board', 'Board', { store: { [lessonsKey('/proj')]: ['verify before saying done'] } }, async $ => { await run($, 'lessons') }, 'verify before saying done')
-  pane('board, Today tab', 'board', 'Board', {}, async $ => { await run($, 'task', 'log') }, 'finished today')
+  pane('board, Today tab', 'board', 'Board', {}, async $ => { await run($, 'task', 'log') }, 'finished today', onlyRich)
   pane('board, Worktrees tab', 'board', 'Board', {}, async $ => { await run($, 'board', 'worktrees') }, 'worktrees (')
   pane('reap-list pane', 'reap-list', 'Reap list', {}, async $ => { await run($, 'reap-list') }, 'daemon.mjs')
   pane(
@@ -131,6 +131,29 @@ for (const surface of SURFACES) {
     async $ => { await run($, 'reap') },
     'stopped: build thing',
   )
+
+  // ---- charted panes with a stand-in Svg and Raster (a Box): the text card, no chart, no error ----
+  const standIn = (name: string, requestId: string, title: string, w: W, before: ($: Engine, seen: ReturnType<typeof world>['seen']) => Promise<void>, expectLine: string) =>
+    test(`${surface}: ${name} with a stand-in Svg and Raster (a Box) draws the text card`, async ($, on) => {
+      guardOn = on
+      const { seen } = here(w)
+      on('ui.resolve', { component: 'Pane' }, async (_$$: any, e: any, next: any) => {
+        const t: any = await next(e)
+        const stand = (p: any) => t.Box({ key: p?.key })
+        return { ...t, Svg: stand, Raster: stand } as never
+      })
+      await start($, surface)
+      await before($, seen)
+      const tree = await (await mountPane($, surface, requestId, title)).drawn()
+      onlyShared(tree)
+      expect(texts(tree).join('\n')).toContain(expectLine)
+    })
+
+  standIn('Retro', 'session', 'Session', {}, async (_$, seen) => { seen.cells.set('session.ledger', LEDGER) }, 'files (1)')
+  standIn('board Sessions', 'board', 'Board', { store: { [rowKey('a')]: peer } }, async $ => { await run($, 'board') }, 'sessions (')
+  standIn('board Today', 'board', 'Board', {}, async $ => { await run($, 'task', 'log') }, 'finished today')
+  standIn('guard pane', 'guard-denials', 'Denied calls', { store: { 'session.denials': DENIALS } }, async () => {}, 'git reset --hard')
+  standIn('memo pane', 'memo', 'Memo', { store: { 'memo.global': [{ text: 'reply in Korean', ts: NOW }] } }, async $ => { await run($, 'memo') }, 'reply in Korean')
 
   // ---- bands ----
   test(`${surface}: start band, retro and recap rows`, { options: { start_band: 'both' } }, async ($, on) => {

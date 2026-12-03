@@ -75,7 +75,77 @@ for (const surface of SURFACES) {
   })
 }
 
-test('/session-denials is registered and opens the pane', async ($, on) => {
+// ---- header card: counts by source as a tinted bar; Svg where carried, Raster on a roomy terminal, text otherwise ----
+const find = (tree: any, type: string): any[] => {
+  const out: any[] = []
+  const walk = (n: any): void => {
+    if (n === null || typeof n !== 'object') return
+    if (n.type === type) out.push(n)
+    for (const c of n.children ?? []) walk(c)
+  }
+  walk(tree)
+  return out
+}
+const sizedTree = async (on: any, $: any, surface: Surface, cols: number, rows: number) => {
+  guardWorld(on, { store: { 'session.denials': THREE } })
+  await $.session.start({ cwd: '/w', surface, isInteractive: true })
+  const props = { ...PANE, bodyColumns: cols, scroll: { bodyRows: rows } }
+  return (await (await $.ui.mount({ plugin: 'session', surface, component: 'Pane', requestId: 'guard-denials', props })).drawn()) as any
+}
+const GUARD_ROWS = 4 + 15
+
+for (const surface of SURFACES.filter(s => s !== 'terminal')) {
+  test(`${surface}: the header card carries an Svg with a one-line alt and no Raster`, async ($, on) => {
+    const tree = await sizedTree(on, $, surface, 80, 20)
+    const svgs = find(tree, 'Svg')
+    expect(svgs).toHaveLength(1)
+    expect(String(svgs[0].props.source).startsWith('<svg')).toBe(true)
+    expect(String(svgs[0].props.alt)).toMatch(/^[^\n]+$/)
+    expect(find(tree, 'Raster')).toEqual([])
+    expect(texts(tree)).toContain('1 guard')
+  })
+}
+
+test('terminal: the header card draws a Raster at the threshold (40 columns, card + 15 rows)', async ($, on) => {
+  const tree = await sizedTree(on, $, 'terminal', 40, GUARD_ROWS)
+  expect(find(tree, 'Raster')).toHaveLength(1)
+  expect(find(tree, 'Svg')).toEqual([])
+  expect(texts(tree)).toEqual(expect.arrayContaining(['confirm mode · 3 stopped', '1 guard', '1 native', '1 declined']))
+})
+
+for (const [cols, rows] of [[39, GUARD_ROWS], [80, GUARD_ROWS - 1]] as const) {
+  test(`terminal: below the threshold (${cols} columns, ${rows} rows) the text card stands alone`, async ($, on) => {
+    const tree = await sizedTree(on, $, 'terminal', cols, rows)
+    expect(find(tree, 'Raster')).toEqual([])
+    expect(find(tree, 'Svg')).toEqual([])
+    expect(texts(tree)).toEqual(expect.arrayContaining(['confirm mode · 3 stopped', '1 guard', '1 native', '1 declined']))
+    expect(texts(tree).some(l => l.startsWith('▰'))).toBe(true)
+  })
+}
+
+for (const surface of SURFACES) {
+  test(`${surface}: a stand-in Svg and Raster (a Box) draws the text card, no chart, no error`, async ($, on) => {
+    on('ui.resolve', { component: 'Pane' }, async (_$$, e, next) => {
+      const t: any = await next(e)
+      const stand = (p: any) => t.Box({ key: p?.key })
+      return { ...t, Svg: stand, Raster: stand } as never
+    })
+    const tree = await sizedTree(on, $, surface, 80, 40)
+    expect(find(tree, 'Svg')).toEqual([])
+    expect(find(tree, 'Raster')).toEqual([])
+    expect(texts(tree)).toEqual(expect.arrayContaining(['confirm mode · 3 stopped', '1 guard']))
+  })
+}
+
+test('an empty ring draws the header card with no bar and no chart', async ($, on) => {
+  guardWorld(on)
+  await $.session.start({ cwd: '/w', surface: 'desktop', isInteractive: true })
+  const tree = await (await mount($, 'desktop')).drawn()
+  expect(find(tree, 'Svg')).toEqual([])
+  expect(texts(tree).some(l => l.startsWith('▰'))).toBe(false)
+})
+
+test('/session-denials is registered and opens the pane',async ($, on) => {
   const seen = guardWorld(on)
   await $.session.start({ cwd: '/w', surface: 'terminal', isInteractive: true })
   expect(seen.commands).toContain('session-denials')

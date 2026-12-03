@@ -103,3 +103,65 @@ test('/session opens the pane', async ($, on) => {
   expect(opened).toEqual(['session'])
   expect(out.text).toMatch(/pane/i)
 })
+
+// ---- Retro chart: Svg where the surface carries it, a Raster on a roomy terminal, the card alone otherwise ----
+const find = (tree: any, type: string): any[] => {
+  const out: any[] = []
+  const walk = (n: any): void => {
+    if (n === null || typeof n !== 'object') return
+    if (n.type === type) out.push(n)
+    for (const c of n.children ?? []) walk(c)
+  }
+  walk(tree)
+  return out
+}
+const sized = ($: any, surface: Surface, bodyColumns: number, bodyRows: number) =>
+  $.ui.mount({ plugin: 'session', surface, component: 'Pane', requestId: 'session', props: { ...PANE, bodyColumns, scroll: { bodyRows } } })
+const retroTree = async (on: On, $: any, surface: Surface, cols: number, rows: number) => {
+  world(on)
+  await $.session.start({ cwd: '/w', surface, isInteractive: true })
+  await $.command.run({ command: 'session', args: '' } as any)
+  return (await (await sized($, surface, cols, rows)).drawn()) as any
+}
+const RETRO_ROWS = 3 + 4 + 15 // head + card + spare
+
+for (const surface of SURFACES.filter(s => s !== 'terminal')) {
+  test(`${surface}: Retro carries an Svg with a one-line alt and no Raster`, async ($, on) => {
+    const tree = await retroTree(on, $, surface, 80, 20)
+    const svgs = find(tree, 'Svg')
+    expect(svgs).toHaveLength(1)
+    expect(String(svgs[0].props.source).startsWith('<svg')).toBe(true)
+    expect(String(svgs[0].props.alt)).toMatch(/^[^\n]+$/)
+    expect(find(tree, 'Raster')).toEqual([])
+  })
+}
+
+test('terminal: Retro draws a Raster at the threshold (40 columns, head + card + 15 rows)', async ($, on) => {
+  const tree = await retroTree(on, $, 'terminal', 40, RETRO_ROWS)
+  expect(find(tree, 'Raster')).toHaveLength(1)
+  expect(find(tree, 'Svg')).toEqual([])
+})
+
+for (const [cols, rows] of [[39, RETRO_ROWS], [80, RETRO_ROWS - 1]] as const) {
+  test(`terminal: Retro below the threshold (${cols} columns, ${rows} rows) keeps the text card alone`, async ($, on) => {
+    const tree = await retroTree(on, $, 'terminal', cols, rows)
+    expect(find(tree, 'Raster')).toEqual([])
+    expect(find(tree, 'Svg')).toEqual([])
+    expect(texts(tree).some(l => l.includes('2 files'))).toBe(true)
+  })
+}
+
+for (const surface of SURFACES) {
+  test(`${surface}: Retro with a stand-in Svg and Raster (a Box) draws the text card, no chart, no error`, async ($, on) => {
+    on('ui.resolve', { component: 'Pane' }, async (_$$, e, next) => {
+      const t: any = await next(e)
+      const stand = (p: any) => t.Box({ key: p?.key })
+      return { ...t, Svg: stand, Raster: stand } as never
+    })
+    const tree = await retroTree(on, $, surface, 80, 40)
+    expect(find(tree, 'Svg')).toEqual([])
+    expect(find(tree, 'Raster')).toEqual([])
+    expect(texts(tree).some(l => l.includes('2 files') && l.includes('+12 -3'))).toBe(true)
+    expect(texts(tree).some(l => l.includes('longest gap'))).toBe(true)
+  })
+}

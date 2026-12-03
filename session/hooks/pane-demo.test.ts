@@ -5,7 +5,7 @@ import { test, expect } from 'claude-code/testing'
 
 import { frame } from './demo-frames.ts'
 import { RULE_CAP, TOOL_CAP } from './guard-logic.ts'
-import { guardWorld, memoWorld, submit } from './testkit.ts'
+import { guardWorld, memoWorld, ran, submit } from './testkit.ts'
 
 const SHOW = false
 const DAY = 86_400_000
@@ -200,6 +200,52 @@ for (const kind of VARIANTS) {
       for (const s of starts) expect(s).toEqual(starts[0])
       expect(starts[0]![0]).toBe(6)
       if (kind === 'narrow') expect(rows.filter(l => l.includes('…'))).toHaveLength(3)
+    })
+  }
+}
+
+// ---- Retro, board Sessions and board Today: the charted panes, drawn where Svg is carried ([svg] <alt> line) ----
+const LEDGER = {
+  files: ['/w/src/a.ts', '/w/src/b.ts', '/w/docs/c.md'],
+  commits: [{ hash: 'abc1234', subject: 'feat: add the demo card' }, { hash: 'def5678', subject: 'fix: align the columns' }],
+  denied: [{ tool: 'Bash', reason: 'recursive delete blocked' }],
+  steps: [1000, 373000, 90000],
+}
+const peers = (n: number) => Array.from({ length: n }, (_, i) => ({
+  sessionId: `s${i}`, root: `/w/s${i}`, branch: `feat-${i}`, repo: '/repo/.git', percent: 10 + i * 17, usd: 0.5 + i, task: `demo task number ${i}`, runs: {}, ts: NOW,
+}))
+const LOG = [{ name: 'build', ms: 600000, day: '2026-10-08' }, { name: 'review', ms: 120000, day: '2026-10-08' }, { name: 'deploy', ms: 45000, day: '2026-10-08' }]
+
+for (const cols of WIDTHS) {
+  const chart = async ($: any, on: any, view: 'retro' | 'sessions' | 'today') => {
+    const store: Record<string, unknown> = { 'task.log': LOG }
+    peers(4).forEach(p => { store[`session.board:${p.sessionId}`] = p })
+    const proc = (argv: readonly string[]) => ran(argv[0] === 'git' ? '12\t3\tsrc/a.ts\n5\t0\tsrc/b.ts\n2\t8\tdocs/c.md\n' : '')
+    const seen = guardWorld(on, { store, surfaces: ['desktop'], proc })
+    on('session.id', () => ({ value: 'me' }))
+    on('session.usage', () => ({ value: { startedAt: 0, context: { window: 100, tokens: 40, percent: 40 }, rateLimits: [], cost: { usd: 1.5 } } }) as never)
+    await $.session.start({ cwd: '/w', surface: 'desktop', isInteractive: true })
+    if (view === 'retro') {
+      seen.cells.set('session.ledger', LEDGER)
+      await $.command.run({ command: 'session', args: '' } as never)
+    } else await $.command.run({ command: 'board', args: view === 'today' ? 'today' : '' } as never)
+    const requestId = view === 'retro' ? 'session' : 'board'
+    const tree = await (await $.ui.mount({ plugin: 'session', surface: 'desktop', component: 'Pane', requestId, props: prop(view === 'retro' ? 'Session' : 'Board', cols) })).drawn()
+    return generic(`${view} chart`, frame(tree as any, view === 'retro' ? 'Session' : 'Board', cols), cols)
+  }
+
+  for (const [view, tabs] of [
+    ['retro', ['Retro', 'Orphans']],
+    ['sessions', ['Sessions', 'Recap', 'Lessons', 'Today', 'Worktrees']],
+    ['today', ['Sessions', 'Recap', 'Lessons', 'Today', 'Worktrees']],
+  ] as const) {
+    test(`${view} pane at ${cols} columns: one-line tab row, an [svg] alt line, fits, cuts end in an ellipsis`, async ($, on) => {
+      const body = await chart($, on, view)
+      const tabRows = body.filter(l => tabs.every(t => l.includes(t)))
+      expect(tabRows).toHaveLength(1)
+      expect(glyphs(tabRows[0]!)).toBeLessThanOrEqual(cols - 4)
+      expect(body.some(l => l.startsWith('[svg] '))).toBe(true)
+      for (const l of body) if (l.includes('…')) expect(l).toMatch(/[^\s…]…/)
     })
   }
 }

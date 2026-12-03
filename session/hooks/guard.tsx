@@ -4,6 +4,8 @@ import type { Register } from 'claude-code'
 import { classify, classifyFile, copyReveal, pushRing, redact, splitCommands, stopCells, stopColumns, stopHeader, stopHeaderText, stopRows } from './guard-logic.ts'
 import type { Denial, Env, Verdict } from './guard-logic.ts'
 import { deniedCount, statusLine } from './status.ts'
+import { barText, carries, chartKind, guardRaster, guardSvg, sourceCounts } from './session-chart.ts'
+import type { Say, SourceCounts, Tone } from './session-chart.ts'
 
 const PANE = 'guard-denials'
 export const DENIALS_KEY = 'session.denials'
@@ -16,6 +18,58 @@ type Mode = 'confirm' | 'deny' | 'off'
 type Ctx = { tool: string; call: string; agentId?: string; log: boolean }
 
 let seq = 0
+
+// ---- header card: denials by source as a tinted stacked bar; Svg where the table carries it, a Raster on a roomy terminal ----
+
+const GUARD_WORDS: Record<string, (v: Record<string, string | number>) => string> = {
+  chartGuard: v => `${v.n} stop${v.n === 1 ? '' : 's'} by source`,
+  chartSource_guard: () => 'guard',
+  chartSource_native: () => 'native',
+  chartSource_declined: () => 'declined',
+}
+const say: Say = (key, vars = {}) => (GUARD_WORDS[key] ?? (() => key))(vars)
+
+const RASTER_MIN_COLS = 40 // a terminal narrower than this, or short of rows, gets the card alone
+const RASTER_SPARE_ROWS = 15 // rows the list under the chart keeps
+const CARD_ROWS = 4 // two lines and the border
+const BAR_CELLS = 24
+const SOURCES = [['guard', 'error'], ['native', 'warning'], ['declined', 'inactive']] as const
+
+type Make = (p: Record<string, unknown>) => { type?: string }
+// The host completes every table with a stand-in that draws a bare Box, so a table has an element when its constructor makes that type.
+function chartOf(e: any, ui: any, c: SourceCounts) {
+  const { Svg, Raster, Box } = ui as { Svg: Make; Raster: Make; Box: any }
+  const isSvg = carries('Svg', Svg)
+  const kind = chartKind({ Svg: isSvg ? Svg : undefined, Raster: !isSvg && carries('Raster', Raster) ? Raster : undefined })
+  if (kind === 'svg') {
+    const f = guardSvg(c, { say })
+    return <Svg key="chart" source={f.source} alt={f.alt} />
+  }
+  if (kind === 'raster') {
+    const cols = Number(e.props.bodyColumns)
+    const rows = e.props.scroll?.bodyRows ?? Infinity
+    if (cols >= RASTER_MIN_COLS && rows >= CARD_ROWS + RASTER_SPARE_ROWS) return <Box key="chart" marginLeft={1}><Raster {...guardRaster(c, cols - 4, say)} /></Box>
+  }
+  return null
+}
+
+// one tinted run of ▰ per source, widths by share (a present source keeps one cell), then the counts
+function sourceBar(c: SourceCounts, Box: any, Text: any) {
+  let left = BAR_CELLS
+  const lastKind = [...SOURCES].reverse().find(([k]) => c[k] > 0)?.[0]
+  const parts = SOURCES.map(([k, tone]) => {
+    const n = c[k]
+    const cells = n === 0 ? 0 : k === lastKind ? left : Math.min(left, Math.max(1, Math.round((n / c.total) * BAR_CELLS)))
+    left -= cells
+    return { k, tone: tone as Tone, n, cells }
+  })
+  return (
+    <Box key="bar" gap={1}>
+      <Box>{parts.filter(p => p.cells > 0).map(p => <Text key={`bar-${p.k}`} color={p.tone}>{barText(p.cells, p.cells, p.cells)}</Text>)}</Box>
+      {parts.filter(p => p.n > 0).map(p => <Text key={`n-${p.k}`} color={p.tone}>{`${p.n} ${p.k}`}</Text>)}
+    </Box>
+  )
+}
 
 const list = (s: unknown) => String(s ?? '').split(/[,\n]/).map(x => x.trim()).filter(Boolean)
 
@@ -150,14 +204,21 @@ export const register: Register = (on, options) => {
   }).catch(($, e, next) => next(e))
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const { Box, Button, Text } = $.ui.resolve(e)
+    const ui = $.ui.resolve(e)
+    const { Box, Button, Text } = ui
     const ring = (await read($, guardAtom)).denials
     const rows = stopRows(ring)
     const width = stopColumns(rows)
     const shown = await read($, copyAtom)
+    const counts = sourceCounts(ring)
+    const tone = counts.total > 0 ? 'warning' : 'inactive'
     return (
       <Box flexDirection="column">
-        <Text key="head" bold>{stopHeaderText(stopHeader(mode, ring))}</Text>
+        <Box key="head" flexDirection="column" borderStyle="round" borderColor={tone} borderDimColor={counts.total === 0} paddingX={1}>
+          <Text key="title" bold>{stopHeaderText(stopHeader(mode, ring))}</Text>
+          {counts.total > 0 && sourceBar(counts, Box, Text)}
+        </Box>
+        {counts.total > 0 && chartOf(e, ui, counts)}
         {rows.length === 0 && <Text>no denials</Text>}
         {rows.map(r => {
           const c = stopCells(r, width)

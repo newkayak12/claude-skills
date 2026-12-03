@@ -3,7 +3,7 @@ import type { Engine } from 'claude-code/testing'
 
 import { frame } from './demo-frames.ts'
 import { PS, world } from './orphankit.ts'
-import { texts } from './testkit.ts'
+import { SURFACES, onlyShared, texts } from './testkit.ts'
 
 type Agent = { id: string; description: string; status: string; parentId?: string }
 
@@ -438,3 +438,44 @@ test('reap: /reap keeps its own pane and never runs reap.mjs', async ($, on) => 
   expect(w.procs.some(p => p.some(a => String(a).includes('reap.mjs')))).toBe(false)
   expect(await paneText($)).toMatch(/stopped: build thing/)
 })
+
+// ---- every surface: reap-result and reap-list in dim single-border boxes ----
+const mountOn = async ($: any, surface: string, requestId: string, props: Record<string, unknown>) =>
+  (await $.ui.mount({ plugin: 'session', surface, component: 'Pane', requestId, props })).drawn()
+const tinted = (tree: any, color: string): string[] => {
+  const out: string[] = []
+  const walk = (n: any): void => {
+    if (Array.isArray(n)) return n.forEach(walk)
+    if (n === null || typeof n !== 'object') return
+    if (n.type === 'Text' && n.props?.color === color) out.push(texts(n).join(''))
+    walk(n.children)
+  }
+  walk(tree)
+  return out
+}
+const dimBoxes = (tree: any): number => (JSON.stringify(tree).match(/"borderDimColor":true/g) ?? []).length
+
+for (const surface of SURFACES) {
+  test(`reap-result on ${surface}: shared components only, dim single-border box, verbs tinted`, async ($, on) => {
+    setup(on, { agents: AGENTS.slice(0, 2), ps: NO_HEADLESS, stop: id => (id === 'a2' ? { result: { message: 'x' }, isError: true, text: 'nope' } : { result: { message: 'stopped', task_id: id, task_type: 'local_agent' }, text: '' }) })
+    await reap($)
+    const tree = await mountOn($, surface, 'reap-result', { title: 'Reap', isFocused: true, bodyColumns: 80, placement: 'inline', scroll: { bodyRows: 20 }, view: {} })
+    onlyShared(tree)
+    expect(texts(tree).length).toBeGreaterThan(0)
+    expect(JSON.stringify(tree)).toMatch(/"borderStyle":"single"/)
+    expect(dimBoxes(tree)).toBeGreaterThan(0)
+    expect(tinted(tree, 'success')).toEqual(['stopped: build thing'])
+    expect(tinted(tree, 'error')).toEqual(['failed: idle mate (nope)'])
+  })
+
+  test(`reap-list on ${surface}: shared components only, each section in a dim single-border box`, async ($, on) => {
+    listWorld(on, { surfaces: [surface] })
+    await list($)
+    const tree = await mountOn($, surface, 'reap-list', LIST_PANE(110))
+    onlyShared(tree)
+    expect(texts(tree)).toContain('Processes 3')
+    expect(texts(tree)).toContain('Worktrees 2')
+    expect(JSON.stringify(tree)).toMatch(/"borderStyle":"single"/)
+    expect(dimBoxes(tree)).toBe(2)
+  })
+}

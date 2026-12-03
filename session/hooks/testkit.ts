@@ -72,6 +72,21 @@ export const onlyShared = (tree: any) => {
   expect([...types].filter(t => !SHARED.has(t))).toEqual([])
 }
 
+const RICH = new Set([...SHARED, 'Svg', 'Raster'])
+// Like onlyShared, but also allows Svg and Raster (charts); still rejects Image, Client, Select.
+export const onlyRich = (tree: any) => {
+  const types = new Set<string>()
+  const walk = (n: any): void => {
+    if (Array.isArray(n)) return n.forEach(walk)
+    if (n === null || typeof n !== 'object') return
+    if (n.type === 'engine') return
+    if (typeof n.type === 'string') types.add(n.type)
+    walk(n.children)
+  }
+  walk(tree)
+  expect([...types].filter(t => !RICH.has(t))).toEqual([])
+}
+
 export type GuardWorld = {
   surfaces?: readonly Surface[]
   // an Error makes $.session.cwd() throw

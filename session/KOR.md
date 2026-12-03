@@ -16,6 +16,15 @@ Claude Code 세션이 남긴 것(변경한 파일, 커밋, 거부된 호출, 도
 
 `/session retro`는 Retro 보기를 엽니다. 이 세션에서 아직 아무 일도 없으면 지난 세션이 남긴 요약을 보여 줍니다.
 
+![retro-pane](docs/images/retro-pane.png)
+*190열의 Retro(가상의 저장소): 개수와 간격 스파크라인이 든 색 입힌 카드, 그 아래 파일·커밋·거부된 호출이 각각 흐린 상자로 나옵니다. 턴이 끝난 뒤 이 세션이 무엇을 바꿨는지 볼 때, 또는 밴드의 `[Retro]`로 엽니다.*
+
+![retro-pane-110](docs/images/retro-pane-110.png)
+*같은 보기를 110열에서: 스파크라인이 따로 한 줄로 내려가고 긴 글은 `…`로 끝납니다.*
+
+### 표면별 차트
+Retro, 보드의 Sessions·Today 탭, `/session-denials`, `/memo`는 텍스트 카드 위에 차트를 그립니다. 표면에 따라 다릅니다. 데스크톱·모바일·vscode는 **Svg**, 터미널은 pane 본문이 40열 이상이고 행이 충분하면(카드 행 수 + 15) **Raster**를 받고, 그보다 좁거나 둘 다 지원하지 않는 호스트에서는 텍스트 카드만 나옵니다. 카드와 행은 모든 표면에서 같고 버튼·키·명령도 달라지지 않습니다. `/reap-list` pane과 그 결과는 어느 표면에서나 Box/Text 그대로입니다.
+
 ## Retro 밴드
 세션이 끝나면 요약이 저장됩니다(`claude -p` 실행도 포함). 다음 인터랙티브 시작 때 프롬프트 위에 한 줄이 나옵니다. `last session: 4 files, 2 commits, 1 denied, longest gap 6m12s`, 그리고 `[Retro]`, `[dismiss]` 버튼. dismiss하면 저장된 요약이 삭제됩니다. 저장소에는 아무것도 쓰지 않습니다.
 
@@ -87,7 +96,7 @@ bypass는 네이티브 프롬프트가 없다는 뜻이지 안전망이 없다�
 `/session-denials`는 거부된 호출 패널을 최신순으로 열며, 머리줄에 가드 모드와 중지된 횟수가 나옵니다(`confirm mode · 6 stopped`). 중지된 호출 하나가 한 행입니다. 로컬 시각(HH:MM), 도구, 호출 내용, 막은 규칙, 출처, 그리고 `/permissions`에 넣을 규칙을 보여 주는 `copy` 버튼이 순서대로 나옵니다. 출처는 단어보다 먼저 표시와 색으로 읽힙니다. `✘`(빨강) `guard`, `○`(흐림) `declined`, `●`(주황) `native`. 패널보다 긴 호출은 `…`으로 잘립니다. Esc, `q`, 또는 `/session-denials`를 다시 치면 닫힙니다. 항목에는 도구, 가린 호출(토큰, `NAME=value`, URL 비밀번호는 마스킹. 파일 호출은 경로만 저장), 이유, 가드의 규칙 id, 출처가 들어갑니다. 플러그인 저장소에 최근 200개까지 보관하며 저장소에는 아무것도 쓰지 않습니다. `log_enabled`로 끌 수 있습니다. 가드가 본 네이티브 권한 거부도 기록하지만, 네이티브 대화상자에서 직접 누른 "No"는 기록하지 않습니다.
 
 ![denials-pane](docs/images/denials-pane.png)
-*`/session-denials`: 중지된 호출 5건, 한 행에 하나씩 최신순. 토스트가 뜨거나 호출이 거부된 뒤에 무엇이, 언제, 어떤 규칙과 출처로 중지됐는지 알려 주고, `copy`는 허용할 규칙을 보여 줍니다.*
+*`/session-denials`: 중지된 호출 8건, 한 행에 하나씩 최신순이고 머리줄의 막대가 출처(guard, native, declined)별로 나눠 보여 줍니다. 토스트가 뜨거나 호출이 거부된 뒤에 무엇이, 언제, 어떤 규칙과 출처로 중지됐는지 알려 주고, `copy`는 허용할 규칙을 보여 줍니다.*
 
 ## 메모
 `/memo`는 다음 프롬프트에 함께 실리는 짧은 메모를 보관해, `/compact`나 `/clear` 뒤에도 모델이 다시 보게 합니다.
@@ -102,7 +111,7 @@ bypass는 네이티브 프롬프트가 없다는 뜻이지 안전망이 없다�
 | `/memo clear [--global]` | 프로젝트 메모 또는 전역 메모 비우기 |
 
 ![memo-pane](docs/images/memo-pane.png)
-*Memo 패널: 한 줄에 메모 하나씩 범위 배지와 나이가 나오고(14일이 되면 나이가 노란색), 머리줄에 한도 대비 크기와 마지막 전송 시각이 나오며, 한도 때문에 빠진 메모가 있으면 `+N not sent`로 나옵니다. 메모를 추가하거나 지우기 전에 열어 모델이 지금 무엇을 갖고 있는지 확인하세요.*
+*Memo 패널: 한 줄에 메모 하나씩 범위 배지와 나이가 나오고(14일이 되면 나이가 노란색), 머리줄에 한도 대비 크기(게이지 막대 둘, 메모가 잘리면 노란색)와 마지막 전송 시각이 나오며, 한도 때문에 빠진 메모가 있으면 `+N not sent`로 나옵니다. 메모를 추가하거나 지우기 전에 열어 모델이 지금 무엇을 갖고 있는지 확인하세요.*
 
 ### 범위와 한도
 범위는 프로젝트(저장소 루트 기준)와 전역 둘입니다. 한도는 둘을 합쳐 셉니다. 메모 8개, 각 280자, 전체 1200자이며 넘으면 이유와 함께 추가를 거부합니다. 메모는 14일이 지나면 오래된 것으로 봅니다. 주입되는 블록은 고정 머리말 다음에 `[global]`, `[project]` 메모 순입니다. 대화마다 한 번 실리고, `/compact`나 `/clear` 뒤, 또는 내용이 바뀐 뒤 다음 프롬프트부터 다시 실립니다.
@@ -160,6 +169,12 @@ headless 실행(`claude -p`)에서는 이 명령들이 텍스트를 출력합니
 ## 보드
 `/board`는 이 플러그인이 있는 열린 인터랙티브 세션 전부를 한 패널에 보여 주는, 플러그인이 아는 것을 보는 기본 화면입니다. 탭은 **Sessions** `[1]`, **Recap** `[2]`, **Lessons** `[3]`, **Today** `[4]`, **Worktrees** `[5]`(`/board worktrees`)이고 `[r]`로 세션 또는 worktree 목록을 새로 고칩니다.
 
+![board-sessions](docs/images/board-sessions.png)
+*Sessions 탭(세션 하나): 얼마나 찼는지에 따라 색이 바뀌는 컨텍스트 막대, 비용, 실행 세 칸. 컨텍스트 한도에 가까운 세션을 찾을 때 여세요.*
+
+![board-today](docs/images/board-today.png)
+*Today 탭: 오늘 끝낸 작업과 각각의 시간 막대(이 캡처에서는 아직 없음). 하루가 어디로 갔는지 볼 때 여세요.*
+
 세션 행마다 브랜치, 컨텍스트 %, 비용, 진행 중인 작업, 그리고 그 폴더의 실행 세 칸이 나옵니다. 칸은 각 플러그인 패널의 표현과 표시를 그대로 씁니다: `harness ● running 1/3`, `graph ○ blocked 4/9`, `teams ✔ finished 3/3`, 없으면 `–`. 진행 중인 실행은 그 세션에서 자세히 볼 명령(`/harness-status`, `/graph-status`, `/teams-status`)을 함께 보여 줍니다. 보드는 실행 파일을 직접 읽으므로 그 플러그인들이 없어도 됩니다.
 
 세션은 시작할 때와 턴마다 자기 행을 쓰고, 끝날 때 지웁니다. 30분 동안 갱신되지 않은 행은 idle로, 하루가 지난 행은 버립니다. 행은 이 컴퓨터의 플러그인 저장소에만 있습니다.
@@ -171,6 +186,10 @@ headless 실행(`claude -p`)에서는 이 명령들이 텍스트를 출력합니
 - **`/reap`**: 이 세션의 끝나지 않은 에이전트(pending, running, waiting, idle)와 `claude -p` 프로세스를 나열하고 `Reap` / `Cancel`을 물은 뒤, 에이전트는 TaskStop으로 중지하고(중지된 에이전트의 자식은 건너뜀) `claude -p` 프로세스에는 `SIGTERM`을 보냅니다. 래퍼 셸에는 보내지 않습니다. 이 세션 자신의 프로세스를 확인할 수 없으면 어떤 프로세스도 죽이지 않습니다. 결과는 줄마다(`stopped:`, `killed:`, `failed:`) 출력되고 상태줄이 갱신됩니다. 인터랙티브 세션 전용입니다.
 - **`/reap-list`**: teams 실행이 이 저장소에 남긴 것을 한 pane에 보여 줍니다. `claude -p` 드라이버·심사자·`daemon.mjs` 프로세스와 `git worktree list` 항목입니다. 각 행은 `finished`, `live`, `other`(여기 task에 속하지 않는 프로세스) 중 하나이고, worktree는 `removable` 또는 `keep`과 그 이유(`merged into main`, `task finished`, `unmerged`, `uncommitted changes`, `its task is still running` 등)를 보여 줍니다. task는 ledger의 마지막 `daemon_done` / `clean` 이벤트가 끝났다고 할 때, 그런 이벤트가 없으면 `80-report.md`가 있을 때 끝난 것으로 봅니다. 뒤에 `tm_retry`가 오면 다시 진행 중입니다. **Reap N**은 `Reap` / `Cancel`을 물은 뒤 끝난 프로세스에 `SIGTERM`을 보내고 제거 가능한 worktree에 `git worktree remove`를 실행합니다. `refresh`(`r`)는 다시 나열하고, `q`나 `/reap-list`를 다시 입력하면 닫힙니다. 절대 건드리지 않는 것: 메인 체크아웃, bare 또는 locked worktree, 커밋되지 않은 변경이 있는 worktree(상태를 읽을 수 없는 것 포함), 이 세션이 안에서 실행 중인 worktree, task가 아직 진행 중인 worktree; 이 세션의 프로세스와 그 위의 모든 프로세스, 가장 가까운 `claude`(엔진), 이 세션이 속한 task의 살아 있는 데몬과 드라이버, 나열된 뒤 pid가 재사용되었거나 명령이 바뀐 프로세스. `--force`, `git branch -D`, `pkill`/`killall`, `SIGKILL`은 쓰지 않습니다. 인터랙티브 세션 전용이며 위의 `/reap`은 바뀌지 않았습니다.
   같은 목록을 mod 없이 CLI로도 볼 수 있습니다. `node session/scripts/reap.mjs --list [--json]`은 `proc`·`tree` 줄(또는 항목 JSON)을 출력하고, `node session/scripts/reap.mjs --reap [--dry-run]`은 중지하고 제거합니다(`--dry-run`은 `would stop:` / `would remove:`만 출력하고 아무것도 바꾸지 않으며, 아니면 `stopped:`, `removed:`, `skipped:`, `failed:`를 출력). 실패가 없으면 종료 코드 0, 중지나 제거가 실패하면 1, 인자가 잘못되면 2입니다.
+
+![reap-list](docs/images/reap-list.png)
+*`/reap-list`: Processes와 Worktrees 상자, 한 행에 하나씩 상태와 함께 나옵니다. 이 캡처에는 정리할 것이 없어 Reap 버튼이 없습니다. teams 실행 뒤 reap하기 전에 남은 것을 볼 때 여세요.*
+
 - **Agent 모델 가드**: `model` 없는 `Agent` 호출(`fork` 제외)은 하위 에이전트가 부모 모델을 그대로 씁니다. `/config`의 **Agent model guard**(`agent_model_guard`)로 정합니다. `toast`(기본)는 경고만 하고 호출은 진행, `deny`는 차단, `off`는 아무것도 하지 않습니다. 호출 자체의 `model` 인자만 보며, 에이전트 정의에 고정된 모델은 보지 않습니다.
 
 ## main 변경 알림

@@ -35,6 +35,8 @@ function row(cells: (Node | string)[], gap: number, cols: number): string {
 
 export function draw(n: Node | string, cols: number): string[] {
   if (typeof n === 'string') return [fit(n, cols)]
+  if (n.type === 'Svg') return [fit(`[svg] ${String(n.props?.alt ?? '')}`, cols)]
+  if (n.type === 'Raster') return [fit('[raster]', cols)]
   if (n.type === 'Text' || n.type === 'Button') return [fit(textOf(n), cols)]
   const kids = n.children ?? []
   if (n.props?.flexDirection === 'column') return kids.flatMap(k => draw(k, cols))

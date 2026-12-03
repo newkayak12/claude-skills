@@ -123,6 +123,83 @@ test('/board opens the pane; it shows every session with its runs', async ($, on
   expect(lines.some(l => l.includes('/graph-status'))).toBe(true)
 })
 
+// ---- Sessions and Today charts: Svg where carried, Raster on a roomy terminal, the card alone otherwise ----
+const find = (tree: any, type: string): any[] => {
+  const out: any[] = []
+  const walk = (n: any): void => {
+    if (n === null || typeof n !== 'object') return
+    if (n.type === type) out.push(n)
+    for (const c of n.children ?? []) walk(c)
+  }
+  walk(tree)
+  return out
+}
+const SURFACE_LIST = ['terminal', 'desktop', 'mobile', 'vscode'] as const
+const LOG = { 'task.log': [{ name: 'build', ms: 600000, day: '2026-10-08' }, { name: 'review', ms: 120000, day: '2026-10-08' }] }
+const boardTree = async (on: any, $: any, view: 'sessions' | 'today', surface: string, cols: number, rows: number) => {
+  world(on, { store: { [rowKey('a')]: row('a'), ...LOG } })
+  await $.command.run({ command: 'board', args: view === 'today' ? 'today' : '' } as never)
+  const props = { ...PANE, bodyColumns: cols, scroll: { bodyRows: rows } }
+  return (await (await $.ui.mount({ plugin: 'session', surface, component: 'Pane', requestId: 'board', props })).drawn()) as any
+}
+const CHART_ROWS = { sessions: 3 + 2 + 15, today: 3 + 2 + 15 }
+const standIn = (on: any) =>
+  on('ui.resolve', { component: 'Pane' }, async (_$$: any, e: any, next: any) => {
+    const t: any = await next(e)
+    const stand = (p: any) => t.Box({ key: p?.key })
+    return { ...t, Svg: stand, Raster: stand } as never
+  })
+
+for (const view of ['sessions', 'today'] as const) {
+  for (const surface of SURFACE_LIST.filter(s => s !== 'terminal')) {
+    test(`${surface}: ${view} carries an Svg with a one-line alt and no Raster`, async ($, on) => {
+      const tree = await boardTree(on, $, view, surface, 100, 40)
+      const svgs = find(tree, 'Svg')
+      expect(svgs).toHaveLength(1)
+      expect(String(svgs[0].props.source).startsWith('<svg')).toBe(true)
+      expect(String(svgs[0].props.alt)).toMatch(/^[^\n]+$/)
+      expect(find(tree, 'Raster')).toEqual([])
+    })
+  }
+
+  test(`terminal: ${view} draws a Raster at the threshold (40 columns, head + card + 15 rows)`, async ($, on) => {
+    const tree = await boardTree(on, $, view, 'terminal', 40, CHART_ROWS[view])
+    expect(find(tree, 'Raster')).toHaveLength(1)
+    expect(find(tree, 'Svg')).toEqual([])
+  })
+
+  test(`terminal: ${view} one row below the threshold keeps the text card alone`, async ($, on) => {
+    const tree = await boardTree(on, $, view, 'terminal', 100, CHART_ROWS[view] - 1)
+    expect(find(tree, 'Raster')).toEqual([])
+    expect(find(tree, 'Svg')).toEqual([])
+    expect(texts(tree).some(l => l.includes(view === 'today' ? 'finished today' : 'sessions ('))).toBe(true)
+  })
+
+  test(`terminal: ${view} narrower than 40 columns keeps the text card alone`, async ($, on) => {
+    const tree = await boardTree(on, $, view, 'terminal', 39, 40)
+    expect(find(tree, 'Raster')).toEqual([])
+  })
+
+  for (const surface of SURFACE_LIST) {
+    test(`${surface}: ${view} with a stand-in Svg and Raster (a Box) draws the text card, no chart, no error`, async ($, on) => {
+      standIn(on)
+      const tree = await boardTree(on, $, view, surface, 100, 40)
+      expect(find(tree, 'Svg')).toEqual([])
+      expect(find(tree, 'Raster')).toEqual([])
+      expect(texts(tree).some(l => l.includes(view === 'today' ? 'finished today' : 'sessions ('))).toBe(true)
+      if (view === 'sessions') expect(texts(tree)).toContain('42%')
+      else expect(texts(tree).some(l => l.includes('build'))).toBe(true)
+    })
+  }
+}
+
+test('Sessions rows tint context by level and keep the percent as text', async ($, on) => {
+  const tree = await boardTree(on, $, 'sessions', 'terminal', 100, 10)
+  const bars = find(tree, 'Text').filter(t => String(t.children?.join('')).startsWith('▰'))
+  expect(bars.length).toBeGreaterThanOrEqual(2)
+  expect(texts(tree)).toContain('10%')
+})
+
 test('the board opens focused and closes on Escape', async ($, on) => {
   const { seen } = world(on)
   await $.command.run({ command: 'board', args: '' } as never)

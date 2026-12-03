@@ -5,9 +5,45 @@ import {
   ageHint, clean, cutLine, facts, FOOTER_LEAD, FOOTER_TAIL, MAX_NOTES, memoHeader, memoLines, noteLines, parse, refusal, render, USAGE,
 } from './memo-logic.ts'
 import type { Note } from './memo-logic.ts'
+import { barText, carries, chartKind, gauge, gaugeRaster, gaugeSvg } from './session-chart.ts'
+import type { Gauge, Say } from './session-chart.ts'
 
 const PANE = 'memo'
 const GLOBAL = 'memo.global'
+
+// ---- capacity card: chars of the cap and notes of the cap as tinted bars; Svg where the table carries it, a Raster on a roomy terminal ----
+
+const MEMO_WORDS: Record<string, (v: Record<string, string | number>) => string> = {
+  chartMemo: v => `${v.chars}/${v.max} chars, ${v.notes} notes`,
+  chartChars: () => 'chars',
+  chartNotes: () => 'notes',
+  chartCut: () => 'cut',
+}
+const say: Say = (key, vars = {}) => (MEMO_WORDS[key] ?? (() => key))(vars)
+
+const RASTER_MIN_COLS = 40 // a terminal narrower than this, or short of rows, gets the card alone
+const RASTER_SPARE_ROWS = 15 // rows the list under the chart keeps
+const CARD_ROWS = 5 // header, two gauge rows and the border
+const BAR_CELLS = 16
+
+type Make = (p: Record<string, unknown>) => { type?: string }
+// The host completes every table with a stand-in that draws a bare Box, so a table has an element when its constructor makes that type.
+function chartOf(e: any, ui: any, g: Gauge) {
+  const { Svg, Raster, Box } = ui as { Svg: Make; Raster: Make; Box: any }
+  const isSvg = carries('Svg', Svg)
+  const kind = chartKind({ Svg: isSvg ? Svg : undefined, Raster: !isSvg && carries('Raster', Raster) ? Raster : undefined })
+  if (kind === 'svg') {
+    const f = gaugeSvg(g, { say })
+    return <Svg key="chart" source={f.source} alt={f.alt} />
+  }
+  if (kind === 'raster') {
+    const cols = Number(e.props.bodyColumns)
+    const rows = e.props.scroll?.bodyRows ?? Infinity
+    if (cols >= RASTER_MIN_COLS && rows >= CARD_ROWS + RASTER_SPARE_ROWS) return <Box key="chart" marginLeft={1}><Raster {...gaugeRaster(g, cols - 4, say)} /></Box>
+  }
+  return null
+}
+
 const projectKey = (root: string) => `memo.project:${root}`
 
 // armed: true until the block went to the model in this conversation; every write sets it again, and so does a
@@ -109,7 +145,8 @@ export const register: Register = (on, _options) => {
   }).catch(($, e, next) => next(e))
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const { Box, Text, Button } = $.ui.resolve(e)
+    const ui = $.ui.resolve(e)
+    const { Box, Text, Button } = ui
     let g: Note[] = []
     let p: Note[] = []
     try {
@@ -119,10 +156,28 @@ export const register: Register = (on, _options) => {
     const sent = await read($, armed)
     const lines = memoLines(g, p, now)
     const cut = cutLine(g, p)
+    const cap = gauge(g, p)
+    const tone = cap.cut ? 'warning' : 'success'
+    const gaugeRows: [string, number, number][] = [
+      [say('chartChars'), cap.chars, cap.maxChars],
+      [say('chartNotes'), cap.notes, cap.maxNotes],
+    ]
     return (
       <Box flexDirection="column">
         {lines.length === 0 && <Text>no notes</Text>}
-        {lines.length > 0 && <Text key="h" bold wrap="truncate-end">{memoHeader(g, p, sent)}</Text>}
+        {lines.length > 0 && (
+          <Box key="head" flexDirection="column" borderStyle="round" borderColor={cap.cut ? 'warning' : undefined} borderDimColor={!cap.cut} paddingX={1}>
+            <Text key="h" bold wrap="truncate-end">{memoHeader(g, p, sent)}</Text>
+            {gaugeRows.map(([label, n, max]) => (
+              <Box key={`g-${label}`} gap={1}>
+                <Box width={6}><Text dimColor>{label}</Text></Box>
+                <Text color={tone}>{barText(n, max, BAR_CELLS)}</Text>
+                <Text dimColor>{`${n}/${max}`}</Text>
+              </Box>
+            ))}
+          </Box>
+        )}
+        {lines.length > 0 && chartOf(e, ui, cap)}
         {lines.map(l => (
           <Box key={`n-${l.n}`} gap={1}>
             <Box flexShrink={0}><Text>{String(l.n)}</Text></Box>

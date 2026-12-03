@@ -146,8 +146,8 @@ export const register = (on: On, options: PluginOptions) => {
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const { Box, Text } = $.ui.resolve(e)
     return (
-      <Box flexDirection="column">
-        {reaped.map((l, i) => <Text key={`r-${i}`}>{l}</Text>)}
+      <Box flexDirection="column" borderStyle="single" borderDimColor paddingX={1}>
+        {reaped.map((l, i) => <Text key={`r-${i}`} color={/^(stopped|killed)/.test(l) ? 'success' : l.startsWith('failed') ? 'error' : undefined}>{l}</Text>)}
       </Box>
     )
   }).catch(($, e, next) => next(e))
@@ -171,7 +171,7 @@ export const register = (on: On, options: PluginOptions) => {
     const todo = reapCount(items)
     const tone = (t: ViewRow['tone']) => (t === 'dim' ? { dimColor: true } : { color: t })
     const section = (head: string, rows: ViewRow[]) => (
-      <Box key={head} flexDirection="column">
+      <Box key={head} flexDirection="column" borderStyle="single" borderDimColor paddingX={1}>
         <Text bold>{head}</Text>
         {rows.map(r => (
           <Box key={r.key} gap={1}>

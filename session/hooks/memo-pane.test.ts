@@ -147,3 +147,81 @@ test('the cut shows one warning line with the count of stored notes not sent', a
   expect(lines.some(l => l.includes('truncated:'))).toBe(false)
   expect(lines.some(l => l.startsWith('4 notes · 1120/1200 chars'))).toBe(true)
 })
+
+// ---- capacity card: Svg where carried, Raster on a roomy terminal, the text card otherwise ----
+const SURFS = ['terminal', 'desktop', 'mobile', 'vscode'] as const
+const find = (tree: any, type: string): any[] => {
+  const out: any[] = []
+  const walk = (n: any): void => {
+    if (n === null || typeof n !== 'object') return
+    if (n.type === type) out.push(n)
+    for (const c of n.children ?? []) walk(c)
+  }
+  walk(tree)
+  return out
+}
+const sized = async ($: any, on: any, surface: string, cols: number, rows: number) => {
+  memoWorld(on, { store: SEED })
+  const props = { ...PANE, bodyColumns: cols, scroll: { bodyRows: rows } }
+  return (await (await $.ui.mount({ plugin: 'session', surface, component: 'Pane', requestId: 'memo', props })).drawn()) as any
+}
+const MEMO_ROWS = 5 + 15
+const CARD = ['2 notes · 29/1200 chars · sent —', '29/1200', '2/8']
+
+for (const surface of SURFS.filter(s => s !== 'terminal')) {
+  test(`${surface}: the capacity card carries an Svg with a one-line alt and no Raster`, async ($, on) => {
+    const tree = await sized($, on, surface, 80, 20)
+    const svgs = find(tree, 'Svg')
+    expect(svgs).toHaveLength(1)
+    expect(String(svgs[0].props.source).startsWith('<svg')).toBe(true)
+    expect(String(svgs[0].props.alt)).toMatch(/^[^\n]+$/)
+    expect(find(tree, 'Raster')).toEqual([])
+    expect(texts(tree)).toEqual(expect.arrayContaining(CARD))
+  })
+}
+
+test('terminal: the capacity card draws a Raster at the threshold (40 columns, card + 15 rows)', async ($, on) => {
+  const tree = await sized($, on, 'terminal', 40, MEMO_ROWS)
+  expect(find(tree, 'Raster')).toHaveLength(1)
+  expect(find(tree, 'Svg')).toEqual([])
+  expect(texts(tree)).toEqual(expect.arrayContaining(CARD))
+})
+
+for (const [cols, rows] of [[39, MEMO_ROWS], [80, MEMO_ROWS - 1]] as const) {
+  test(`terminal: below the threshold (${cols} columns, ${rows} rows) the text card stands alone`, async ($, on) => {
+    const tree = await sized($, on, 'terminal', cols, rows)
+    expect(find(tree, 'Raster')).toEqual([])
+    expect(find(tree, 'Svg')).toEqual([])
+    expect(texts(tree)).toEqual(expect.arrayContaining(CARD))
+    expect(texts(tree).some(l => l.startsWith('▰'))).toBe(true)
+  })
+}
+
+for (const surface of SURFS) {
+  test(`${surface}: a stand-in Svg and Raster (a Box) draws the text card, no chart, no error`, async ($, on) => {
+    on('ui.resolve', { component: 'Pane' }, async (_$$, e, next) => {
+      const t: any = await next(e)
+      const stand = (p: any) => t.Box({ key: p?.key })
+      return { ...t, Svg: stand, Raster: stand } as never
+    })
+    const tree = await sized($, on, surface, 80, 40)
+    expect(find(tree, 'Svg')).toEqual([])
+    expect(find(tree, 'Raster')).toEqual([])
+    expect(texts(tree)).toEqual(expect.arrayContaining(CARD))
+  })
+}
+
+test('a cut store tints the card warning', async ($, on) => {
+  const big = (i: number) => ({ text: String(i).repeat(280), ts: T0 })
+  memoWorld(on, { store: { 'memo.project:/proj': [big(1), big(2), big(3), big(4), big(5), big(6)] } })
+  const cut = JSON.stringify(await (await mount($)).drawn())
+  expect(cut).toMatch(/"borderColor":"warning"/)
+  expect(cut).toMatch(/"color":"warning"/)
+})
+
+test('an empty store draws no card and no chart', async ($, on) => {
+  memoWorld(on)
+  const tree = await (await $.ui.mount({ plugin: 'session', surface: 'desktop', component: 'Pane', requestId: 'memo', props: PANE })).drawn()
+  expect(find(tree, 'Svg')).toEqual([])
+  expect(texts(tree).some(l => l.startsWith('▰'))).toBe(false)
+})

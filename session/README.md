@@ -16,6 +16,15 @@ Shows what a Claude Code session left behind (files changed, commits, denied cal
 
 `/session retro` opens the Retro view; if nothing happened yet in this session it shows the summary the last session left.
 
+![retro-pane](docs/images/retro-pane.png)
+*Retro at 190 columns (fictional repo): a tinted card with the counts and the gap sparkline, then one dim box each for files, commits and denied calls. Open it when a turn ends to see what the session changed, or from the band's `[Retro]`.*
+
+![retro-pane-110](docs/images/retro-pane-110.png)
+*The same view at 110 columns: the sparkline drops to its own line and long text ends in `…`.*
+
+### Charts by surface
+Retro, the board's Sessions and Today tabs, `/session-denials` and `/memo` draw a chart above their text card. Where it goes depends on the surface: desktop, mobile and vscode get an **Svg**; the terminal gets a **Raster** when the pane body is at least 40 columns wide and tall enough (the card's rows plus 15); below that, or on a host that carries neither, you get the text card alone. The card and its rows are the same on every surface, and the buttons, keys and commands do not change. The `/reap-list` pane and its result stay plain Box/Text everywhere.
+
 ## Retro band
 When a session ends, the summary is saved (also for `claude -p` runs). The next interactive start shows one row above the prompt: `last session: 4 files, 2 commits, 1 denied, longest gap 6m12s` with `[Retro]` and `[dismiss]`. Dismissing deletes the saved summary. Nothing is written to your repository.
 
@@ -87,7 +96,7 @@ Not a sandbox. `python -c`, `find -delete`, `dd`, shell aliases and scripts that
 `/session-denials` opens a pane of denied calls, newest first, under a header with the guard mode and the stopped count (`confirm mode · 6 stopped`). Each stop is one row: the local time (HH:MM), the tool, what was called, the rule that stopped it, its source and a `copy` button, which shows the `/permissions` rule to add. The source reads by its mark and colour before its word: `✘` (red) `guard`, `○` (dim) `declined`, `●` (amber) `native`. A call too long for the pane is cut with `…`. Esc, `q`, or `/session-denials` again closes it. Each entry holds the tool, a redacted call (tokens, `NAME=value` pairs and URL passwords are masked; a file call stores only its path), the reason, the guard's rule id and the source. It lives in plugin storage, newest 200, and nothing is written to your repository. `log_enabled` turns it off. It also records native permission denials it saw; your own "No" in a native dialog is not logged.
 
 ![denials-pane](docs/images/denials-pane.png)
-*`/session-denials`: five stops, one row each, newest first. After a toast or a refused call it tells you what was stopped, when, by which rule and from which source; `copy` shows the rule to allow it.*
+*`/session-denials`: eight stops, one row each, newest first, under a header whose bar splits them by source (guard, native, declined). After a toast or a refused call it tells you what was stopped, when, by which rule and from which source; `copy` shows the rule to allow it.*
 
 ## Memo
 `/memo` keeps short notes that ride along with your next prompt, so the model sees them again after `/compact` or `/clear`.
@@ -102,7 +111,7 @@ Not a sandbox. `python -c`, `find -delete`, `dd`, shell aliases and scripts that
 | `/memo clear [--global]` | clear the project notes, or the global ones |
 
 ![memo-pane](docs/images/memo-pane.png)
-*The Memo pane: one note per line with its scope badge and age (the age turns yellow at 14 days), the size against the cap and the last send in the header (`+N not sent` shows when the caps leave a note out). Open it before you add or remove a note to see what the model carries.*
+*The Memo pane: one note per line with its scope badge and age (the age turns yellow at 14 days), the size against the cap (two gauge bars, yellow when notes are cut) and the last send in the header (`+N not sent` shows when the caps leave a note out). Open it before you add or remove a note to see what the model carries.*
 
 ### Scopes and caps
 Two scopes: project (keyed by the repo root) and global. Caps count both together: 8 notes, 280 characters each, 1200 in total; an add past a cap is refused with the reason. A note is stale at 14 days. The injected block is a fixed header plus `[global]` notes then `[project]` notes. It is sent once per conversation and again after `/compact` or `/clear`, or after any change, from the next prompt.
@@ -160,6 +169,12 @@ Off by default (**Prompt hint** in `/config`). When on, a typed prompt of 20 cha
 ## Board
 `/board` opens one pane for every open interactive session that has this plugin, the default place to see what the plugin knows. Tabs: **Sessions** `[1]`, **Recap** `[2]`, **Lessons** `[3]`, **Today** `[4]`, **Worktrees** `[5]` (`/board worktrees`); `[r]` refreshes the sessions or worktrees.
 
+![board-sessions](docs/images/board-sessions.png)
+*The Sessions tab (one session): a context bar tinted by how full it is, cost, and the three run cells. Open it to see which sessions are close to their context limit.*
+
+![board-today](docs/images/board-today.png)
+*The Today tab: the tasks finished today, each with its time bar (none yet in this capture). Open it to see where the day went.*
+
 Each session row shows its branch, context %, cost, running task and three cells for the runs in its folder, in the words and marks of each plugin's own pane: `harness ● running 1/3`, `graph ○ blocked 4/9`, `teams ✔ finished 3/3`, or `–` when there is none. A live run names the command that shows its detail in that session (`/harness-status`, `/graph-status`, `/teams-status`). The board reads the run files itself, so it needs none of those plugins.
 
 A session writes its row at start and after each turn, and removes it when it ends; a row not updated for 30 minutes is marked idle, and one older than a day is dropped. Rows are kept in this plugin's store on your machine only.
@@ -171,6 +186,10 @@ One row per `git worktree list --porcelain` entry of this repo: branch (or detac
 - **`/reap`**: lists this session's unfinished agents (pending, running, waiting, idle) and its `claude -p` processes, asks `Reap` / `Cancel`, then stops the agents with TaskStop (children of a stopped agent are skipped) and sends `SIGTERM` to the `claude -p` processes, never to their wrapper shells. It kills no process when this session's own process cannot be confirmed. The result is printed line by line (`stopped:`, `killed:`, `failed:`) and the status line is refreshed. Interactive sessions only.
 - **`/reap-list`**: one pane of what a teams run left behind in this repo: `claude -p` drivers, judges and `daemon.mjs` processes, and `git worktree list` entries. Each row says whether it is `finished`, `live` or `other` (a process of no task here) and, for a worktree, `removable` or `keep` with the reason (`merged into main`, `task finished`, `unmerged`, `uncommitted changes`, `its task is still running`, ...). A task counts as finished when its ledger's last `daemon_done` / `clean` event says so, or, with no such event, when its `80-report.md` exists; a later `tm_retry` makes it live again. **Reap N** asks `Reap` / `Cancel`, then sends `SIGTERM` to the finished processes and runs `git worktree remove` on the removable worktrees; `refresh` (`r`) lists again, `q` or `/reap-list` again closes it. It never touches: the main checkout, a bare or locked worktree, a worktree with uncommitted changes (or one whose state cannot be read), one this session runs inside, one whose task is still running; this session's process, everything above it, the nearest `claude` (the engine) and the live daemon and drivers of the task it runs in, and a process whose pid was reused or whose command changed since it was listed. No `--force`, no `git branch -D`, no `pkill`/`killall`, no `SIGKILL`. Interactive sessions only; `/reap` above is unchanged.
   The same listing is a CLI that needs no mod: `node session/scripts/reap.mjs --list [--json]` prints it (`proc` and `tree` lines, or the items as JSON), `node session/scripts/reap.mjs --reap [--dry-run]` stops and removes (`--dry-run` prints `would stop:` / `would remove:` and changes nothing; otherwise `stopped:`, `removed:`, `skipped:`, `failed:`). Exit 0 when nothing failed, 1 when a stop or remove failed, 2 on a bad argument.
+
+![reap-list](docs/images/reap-list.png)
+*`/reap-list`: the Processes and Worktrees boxes, one row each with its state; nothing to reap here, so the Reap button is absent. Open it after a teams run to see what is left before you reap.*
+
 - **Agent model guard**: an `Agent` call with no `model` (and not a `fork`) makes the subagent inherit the parent's model. Set **Agent model guard** (`agent_model_guard`) in `/config`: `toast` (default) warns and lets the call run, `deny` blocks it, `off` does nothing. Only the call's own `model` argument is seen, not one pinned in the agent's definition.
 
 ## Main moved
