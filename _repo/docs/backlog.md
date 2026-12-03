@@ -23,6 +23,7 @@ order under "teams plugin bugs".
 ### portfolio flow — own session (design: `_repo/docs/plans/2026-10-30-portfolio-flow.md`)
 
 183. **portfolio manage: one clean end-to-end check, and the gaps the rewrite run showed**
+   - 2026-12-03 full check (3 runs, tmp/maintain/report.md), fails every run: (a) `python3 portfolio/scripts/test_office_render.py` crashes with AttributeError 'NoneType' object has no attribute 'parent' when no soffice is installed (cause unverified); (b) test-manage.mjs "NFD names: 확정사실 and 선정 are read, layout lists them present, scaffold does not write an NFC twin"; (c) portfolio:deck-builder SKILL.md 246 lines (>200, check-skeleton). User: "portfolio -> 이건 정리만해서줘".
     - Rewrite shipped 2026-12-02 (`a508eb53`): SKILL.md 24.6KB/250 → 17.2KB/198, detail moved to
       `references/principles.md` § Select/Draft detail; one real chapter run (clean copy) closed on a
       clean third review, roles followed `history`. Left (seen in that run, older than the rewrite):
