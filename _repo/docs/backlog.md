@@ -22,12 +22,6 @@ order under "teams plugin bugs".
 
 ### portfolio flow — own session (design: `_repo/docs/plans/2026-10-30-portfolio-flow.md`)
 
-188. **`claims` reads `안 씀:` for no_figure and only ids in `글감:` lines; writers get item paths**
-    - Why: 2026-12-03 end-to-end run (~/example/clean34; runner report, unverified in code): `claims` flags no_figure on a page whose only
-      figures are listed `안 씀:`, and reads free text in a `글감:` line as unknown ids. Writers holding
-      Read only could not list NFD-named folders; Write made an NFC twin of `선정.md`.
-    - Acceptance: reproduce both in test-manage first; fix; SKILL.md step 3 says the coordinator hands
-      each writer its item file paths.
 
 189. **portfolio tests fail on a machine with no soffice / other filesystem**
     - Why: 2026-12-03 full check (3 runs, tmp/maintain/report.md), fails every run: (a)
