@@ -16,6 +16,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync } from 'node:
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { statePaths } from '../mcp/stateserver.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const VIEW = join(HERE, 'view.mjs');
@@ -79,7 +80,7 @@ test('memo: a state change inside the tick is not seen under another cache key, 
   put(join(tasks, id, 'task.json'), task(cwd, id, running));
   put(ledger, JSON.stringify({ ts: Date.now(), event: 'node_start', node_id: 'size' }) + '\n');
 
-  const sock = join(tasks, '.state.sock');
+  const sock = statePaths(tasks).sock;
   const c = spawn('node', [STATE, '--tasks-dir', tasks], { env: { ...process.env, TEAMS_STATE_IDLE_MS: '30000' }, stdio: 'ignore' });
   children.add(c);
   const q = (session) => `/?proto=1&format=status&cwd=${encodeURIComponent(cwd)}&session=${session}`;
