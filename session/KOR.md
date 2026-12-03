@@ -196,6 +196,7 @@ headless 실행(`claude -p`)에서는 이 명령들이 텍스트를 출력합니
 한 세션에서 `main`으로의 `git push`가 성공하면(`origin main`, `HEAD:main`, `x:main`, main 브랜치에서의 그냥 push), 같은 저장소에서 최근 30분 안에 움직인 다른 열린 세션마다 `main moved to <sha> … Fetch before editing or bumping versions.` 메시지가 갑니다. 세션당 2분에 한 번까지이고, 이 세션에는 `main moved: told N of M` toast가 뜹니다. headless 실행은 보내지 않습니다.
 
 ## 상태
+- `0.17.0`: pane, board, retro, reap 화면이 지원되는 곳에서 차트와 카드로 그려집니다.
 - `0.15.0`: `/session:statusline`이 설정에 상태 줄 항목을 써 넣고(`off`로 지움), 플러그인이 스스로 설정하지 못하는 계정에서 씁니다.
 - `0.14.1`: smart-compact가 미리 쓴 handoff를 bridge 파일로 남겨, 조직 정책이 mod의 compact hook을 건너뛰는 곳에서도 PreCompact hook이 그것을 씁니다.
 - `0.14.0`: node로 그리는 상태 줄(모델, 시간, git 브랜치, 컨텍스트 %, 5시간/7일 한도)을 `status_line` 옵션으로 켭니다. 직접 설정한 statusLine이 있으면 그것을 씁니다. 정책 플러그인이 설정 hook을 건너뛰는 계정에서는 statusLine을 직접 설정해야 합니다.
