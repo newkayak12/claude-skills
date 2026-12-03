@@ -7,8 +7,9 @@
  */
 import type { HarnessRow, PaneTab, RowStage } from '../types'
 import type { Ui } from './draw'
+import { harnessModel, harnessSvg, sparkGlyphs } from './harness-chart'
 import {
-  costText, countsText, cycleRun, doingOf, elapsedText, inStageText, isActing, lastStep, latestRound, openingOrder, otherRunLabel,
+  NONE, costText, countsText, cycleRun, doingOf, elapsedText, inStageText, isActing, lastStep, latestRound, openingOrder, otherRunLabel,
   pickRun, railItems, rankedProblems, restLine, roundHeading, roundText, runCount, runPosition, runState, severityOf,
   topFinding, waitsOnYou, youLine,
 } from './status'
@@ -22,7 +23,10 @@ export const RAIL_MARK: Record<RailMark, string> = { done: GLYPH.done, failed: G
 // rail connectors and dots, and the plain typography the text uses; with the nine, everything the pane may print beyond ASCII
 export const RAIL_GLYPHS: readonly string[] = ['━', '┄', '●', '○']
 export const TYPOGRAPHY: readonly string[] = ['·', '—', '↳', '◀', '▶', '─', '│', '╭', '╮', '╰', '╯']
-export const ALLOWED: readonly string[] = [...STATE_GLYPHS, ...RAIL_GLYPHS, ...TYPOGRAPHY]
+// the summary card's spark glyphs (one per critique round) and the band's three-cell bar
+export const SPARK_GLYPHS: readonly string[] = Array.from('▁▂▃▄▅▆▇█')
+export const BAR_GLYPHS: readonly string[] = ['▰', '▱']
+export const ALLOWED: readonly string[] = [...STATE_GLYPHS, ...RAIL_GLYPHS, ...TYPOGRAPHY, ...SPARK_GLYPHS, ...BAR_GLYPHS]
 
 // the spinner: the action glyphs that fit the stage, one frame per tick
 const FRAMES: Record<RowStage, readonly string[]> = {
@@ -44,7 +48,7 @@ export const stateGlyph = (r: HarnessRow, tick: number) => (waitsOnYou(r) ? GLYP
 
 /* --- lines of segments --- */
 
-export type Tint = 'success' | 'claude' | 'inactive' | 'error'
+export type Tint = 'success' | 'claude' | 'inactive' | 'error' | 'warning'
 export type Seg = { t: string; tint?: Tint; bold?: boolean; dim?: boolean }
 export type Line = Seg[]
 
@@ -356,6 +360,73 @@ export function paneLines(r: HarnessRow, c: PaneCtx): Line[] {
   return [...paneHead(r, c), ...paneContent(r, c), [], clipLine(tabLine(c, compactAt(c.width)), c.width)]
 }
 
+/* --- the run's tone and the summary card --- */
+
+// The one tone of a run, for its card border, band bar and chart: waits on you warning, stalled inactive, a rejected latest
+// round or a failed subgoal error, acting claude, the report written success, otherwise inactive.
+export function runTone(r: HarnessRow): Tint {
+  if (waitsOnYou(r)) return 'warning'
+  if (r.stalled) return 'inactive'
+  if (latestRound(r)?.sound === false || r.failed > 0) return 'error'
+  if (isActing(r)) return 'claude'
+  return r.stage === 'report' && r.now === null ? 'success' : 'inactive'
+}
+
+// ▰▰▱ 2/3: three cells scaled to the subgoals passed
+const subgoalsBar = (r: HarnessRow): Seg[] => {
+  const on = Math.min(3, Math.max(0, Math.round((3 * r.passed) / r.total)))
+  return [seg('▰'.repeat(on), { tint: runTone(r) }), seg('▱'.repeat(3 - on), { tint: 'inactive' }), seg(` ${r.passed}/${r.total}`, { dim: true })]
+}
+
+const CARD_BAR = 12
+const ROUND_TINT = (sound: boolean | null): Tint => (sound === false ? 'error' : sound === true ? 'success' : 'inactive')
+
+// The text card, up to three lines: (a) subgoals d/n with a bar, elapsed and cost; (b) one glyph per rail lane with its short
+// label, cut with +k; (c) one spark glyph per critique round, only when rounds exist. A part the row lacks is left out.
+export function summaryLines(r: HarnessRow, c: Pick<PaneCtx, 'width' | 'nowMs'>): Line[] {
+  const model = harnessModel(r)
+  const tone = runTone(r)
+  const out: Line[] = []
+  const head: FitSeg[] = []
+  if (r.total > 0) {
+    const on = Math.min(CARD_BAR, Math.max(0, Math.round((CARD_BAR * r.passed) / r.total)))
+    head.push(
+      fs(`subgoals ${r.passed}/${r.total}`, { fixed: true, bold: true }),
+      { parts: [seg('━'.repeat(on), { tint: tone }), seg('─'.repeat(CARD_BAR - on), { tint: 'inactive', dim: true })], sep: ' ', drop: 5 },
+    )
+  }
+  head.push(fs(elapsedText(r, c.nowMs), { sep: ' · ', drop: 4 }))
+  if (costText(r) !== NONE) head.push(fs(costText(r), { sep: ' · ', drop: 3 }))
+  const first = fit(head, c.width)
+  if (first.length > 0) out.push(first)
+  const waiting = waitsOnYou(r)
+  const tiles = model.lanes.map(l => [
+    waiting && l.mark === 'current' ? seg(GLYPH.you, { tint: 'warning', bold: true }) : seg(RAIL_MARK[l.mark], { tint: l.tone, bold: l.mark === 'current' }),
+    seg(l.short, { dim: l.mark === 'pending' }),
+  ] as const)
+  const strip: Line = []
+  let used = 0
+  let shown = 0
+  for (const [glyph, tag] of tiles) {
+    const w = (shown > 0 ? 2 : 0) + width(glyph.t) + 1 + width(tag.t)
+    const rest = tiles.length - shown - 1
+    if (used + w + (rest > 0 ? 3 + String(rest).length : 0) > c.width) break
+    if (shown > 0) strip.push(seg('  '))
+    strip.push(glyph, seg(' '), tag)
+    used += w
+    shown++
+  }
+  if (shown < tiles.length) strip.push(seg(shown === 0 ? '…' : ` +${tiles.length - shown}`, { dim: true }))
+  if (strip.length > 0) out.push(clipLine(strip, c.width))
+  if (model.rounds.length > 0) {
+    const glyphs = Array.from(sparkGlyphs(model.rounds.map(b => b.counts.blocker + b.counts.major + b.counts.minor + b.counts.nit)))
+    const line: Line = [seg('rounds ', { dim: true })]
+    model.rounds.slice(0, Math.max(0, c.width - 7)).forEach((b, i) => line.push(seg(glyphs[i]!, { tint: ROUND_TINT(b.sound) })))
+    out.push(clipLine(line, c.width))
+  }
+  return out
+}
+
 /* --- the band: three rows for the leading run --- */
 
 const INDENT = '          ' // under `⚑ harness `, so the rows read as one block
@@ -381,12 +452,14 @@ export function bandLines(ordered: readonly HarnessRow[], o: { width: number; no
     more > 0 ? { ...fs(compact ? `+${more}` : `+${more} run${more > 1 ? 's' : ''}`, { sep: '  ', fixed: true, dim: true }), right: true } : fs(''),
   ], w - (o.reserve ?? 0))
   const rail = railItems(r)
-  const sub = r.total > 0 ? `subgoals ${r.passed}/${r.total}` : ''
-  // the rail already names the subgoals, so the right-hand count goes first when the row is tight
+  // the bar takes its width first; the rail is cut with … in what remains (the bar goes only when even 8 rail columns do not fit)
+  const bar2 = r.total > 0 ? subgoalsBar(r) : []
+  const barW = lineWidth(bar2) + 2
+  const showBar = bar2.length > 0 && w - INDENT.length - barW >= 8
   const row2 = fit([
     fs(INDENT, { fixed: true }),
-    { parts: railFit(rail, Math.max(8, w - INDENT.length)) },
-    { ...fs(sub, { sep: '  ', drop: 1, dim: true }), right: true },
+    { parts: railFit(rail, Math.max(8, w - INDENT.length - (showBar ? barW : 0))) },
+    showBar ? { parts: bar2, sep: '  ', right: true } : fs(''),
   ], w)
   const finding = topFinding(r)
   const row3 = fit([
@@ -505,8 +578,13 @@ export function parseDemoArg(args: string, current: DemoScenario | null): DemoSc
   return DEMO_SCENARIOS[(current === null ? 0 : DEMO_SCENARIOS.indexOf(current) + 1) % DEMO_SCENARIOS.length]!
 }
 
-// The pane (Now, and for `full` also Findings) and the band for one scenario at one width, as plain text; the
-// report quotes it and the test pins it.
+// the English words the Svg alt takes in the demo (the mod's STRINGS carry them live)
+const DEMO_WORDS: Record<string, string> = { chartLanes: '{done} of {total} lanes done', chartRounds: '{n} critique rounds' }
+const demoSay = (key: string, vars: Record<string, string | number> = {}) =>
+  (DEMO_WORDS[key] ?? key).replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? ''))
+
+// The summary card, the pane (Now, and for `full` also Findings) and the band for one scenario at one width, as plain
+// text; the report quotes it and the test pins it.
 export function renderDemo(scenario: DemoScenario, w: number): string {
   const rows = demoRows(scenario)
   const ordered = openingOrder(rows, {})
@@ -515,7 +593,8 @@ export function renderDemo(scenario: DemoScenario, w: number): string {
     const r = pickRun(ordered, selected)
     if (r === null) return
     const ctx: PaneCtx = { width: w - 4, nowMs: DEMO_NOW, tick: 0, pos: runPosition(ordered, selected), other: otherRunLabel(ordered, selected), tab }
-    out.push(`# ${title}`, ...frame('Harness', paneLines(r, ctx), w))
+    const alt = harnessSvg(harnessModel(r), { say: demoSay }).alt
+    out.push(`# ${title}`, ...frame('Summary', summaryLines(r, ctx), w), ...frame('Harness', paneLines(r, ctx), w), clip(`[svg] ${alt}`, w))
   }
   pane(`${scenario} · pane · ${w} columns`, null, 'now')
   if (scenario === 'parallel') pane(`${scenario} · after next · ${w} columns`, cycleRun(ordered, null, 1), 'now')

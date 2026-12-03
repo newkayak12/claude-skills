@@ -3,7 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import type { HarnessRow } from '../types'
 import {
   ALLOWED, DEMO_NOW, DEMO_SCENARIOS, GLYPH, footerFits, RAIL_GLYPHS, STATE_GLYPHS, bandLines, clip, clipLine, demoRows, fit, frame, fs, leftRight, lineWidth,
-  innerWidth, paneContent, paneHead, paneLines, parseDemoArg, plain, railLine, renderDemo, spinnerFrame, stateGlyph, tabRowPlan,
+  innerWidth, paneContent, paneHead, paneLines, parseDemoArg, plain, railLine, renderDemo, runTone, spinnerFrame, stateGlyph, summaryLines, tabRowPlan,
 } from './harness-draw'
 import { cycleRun, doingOf, elapsedText, inStageText, openingOrder, otherRunLabel, pickRun, railItems, runPosition } from './status'
 
@@ -82,7 +82,7 @@ test('band at 110: low-priority segments drop first; the run name and ⚑ only t
   expect(wide[0]).toContain('harness csv-export · SetGoal is rewriting the spec after critique rejected it · round 2 of 3')
   expect(wide[0]).not.toMatch(/\b6m\b/)
   expect(wide[0]!.trimEnd().endsWith('+1 run')).toBe(true)
-  expect(wide[1]).toContain('subgoals 0/3')
+  expect(wide[1]).toContain('▱▱▱ 0/3')
   // 110 with a long name: the doing sentence is cut or dropped, the round and time go, the run name is whole until nothing else is left
   const tight = bandLines([lead, row('o')], { width: 60, nowMs: DEMO_NOW, tick: 0 }).map(plain)
   expect(tight).toHaveLength(3)
@@ -158,7 +158,7 @@ test('demo: every line fits the width, the tab row is one line, nothing but the 
     for (const ch of text) if (ch.charCodeAt(0) > 127) expect([ch, ALLOWED.includes(ch)]).toEqual([ch, true])
     // state glyphs sit where state is shown: a pane's Now line and the band's first row
     lines.forEach((l, i) => {
-      if (l.startsWith('╭')) expect([s, w, STATE_GLYPHS.includes(Array.from(lines[i + 3]!)[2]!)]).toEqual([s, w, true]) // header, blank, then Now
+      if (l.startsWith('╭─ Harness')) expect([s, w, STATE_GLYPHS.includes(Array.from(lines[i + 3]!)[2]!)]).toEqual([s, w, true]) // header, blank, then Now
     })
     const band = lines.slice(bandAt + 1).filter(l => l.trim() !== '')
     expect(STATE_GLYPHS.includes(Array.from(band[0]!)[0]!)).toBe(true)
@@ -331,11 +331,75 @@ test('parseDemoArg: demo steps through the scenarios, a name picks one, off leav
 
 test('demo text is pinned: any change to a fixture or its layout changes a hash (the report quotes this text)', () => {
   expect(Object.fromEntries(demos.map(d => [`${d.s}@${d.w}`, `${FNV(d.text)}:${d.text.split('\n').length}`]))).toEqual({
-    'minimal@190': '1020efe9:18', 'minimal@110': '6ac0bf6e:18',
-    'full@190': '19cc7e0e:47', 'full@110': '5fd9b055:47',
-    'parallel@190': '3f00bb97:32', 'parallel@110': 'acee0b4c:32',
-    'narrow@190': '4975a559:21', 'narrow@110': '12a320f1:21',
+    'minimal@190': 'f583fdf4:22', 'minimal@110': '16453e39:22',
+    'full@190': '507f24c1:59', 'full@110': '6b4861d7:59',
+    'parallel@190': '44ef4858:43', 'parallel@110': 'a8ed4a2c:43',
+    'narrow@190': '68b39d9f:27', 'narrow@110': '05601147:27',
   })
+})
+
+test('runTone: waits on you warning, stalled inactive, rejected or failed error, acting claude, report written success, else inactive', () => {
+  const rejected = [{ round: 1, sound: false, problems: [] }]
+  const waiting = { who: 'you' as const, what: 'x' }
+  expect(runTone(row('a', { now: nowOf, waiting, rounds: rejected, stalled: true }))).toBe('warning')
+  expect(runTone(row('b', { now: nowOf, stalled: true, failed: 1 }))).toBe('inactive')
+  expect(runTone(row('c', { now: nowOf, rounds: rejected }))).toBe('error')
+  expect(runTone(row('d', { now: nowOf, failed: 1 }))).toBe('error')
+  expect(runTone(row('e', { now: nowOf, rounds: [{ round: 1, sound: true, problems: [] }] }))).toBe('claude')
+  expect(runTone(row('f', { stage: 'report' }))).toBe('success')
+  expect(runTone(row('g'))).toBe('inactive')
+  expect(runTone(row('h', { stage: 'report', now: nowOf }))).toBe('claude')
+})
+
+test('summaryLines: at 190 and 110 every demo fits, a cut ends in … or +k, the rounds line only when rounds exist', () => {
+  for (const s of DEMO_SCENARIOS) for (const w of WIDTHS) for (const r of demoRows(s)) {
+    for (const width of [w - 8, 24, 12]) {
+      const lines = summaryLines(r, { width, nowMs: DEMO_NOW }).map(plain)
+      expect(lines.length).toBeLessThanOrEqual(3)
+      for (const l of lines) expect([s, width, l, Array.from(l).length <= width]).toEqual([s, width, l, true])
+      expect(lines.some(l => l.startsWith('rounds '))).toBe(r.rounds.length > 0 && width >= 12)
+      const strip = lines.find(l => /^[✔✘●○⚑] /.test(l))!
+      // a cut is the tail `… ` or ` +k`, never mid-tag
+      expect(!/…/.test(strip) || strip.endsWith('…')).toBe(true)
+    }
+  }
+  const full = summaryLines(demoRows('full')[0]!, { width: 182, nowMs: DEMO_NOW }).map(plain)
+  expect(full[0]).toMatch(/^subgoals 0\/3 ─{12} · 1h 12m · \$3\.40$/)
+  expect(full[1]).toContain('✔ Plan  ✔ SetGoal  ✘ Critique')
+  expect(full[2]).toMatch(/^rounds [▁-█]{2}$/)
+  const cutStrip = summaryLines(demoRows('full')[0]!, { width: 30, nowMs: DEMO_NOW }).map(plain)[1]!
+  expect(cutStrip).toMatch(/ \+\d+$/)
+  const waits = summaryLines(demoRows('narrow')[0]!, { width: 182, nowMs: DEMO_NOW })
+  expect(waits[1]!.some(s => s.t === '⚑' && s.tint === 'warning')).toBe(true)
+  expect(summaryLines(demoRows('minimal')[0]!, { width: 100, nowMs: DEMO_NOW }).map(plain).some(l => l.startsWith('rounds'))).toBe(false)
+})
+
+test('band row 2 ends in the ▰▱ bar tinted by the run tone at 190 and 110; the band stays three rows and row 1 keeps its reserve', () => {
+  for (const w of WIDTHS) {
+    const ordered = openingOrder(demoRows('parallel'), {})
+    const lines = bandLines(ordered, { width: w, nowMs: DEMO_NOW, tick: 0, reserve: 10 })
+    expect(lines).toHaveLength(3)
+    expect(lineWidth(lines[0]!) <= w - 10).toBe(true)
+    const row2 = lines[1]!
+    expect(plain(row2)).toMatch(/[▰▱]{3} \d\/\d$/)
+    expect(Array.from(plain(row2)).length <= w).toBe(true)
+    const on = row2.find(s => /^▰+$/.test(s.t) || /^▱+$/.test(s.t))!
+    expect(on).toBeDefined()
+  }
+  const csv = openingOrder(demoRows('parallel'), {})[1]!
+  const bar = bandLines([csv], { width: 190, nowMs: DEMO_NOW, tick: 0 })[1]!
+  expect(plain(bar)).toMatch(/▰▱▱ 1\/3$/)
+  expect(bar.find(s => s.t === '▰')!.tint).toBe(runTone(csv))
+})
+
+test('band row 2 keeps the ▰▱ bar at 110 and narrower (full demo, rail with ○ Subgoals): the rail is cut with … instead', () => {
+  const full = openingOrder(demoRows('full'), {})
+  for (const w of [190, 110, 90, 70, 50]) {
+    const row2 = plain(bandLines(full, { width: w, nowMs: DEMO_NOW, tick: 0 })[1]!)
+    expect(row2).toMatch(/[▰▱]{3} \d\/\d$/)
+    expect(Array.from(row2).length <= w).toBe(true)
+  }
+  expect(plain(bandLines(full, { width: 110, nowMs: DEMO_NOW, tick: 0 })[1]!)).toContain('…')
 })
 
 test('footerFits: prev/next join only when keys, steps and the host submit hint fit; one run never', () => {

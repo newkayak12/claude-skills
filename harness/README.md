@@ -274,7 +274,7 @@ harness ships a small mod: a status line with the open runs per stage, a three-r
 **Features**
 
 - **Status line**: open runs per stage, `Plan(6) / Implement(11)`. It counts this worktree's `fallback-check --list` rows (other worktrees belong to other sessions). A run untouched for 12 h is left out; with nothing open the line is empty. Gate decisions are not shown here; open `/harness-status`.
-- **Band** above the prompt: three rows for the leading harness run (harness runs only; graph runs are the graph mod's). Row 1 says what it is doing, `⚑` first when it waits on you, with the question; row 2 is the stage rail; row 3 is cost and time. `+N` counts the other open runs. Hidden when nothing is open. A `[ open ]` button at the end of row 1 opens the pane when clicked.
+- **Band** above the prompt: three rows for the leading harness run (harness runs only; graph runs are the graph mod's). Row 1 says what it is doing, `⚑` first when it waits on you, with the question; row 2 is the stage rail with a `▰▱ p/t` bar at its right end (subgoals passed out of total, tinted by the run's state); row 3 is cost and time. `+N` counts the other open runs. Hidden when nothing is open. A `[ open ]` button at the end of row 1 opens the pane when clicked.
 - **`/harness-status`** opens the pane on the run's Now tab (on Gate rules when no run is open); Esc or `q` closes it, and typing `/harness-status` again closes it while the pane has focus (any other `/command` typed there runs). Head of the pane: **Now** (the stage or subgoal at work, dim when it is the canned sentence of the stage, with `round n of max` while the critique loops and the time in this stage), **last step** and **You** (what the run needs from you, or "nothing needed" and what comes next). Under them, the rail: every critique round is a step, `✘ Critique` then `✔ SetGoal again`, up to the round cap. Tabs are Now, Flow, Findings and Gate rules (keys `1`-`4`; the selected one is bright with a dot). With two or more runs, `[` and `]` switch runs from the keyboard (no click first) and stop at the first and the last; the tab row says how many more there are.
   - **Now** shows the findings of the newest critique round, worst first, and a `+n: …` line for the rest.
   - **Flow** draws each stage in order. A subgoal opens into its gate verdicts: a rejected attempt shows its reason (`↳ …`) and the retry sits one level under it. A rejected critique (`sound:false`) and a failing goal gate show theirs too.
@@ -290,16 +290,19 @@ Known limitations: the status reads the gate config relative to the session's wo
 
 ### Screenshots
 
-Captured from a live Claude Code 2.1.293 terminal session.
+Captured from a live Claude Code terminal session with `/harness-status demo full` (fictional run).
 
 ![band](docs/images/band.png)
-The band while a run waits on you: `⚑`, the question, the rail, cost and time, `+1 run` for the other one, and the `[ open ]` button that opens the pane. Glance at it to know whether the run needs you.
+The band while a run is going: what it is doing, the rail, the `▰▱ p/t` bar of subgoals passed, cost and time, and the `[ open ]` button that opens the pane. Glance at it to know where the run is and whether it needs you.
 
 ![pane-now](docs/images/pane-now.png)
-The `/harness-status` Now tab of a run in its critique loop: what it is doing, the last step, what it needs from you, and the rail with the rejected rounds. It shows when you open the pane, and `[` / `]` switch runs.
+The `/harness-status` Now tab of a run in its critique loop: a round card tinted by the run's state (gates done, bar, rounds), a chart of the stages (a Raster row on the terminal; desktop, mobile and vscode draw an Svg; a surface with neither keeps the card), then what it is doing and the newest findings in one box. It shows when you open the pane, and `[` / `]` switch runs.
+
+![pane-110](docs/images/pane-110.png)
+The same pane at 110 columns: the card and boxes narrow, the tab row stays on one line, and text that no longer fits ends in `…`.
 
 ![pane-findings](docs/images/pane-findings.png)
-The Findings tab (key `3`): each critique round with its findings by severity, so you see why a round was rejected without reading the files.
+The Findings tab (key `3`), in one box: each critique round with its findings by severity, so you see why a round was rejected without reading the files. Text on every surface; no chart.
 
 ![gate-denial](docs/images/gate-denial.png)
 The gate hook denying an Edit to a gated path before the harness is engaged.

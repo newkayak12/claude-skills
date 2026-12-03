@@ -4,7 +4,8 @@ import type { EngineInterface, Register } from 'claude-code'
 import type { Decision, HarnessRow, PaneTab, RunInfo, RunSub, StageKey } from '../types'
 import { MARK, TINT, bar, cap, fmt, isKorean, tabs } from './draw'
 import type { Mark } from './draw'
-import { DEMO_NOW, bandLines, cells, demoRows, footerFits, innerWidth, paneContent, paneHead, parseDemoArg, renderLines, tabRowPlan } from './harness-draw'
+import { chartKind, harnessModel, harnessRaster, harnessSvg } from './harness-chart'
+import { DEMO_NOW, bandLines, cells, demoRows, footerFits, innerWidth, paneContent, paneHead, parseDemoArg, renderLines, runTone, summaryLines, tabRowPlan } from './harness-draw'
 import type { PaneCtx, TabLabels } from './harness-draw'
 import type { RowFailure } from './status'
 import {
@@ -44,6 +45,7 @@ const LIVE_MS = 2 * 60 * 60 * 1000
 const MAX_READ = 4 * 1024 * 1024
 const PASS_PCT = 90 // the pass bar of the run checker (engine fallback check)
 const BAR = 24
+const RASTER_MIN = 40 // the narrowest the terminal's rail strip is drawn (cells): under it the labels would be cut
 const LINE_MAX = 24 // flow lines / detail lines drawn before "+n more"
 const RUN_STAGES: StageKey[] = ['plan', 'setgoal', 'critique', 'implement', 'gate', 'report']
 
@@ -55,6 +57,7 @@ const en = {
   gateRejected: 'gate {n}: rejected', gatePassed: 'gate {n}: passed', critiqueRejected: 'Critique rejected', rules: 'Gate rules',
   goalGate: 'Goal gate', passBar: '{pct}% (pass ≥ {bar})', more: '+{n} more',
   noRun: 'No harness run in this folder.', closeBtn: 'q', bandOpen: 'open',
+  chartLanes: '{done} of {total} lanes done', chartRounds: '{n} critique rounds',
   cmdDesc: 'Open or close the harness status pane: run flow and detail, why the gate denied the last call', paneOpened: 'pane opened', paneClosed: 'pane closed',
   noGate: 'No gate configured: .claude/harness-gate.json is not in this project.',
   badGate: 'Gate config .claude/harness-gate.json could not be read (invalid JSON).',
@@ -79,6 +82,7 @@ export const STRINGS: Record<'en' | 'ko', Record<keyof typeof en, string>> = {
     gateRejected: '게이트 {n}: 반려', gatePassed: '게이트 {n}: 통과', critiqueRejected: '비평 반려', rules: '게이트 규칙',
     goalGate: '목표 게이트', passBar: '{pct}% (통과 ≥ {bar})', more: '+{n}건 더',
     noRun: '이 폴더에 하네스 실행이 없습니다.', closeBtn: 'q', bandOpen: '열기',
+    chartLanes: '{total}단계 중 {done}단계 완료', chartRounds: '비평 {n}회',
     cmdDesc: '하네스 상태 창 열기/닫기: 실행 흐름과 상세, 게이트가 마지막 호출을 막은 이유', paneOpened: '창을 열었습니다', paneClosed: '창을 닫았습니다',
     noGate: '게이트 설정 없음: 이 프로젝트에 .claude/harness-gate.json 이 없습니다.',
     badGate: '게이트 설정 .claude/harness-gate.json 을 읽을 수 없습니다 (JSON 오류).',
@@ -648,6 +652,23 @@ export const register: Register = on => {
         </Box>
       ) : null
 
+    // rich parts only where this surface's table really carries them: the host completes every table with a stand-in that draws a
+    // bare Box, so a table has an element when its constructor makes that type
+    type Make = (p: Record<string, unknown>) => { type?: string }
+    const { Svg, Raster } = $.ui.resolve(e) as unknown as { Svg: Make; Raster: Make }
+    const carries = (name: string, make: Make): boolean => {
+      try {
+        return make({ source: '<svg xmlns="http://www.w3.org/2000/svg"/>', alt: '-', key: 'probe', columns: 1, rows: 1, cells: '' }).type === name
+      } catch {
+        return false
+      }
+    }
+    // the card, chart and sections sit in boxes: a border and padding take 4 cells
+    const inBox: PaneCtx = { ...ctx, width: Math.max(16, ctx.width - 4) }
+    const section = (child: unknown) => (
+      <Box flexDirection="column" borderStyle="single" borderDimColor paddingX={1}>{child as never}</Box>
+    )
+
     // the gate's own rules and its last decision (the part of the pane that answers a deny)
     const rules = async () => {
       if (!(await read($, armed))) return <Text>{s((await read($, broken)) ? 'badGate' : 'noGate')}</Text>
@@ -677,7 +698,7 @@ export const register: Register = on => {
     if (r === null) {
       body = tab === 'rules' ? await rules() : <Text>{s('noRun')}</Text>
     } else if (tab === 'now' || tab === 'findings') {
-      body = renderLines(ui, paneContent(r, ctx))
+      body = renderLines(ui, paneContent(r, inBox))
     } else if (ri === null) {
       body = tab === 'rules' ? await rules() : <Text>{s(v.demo === null ? 'noRun' : 'demoFiles')}</Text>
     } else {
@@ -753,11 +774,36 @@ export const register: Register = on => {
       )
     }
 
+    // the run's round card (tinted by its tone) and chart sit under the head on the Now tab: Svg where the table carries it, a
+    // 2-row Raster on the terminal when the pane has the rows and the width, else the card alone
+    const head = r === null ? [] : paneHead(r, ctx)
+    const card = r === null ? [] : summaryLines(r, inBox)
+    const tone = r === null ? 'inactive' : runTone(r)
+    const chart = () => {
+      if (r === null || tab !== 'now') return null
+      const svg = carries('Svg', Svg)
+      const kindOf = chartKind({ Svg: svg ? Svg : undefined, Raster: !svg && carries('Raster', Raster) ? Raster : undefined })
+      if (kindOf === 'text') return null
+      const model = harnessModel(r)
+      if (model.lanes.length === 0) return null
+      if (kindOf === 'svg') {
+        const f = harnessSvg(model, { say: (key, vars) => s(key as Key, vars) })
+        return <Svg key="rail" source={f.source} alt={f.alt} />
+      }
+      const rowsLeft = e.props.scroll?.bodyRows ?? Infinity
+      if (rowsLeft < head.length + card.length + 15 || inBox.width < RASTER_MIN) return null
+      return <Box marginLeft={2}><Raster {...harnessRaster(model, inBox.width)} /></Box>
+    }
+
     // the header, Now / last step / You and the rail are harness-draw's lines; the tab row and the keys are Buttons
     return (
       <Box flexDirection="column" borderStyle="round" borderColor="claude" paddingX={1}>
-        {r === null ? <Text bold wrap="truncate-end">{s('paneTitle')}</Text> : renderLines(ui, paneHead(r, ctx))}
-        {body}
+        {r === null ? <Text bold wrap="truncate-end">{s('paneTitle')}</Text> : renderLines(ui, head)}
+        {r !== null && tab === 'now' && card.length > 0 && (
+          <Box flexDirection="column" borderStyle="round" borderColor={tone} borderDimColor={tone === 'inactive'} paddingX={1}>{renderLines(ui, card)}</Box>
+        )}
+        {chart()}
+        {section(body)}
         <Box marginTop={1} justifyContent="space-between">
           <Box flexShrink={0}>{tabRow}</Box>
           {plan.right !== '' && <Box flexShrink={1} marginLeft={2}><Text dimColor wrap="truncate-end">{plan.right}</Text></Box>}

@@ -466,7 +466,7 @@ test('band: three rows, +N for the others, harness rows only', () => {
   const rows = bandLines([lead, other], { width: 190, nowMs: T0, tick: 0 }).map(plain)
   expect(rows).toHaveLength(3)
   expect(rows[0]).toMatch(/^✎ harness csv-export · SetGoal is rewriting the spec · round 2 of 3 +\+1 run$/)
-  expect(rows[1]).toMatch(/^ {10}✔ Plan .* ○ Subgoals 0\/3 .* ○ Report +subgoals 0\/3$/)
+  expect(rows[1]).toMatch(/^ {10}✔ Plan .* ○ Subgoals 0\/3 .* ○ Report +▱▱▱ 0\/3$/)
   expect(rows[2]).toBe('          $3.40 · 1h 12m · top finding: no download check')
   expect(bandLines([lead], { width: 190, nowMs: T0, tick: 0 }).map(plain)[0]).not.toContain('+')
   expect(bandLines([], { width: 190, nowMs: T0, tick: 0 })).toEqual([])

@@ -2,9 +2,9 @@ import { expect, mock, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
-import { DEMO_NOW, DEMO_SCENARIOS, bandLines, cells, demoRows, plain, renderDemo } from './harness-draw'
+import { DEMO_NOW, DEMO_SCENARIOS, bandLines, cells, demoRows, innerWidth, paneHead, plain, renderDemo, summaryLines } from './harness-draw'
 import { register } from './mod'
-import { openingOrder } from './status'
+import { openingOrder, parseRow } from './status'
 
 const CONFIG = '.claude/harness-gate.json'
 const DECISION = '.claude/.harness-last-decision.json'
@@ -870,7 +870,7 @@ test('band: hidden while a survey shows', async ($, on) => {
 })
 
 for (const surface of SURFACES) {
-test(`${surface}: band: three rows (doing and ⚑ / rail with subgoals n/m / cost and the latest finding), +N for the other runs`, async ($, on) => {
+test(`${surface}: band: three rows (doing and ⚑ / rail with the ▰▱ subgoals bar n/m / cost and the latest finding), +N for the other runs`, async ($, on) => {
   await seeded($, on, {}, { rows: [csv(), acting('other')], surfaces: [surface] })
   const rows = linesOf(await (await band($, on, false, 190, surface)).drawn()).slice(0, 3)
   expect(rows).toHaveLength(3)
@@ -878,7 +878,7 @@ test(`${surface}: band: three rows (doing and ⚑ / rail with subgoals n/m / cos
   expect(rows[0]).not.toMatch(/\b6m\b/)
   expect(rows[0]!.trimEnd().endsWith('+1 run')).toBe(true)
   expect(rows[1]).toContain('✔ Plan ━━ ✔ SetGoal ━━ ✘ Critique ━━ ● SetGoal again')
-  expect(rows[1]).toContain('subgoals 0/3')
+  expect(rows[1]).toContain('▱▱▱ 0/3')
   expect(rows[2]).toContain('$3.40')
   expect(rows[2]).toContain('top finding: "export button" has no check')
 })
@@ -1635,4 +1635,171 @@ test('a critique at its cap is an info toast as the node words it: continuing', 
   expect(seen.toasts).toEqual(['↻ r Critique failed: the node said so → continuing'])
   expect(seen.pushes).toEqual([])
 })
+
+// ---- harness mod UI (s3): round card, probed chart, boxed sections ----
+{
+  type N = { type: string; props: Record<string, any>; children: any[] }
+  const all = (tree: any, pick: (n: N) => boolean): N[] => {
+    const out: N[] = []
+    const walk = (n: any) => {
+      if (n === null || typeof n !== 'object') return
+      if (pick(n)) out.push(n)
+      for (const c of n.children ?? []) walk(c)
+    }
+    walk(tree)
+    return out
+  }
+  const richOf = (tree: any, type: 'Svg' | 'Raster') => all(tree, n => n.type === type)
+  const BANNED = ['Image', 'Client', 'Select']
+  const cardsOf = (tree: any) => all(tree, n => n !== tree && n.type === 'Box' && n.props?.borderStyle === 'round')
+  const boxesOf = (tree: any) => all(tree, n => n.type === 'Box' && n.props?.borderStyle === 'single' && n.props?.borderDimColor === true)
+  const sized = ($: Engine, surface: Surface, bodyColumns: number, bodyRows?: number) =>
+    $.ui.mount({ plugin: 'harness', surface, component: 'Pane', requestId: 'harness-status', props: { title: 'Harness', isFocused: false, bodyColumns, placement: 'dock', ...(bodyRows === undefined ? {} : { scroll: { offset: 0, bodyRows } }) } } as never)
+  const ruleFiles = () => demoRun({ [CONFIG]: cfg })
+  const raster = async ($: Engine, on: On, cols: number, rows?: number) => {
+    await seeded($, on, demoRun(), { rows: [csv()] })
+    return richOf((await (await sized($, 'terminal', cols, rows)).drawn()) as any, 'Raster')
+  }
+  // the threshold of the pane's rule: the head and the card of this run, plus 15 rows
+  const threshold = () => {
+    const row = parseRow(JSON.stringify(csv())) as never
+    const ctx = { width: innerWidth(110), nowMs: NOW, tick: 0, pos: { k: 1, n: 1 }, other: null, tab: 'now' as const }
+    return paneHead(row, ctx).length + summaryLines(row, { width: innerWidth(110) - 4, nowMs: NOW }).length + 15
+  }
+
+  for (const surface of SURFACES) {
+    test(`${surface}: UI: every tab mounts with no Select, Client or Image`, async ($, on) => {
+      await seeded($, on, ruleFiles(), { surfaces: [surface], rows: [csv()] })
+      const ui = await sized($, surface, 110, 40)
+      for (const tab of [undefined, 'findings', 'flow', 'rules'] as const) {
+        if (tab !== undefined) {
+          await ui.press({ key: tab })
+          await ui.redraw()
+        }
+        expect(all(await ui.drawn(), n => BANNED.includes(n.type))).toEqual([])
+      }
+    })
+
+    test(`${surface}: UI: Now draws one round card tinted by the run tone and the chart the surface carries`, async ($, on) => {
+      await seeded($, on, demoRun(), { surfaces: [surface], rows: [csv()] })
+      const tree = (await (await sized($, surface, 110, 40)).drawn()) as any
+      const cards = cardsOf(tree)
+      expect(cards.length).toBe(1)
+      expect(cards[0]!.props.borderColor).toBe('error') // a rejected latest round
+      if (surface === 'terminal') {
+        expect(richOf(tree, 'Raster').length).toBe(1)
+        expect(richOf(tree, 'Svg')).toEqual([])
+      } else {
+        const svgs = richOf(tree, 'Svg')
+        expect(svgs.length).toBe(1)
+        expect(String(svgs[0]!.props.source).startsWith('<svg')).toBe(true)
+        const alt = String(svgs[0]!.props.alt)
+        expect(alt.length).toBeGreaterThan(0)
+        expect(alt).not.toContain('\n')
+        expect(richOf(tree, 'Raster')).toEqual([])
+      }
+    })
+
+    test(`${surface}: UI: a run that waits on you tints the card and the band warning, and both draw`, async ($, on) => {
+      await seeded($, on, demoRun(), { surfaces: [surface], rows: [{ ...waiting('demo'), total: 3, passed: 1 }] })
+      const tree = (await (await sized($, surface, 110, 40)).drawn()) as any
+      expect(cardsOf(tree).length).toBe(1)
+      expect(cardsOf(tree)[0]!.props.borderColor).toBe('warning')
+      const bandUi = await band($, on, false, 110, surface)
+      const rows = linesOf(await bandUi.drawn()).slice(0, 3)
+      expect(rows).toHaveLength(3)
+      expect(rows[1]).toMatch(/▰▱▱ 1\/3/)
+      const tinted = all(await bandUi.drawn(), n => n.type === 'Text' && n.props?.color === 'warning' && flat(n) === '▰')
+      expect(tinted.length).toBeGreaterThan(0)
+    })
+
+    test(`${surface}: UI: Findings, Flow and Gate rules sit in one dim single box and draw no Svg or Raster`, async ($, on) => {
+      await seeded($, on, ruleFiles(), { surfaces: [surface], rows: [csv()] })
+      const ui = await sized($, surface, 110, 40)
+      for (const tab of ['findings', 'flow', 'rules'] as const) {
+        await ui.press({ key: tab })
+        await ui.redraw()
+        const tree = (await ui.drawn()) as any
+        expect([tab, boxesOf(tree).length]).toEqual([tab, 1])
+        expect(richOf(tree, 'Svg')).toEqual([])
+        expect(richOf(tree, 'Raster')).toEqual([])
+        expect(cardsOf(tree)).toEqual([])
+      }
+    })
+
+    test(`${surface}: UI: a host whose Svg and Raster are plain Boxes still draws the card, never calling them but to probe`, async ($, on) => {
+      let hits = 0
+      let drawnStand = 0
+      on('ui.resolve', { component: 'Pane' }, async (_$$, e, next) => {
+        hits++
+        const t: any = await next(e)
+        const stand = (p: any) => {
+          if (p?.key !== 'probe') drawnStand++
+          return t.Box({ key: p?.key })
+        }
+        return { ...t, Svg: stand, Raster: stand } as never
+      })
+      await seeded($, on, demoRun(), { surfaces: [surface], rows: [csv()] })
+      const tree = (await (await sized($, surface, 110, 40)).drawn()) as any
+      expect(hits).toBeGreaterThan(0)
+      expect(drawnStand).toBe(0)
+      expect(richOf(tree, 'Svg')).toEqual([])
+      expect(richOf(tree, 'Raster')).toEqual([])
+      expect(cardsOf(tree).length).toBe(1)
+    })
+
+    test(`${surface}: UI: the band stays three rows with its one open button at 190 and 110`, async ($, on) => {
+      await seeded($, on, {}, { surfaces: [surface], rows: [csv()] })
+      for (const cols of [190, 110]) {
+        const ui = await band($, on, false, cols, surface)
+        expect(linesOf(await ui.drawn()).slice(0, 3)).toHaveLength(3)
+        expect(await ui.findAll({ type: 'Button' })).toHaveLength(1)
+        expect((await ui.find({ key: 'open' }))?.props.label).toBe('open')
+      }
+    })
+  }
+
+  test('UI: raster at threshold (bodyRows = T) is drawn', async ($, on) => {
+    expect((await raster($, on, 110, threshold())).length).toBe(1)
+  })
+
+  test('UI: no raster one row under threshold (bodyRows = T - 1), the card stays', async ($, on) => {
+    await seeded($, on, demoRun(), { rows: [csv()] })
+    const tree = (await (await sized($, 'terminal', 110, threshold() - 1)).drawn()) as any
+    expect(richOf(tree, 'Raster')).toEqual([])
+    expect(cardsOf(tree).length).toBe(1)
+  })
+
+  test('UI: a short terminal pane (12 rows) draws no Raster and keeps the card', async ($, on) => {
+    await seeded($, on, demoRun(), { rows: [csv()] })
+    const tree = (await (await sized($, 'terminal', 110, 12)).drawn()) as any
+    expect(richOf(tree, 'Raster')).toEqual([])
+    expect(cardsOf(tree).length).toBe(1)
+  })
+
+  test('UI: a 44-column terminal pane (40 rows) draws no Raster and keeps the card', async ($, on) => {
+    await seeded($, on, demoRun(), { rows: [csv()] })
+    const tree = (await (await sized($, 'terminal', 44, 40)).drawn()) as any
+    expect(richOf(tree, 'Raster')).toEqual([])
+    expect(cardsOf(tree).length).toBe(1)
+  })
+
+  test('UI: no bodyRows given draws the Raster', async ($, on) => {
+    expect((await raster($, on, 110)).length).toBe(1)
+  })
+
+  for (const cols of [110, 190]) {
+    test(`UI: the Raster is as wide as the card content at ${cols}`, async ($, on) => {
+      expect(Number((await raster($, on, cols, 40))[0]!.props.columns)).toBe(cols - 4 - 4)
+    })
+  }
+
+  test('UI: demo full draws the card and the chart with no run files', async ($, on) => {
+    await seeded($, on, {}, { rows: [] })
+    await demoCmd($, 'demo full')
+    const tree = (await (await sized($, 'terminal', 110, 40)).drawn()) as any
+    expect(cardsOf(tree).length).toBe(1)
+    expect(richOf(tree, 'Raster').length).toBe(1)
+  })
+}
 
