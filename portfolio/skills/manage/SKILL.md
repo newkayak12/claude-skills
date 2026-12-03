@@ -69,8 +69,7 @@ A step that could not run is `skipped` with its reason, never pass (`rounds.md`)
 **The round's record** (`round` writes `snapshot/rounds/round-NN/`; `references/workspace.md`): noah gives its verdict every round in `noah.md`, apart from the panel.
 Every edit in `report.md` carries its source (feedback priority | panel | noah), the evidence file and the reason; a
 finding not used says why; "사용자가 정할 구조" lists what only the user decides. Run `round-check --round N` before
-reporting. Each unsettled question goes to `questions --add --text … --page N`; `questions --read`
-returns the answered ones: do not ask again. A baseline is frozen with `snapshot --stable --note …`.
+reporting. Unsettled questions go to `questions --add --text … --page N`; `--read` returns the answered ones, never asked again. A baseline is frozen with `snapshot --stable --note …`.
 
 **Which gates block.** Structure only: the order of pages and what goes in or out (step 2's table, step 3's
 blocks, a step 4 order or page-count change). It is asked, answered by the user, else noah, else the
@@ -79,40 +78,30 @@ source, the snapshot) goes ahead on the proposal, reported under "기본값으�
 `sync`, `deck-builder build`, `verify-build`; render only when the user says.
 
 0. **Open, every session, unasked.** `scaffold` (renames old names, creates what is missing, never overwrites), then `layout` (its `warnings` and `scripts`: propose each post-build script's `deck.mdx`/resume line),
-   `docs/확정사실.md`, `questions --read`, the "맞춰야 할 것" table. A stray root file is moved to `_archive/` once the user agrees.
+   `docs/확정사실.md`, `questions --read`, the "맞춰야 할 것" table. A stray root file goes to `_archive/` when the user agrees.
 1. **Collect.** New material → run `material` from the workspace root. Evidence order: `sources/` → the
    user's analysis notes they point to → the user. Search before asking; ask only what only the user can
    answer; everything else stays `[확인 필요: …]`.
 2. **Select.** Before any page is written, one row per **grade-A** item in `sources/선정.md`: 글감 · 쓰임
-   (`본문` | `부록` | `제외`) · 쪽 · 이유 · 대표 (the item's `> 장면:` line, in the material's words; the 이유
-   says first what it shows about how the person judges). B and C items are not rows: they support the page
-   their A item leads (`selection` flags one). An A item still in `noScene` goes back to material 1b first.
-   Read the user's values (noah, else `확정사실.md`) before scoring. **Chapters first, then leads**
-   (`references/principles.md` § Chapters). A weak scene goes to 부록, never 제외 (`selection` flags it). The
-   surplus of a chapter goes to 부록, never 제외 by the writer; which ones lead is one question (`questions --add`).
-   Picked by signal (§ Composition), each item scored on four questions in its 이유 (§ Select detail). A
-   number that reads badly is written `안 씀: <figure>` and shown nowhere (`claims` flags it). An item that
-   answers none is `제외`; 부록 items pass the same bar. A held-back number never moves an item out of the
-   body by itself; a scene that is an open question is selected on its latest 정정. The body is for chapters
-   with a measured result (`selection` flags a project with none: it goes to 부록); a project with no result
-   yet, design documents, scope analyses and systems built without use go to 부록, never dropped; keep the 부록
-   at least as many pages as the last deck's. Propose the table (structure: asked). Mark each item `material log
-   --id <id> --note "선정: <쓰임>" --status selected|excluded --later-step manage`. An exclusion lives only
-   here, not in `확정사실.md`. `selection` reads the table back; its `fact_only` results are carried into
-   their item first (`material update`). Where 확정사실 lines differ, the later date wins, never asked.
+   (`본문` | `부록` | `제외`) · 쪽 · 이유 · 대표 (the item's `> 장면:` line). B and C items are not rows (`selection` flags one);
+   an A item still in `noScene` goes back to material 1b first. Read the user's values (noah, else `확정사실.md`)
+   before scoring. **Chapters first, then leads** (`references/principles.md` § Chapters). Each item is scored
+   on four questions in its 이유; a chapter's surplus goes to 부록, never 제외 by the writer (one question,
+   `questions --add`); a number that reads badly is `안 씀: <figure>` (`claims` flags it). The rest — body vs
+   appendix, held-back numbers, `fact_only`, marking items, where an exclusion lives — is § Select detail.
+   Propose the table (structure: asked).
 3. **Draft.** A new skeleton or a new project's chapters → write from the `본문`/`부록` items only: one
    project as why → the user's role and decision → result; strengths chosen from the evidence.
-   **Roles first:** `roles` checks `template/roles.md` (page kind → `@sK`; from `history` (earlier decks' use), else catalog and notes in `basis`, reason where it differs; `references/principles.md` § Draft detail "Roles"); only `over` and `unmatched` go to the user once, answer in `확정사실.md`; every page heading then names its archetype, `## N쪽 · @sK · 제목` (without it `sync` and `verify-build` match nothing).
+   **Roles first:** `roles` checks `template/roles.md` (page kind → `@sK`; from `history` (earlier decks' use), else catalog and notes in `basis`, reason where it differs; `references/principles.md` § Draft detail "Roles"); only `over` and `unmatched` go to the user once, answer in `확정사실.md`; every page heading then names its archetype, `## N쪽 · @sK · 제목`.
    **The session only coordinates; one chapter at a time, closed before the next.** A new writing subagent (Read/Edit/Write only) gets that chapter's items, `확정사실.md` and the roles table and writes its cover, pages and results page; `claims` runs on it; a new reviewer subagent gets only that chapter, its cited items, `확정사실.md` and
    the rubric (`판정기준.md`, else § Composition) and returns findings, one per line starting with an ID (R1…), or `없음`.
    Record each review: `chapter-review --round N --chapter K [--pages A-B] --mode subagent|single-context --findings <file>` (`--pages` on the first review only; refuses chapter K+1 before K closes and a fourth review; self-review is `single-context`).
    A fix goes to a new writing subagent with the findings, never a continued one. A chapter closes with no findings or after three reviews; the
-   first review walks every rubric rule against every page; later ones check the edits only. A whole-review finding on a closed chapter: edit it, then `chapter-review … --reopen` (one re-review of the edits, once per chapter per round).
-   Third-review findings are listed, not edited, under `## 남은 검수`; `docs/확인할-것.md` holds only facts the user alone knows; a grade, title or placement the material settles is decided and written, never asked
-   (`references/principles.md` § Chapters, § Draft detail). Assemble after the last chapter, then a separate agent reviews the
-   whole once for what spans chapters; `step` refuses step 3 after a failed step 2 and until every page is in a closed chapter unchanged since its review. Each page that carries a figure or a reason cites its items on one line under its heading, `글감: <id>, <id>`; a reason the item does not give is written `[확인 필요: …]`, never filled in, and the marker stays in the skeleton only (the deck source drops the unconfirmed part, footnote or cell).
+   first review walks every rubric rule against every page; later ones check the edits only. A whole-review finding on a closed chapter: edit it, then `chapter-review … --reopen --mode subagent` (one re-review of the edits per chapter per round; its findings go under `## 남은 검수` before step 3 passes).
+   Third-review findings are listed, not edited, under `## 남은 검수` (`references/principles.md` § Draft detail). Assemble after the last chapter, then a separate agent reviews the
+   whole once for what spans chapters; `step` refuses step 3 after a failed step 2 and until every page is in a closed chapter unchanged since its review. Each page that carries a figure or a reason cites its items on one line under its heading, `글감: <id>, <id>`; a reason the item does not give is `[확인 필요: …]`, kept in the skeleton only (§ Draft detail "Cites").
    The draft ends with `claims`: each problem fixed (a `제외` item's lines go) or left `[확인 필요]`; a `no_figure`
-   page gets the result the reader needs. Every project cover uses the same cover archetype, carries period, role and team (covers, `no_figure`: § Draft detail), and cites its chapter's items. A written
+   page gets the result the reader needs. Covers and `no_figure`: § Draft detail. A written
    item is marked `material log --id <id> --note "skeleton <N>쪽" --status written --later-step manage`
    (ledger: `material ledger-log --item <NN_프로젝트/A1>`; the ledger is never moved or rewritten).
 4. **Revise, from several viewpoints.** `claims` first (each problem is an edit; `본인 확인` stays),
@@ -133,8 +122,7 @@ source, the snapshot) goes ahead on the proposal, reported under "기본값으�
 7. **Build, render, review.** Build, then `verify-build`. `render` only when the user says; a render that
    lists `overlap`, `edge` or `clip` is not a finished round — fix the layout, render again. After a render run
    `render-review` (deck, resume) in an agent other than the deck source's writer (`keep-render`). A problem seen there or in PowerPoint goes into `template/next-render.md` (쪽 · 칸 · 증상 · 확인 · 적용), all applied before
-   the next render; fixed at once only when the user says. A frame the deck cannot
-   move is fixed in the template only on the user's word (`template-edit.md`).
+   the next render; fixed at once only when the user says. A frame the deck cannot move: template edit only on the user's word (`template-edit.md`).
 8. **Feedback on the deck.** `feedback` on the rendered PDF with the material and 확정사실 in reach, saved to `feedback/YYYY-MM-DD.md` with its fix table. Each finding goes back to material: a claim
    the deck cannot defend → its item's `gaps.md`; a result the user restores → `result.md` (`본인 확인`).
    The next round starts at 2 (selection changed) or 4 (wording).
@@ -186,10 +174,8 @@ Not built → the built files are older. A remark read one way → say the readi
 
 | Claude | You |
 |---|---|
-| Runs the other portfolio skills as steps | Hand over material; answer what only you know |
-| Proposes the selection table | Approve what goes in and what each item leads with |
-| Snapshots, renumbers in one pass | Approve structure changes |
-| Runs a whole round | Correct facts; say when to render |
+| Runs the other skills as steps, a whole round at a time | Hand over material; answer what only you know |
+| Proposes the selection table; snapshots, renumbers | Approve structure changes; correct facts; say when to render |
 
 ## Related Skills
 

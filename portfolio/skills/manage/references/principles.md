@@ -72,6 +72,12 @@ one result (the user's deck split one OMS project into a rate-limit chapter and 
   부록, where the document itself is the evidence — never dropped for lacking a result. Keep the
   부록 at least as many pages as the workspace's last deck (the user, 2026-11-23, on a build that
   put 27 items in the body and cut the 부록 from 8 attachments to 4: "첨부 양이 줄었네").
+- **The table and its records.** One row per grade-A item: 글감 · 쓰임 (`본문` | `부록` | `제외`) · 쪽 ·
+  이유 · 대표; the 이유 says first what it shows about how the person judges. A weak scene goes to 부록,
+  never 제외 (`selection` flags it, and a project with no measured result in the body). Each item is
+  marked `material log --id <id> --note "선정: <쓰임>" --status selected|excluded --later-step manage`.
+  An exclusion lives only in 선정.md, not in `확정사실.md`; where 확정사실 lines differ, the later date
+  wins, never asked. `selection` reads the table back.
 - **`fact_only` figures** that are results are carried into their item before drafting (`material
   update` from the analysis note or skeleton line that gives the base, or the 확정사실 line); three
   runs asked what 98.1% was, its base sat in the user's skeleton notes (2026-11-25).
