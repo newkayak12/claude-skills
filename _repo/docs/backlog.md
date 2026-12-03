@@ -101,60 +101,6 @@ toasts).
 
 ### session plugin
 
-168. **smart-compact compacts again, keeps the handoff, saves tokens, and measures itself** — in E-420bb8ef
-   - 2026-11-28 16d016be (E-2c20bbed, gate 91): bridge file written (ranged last-message read for the uuid), PreCompact reuses the handoff; real interactive run 172142 → 38001 tokens; the 4 band tests fixed (845/0). Left: precompute reuse never matches live (key "<n>:"), an org-policy install proper, calibrate via a scratch --settings so /smart-compact N cannot touch ~/.claude/settings.json.
-   - E-c2c146f3 (2026-11-25, L, ~$39 of $50, partial, merged by hand e30a1c96): pre-write once per compaction epoch, reuse in session.compact, pending charge, engine-compaction recap, per-arm log, bare /smart-compact regression tests. Left: the bridge file is still never written (D1 rejected 72/85/88 — the package said "write no bridge until proven"), so PreCompact under the org policy still has nothing to read; the live run; 4 session tests fail on main too ("start band, retro and recap rows", all four surfaces).
-   - E-1f93da92 (2026-11-24, L, $27.44 of $25, partial): P1 shipped (PreCompact command hook reads a written handoff through a bridge file contract, f4fc61e3 cherry-picked). Left: P2, the mod side — pre-write on turn.complete near the threshold, writing the bridge file, reuse in session.compact, pending-charge accounting, noteTurnTokens keeping the recap after an engine compaction, off-arm summarizer usage, the live run. Plan: `.teams_output/team/E-1f93da92/10-prd-F1.md` (F1-AC-1..39).
-   - Why: 2026-11-20, the 0.10.0 log (50 entries, 2026-11-19 12:54-23:45 UTC, threshold 30%) shows 4 of 4
-     threshold hits ending `compact-not-run`, 0 `compacted:recap`, 0 `auto-compact` entries. Cause
-     (from the 2.1.326 types, unverified live): `session.compact` now has triggers `manual|auto|plugin|precompute`;
-     `handoffFor` takes only `auto` and `manual`+mark, so a plugin-raised compaction is not ours. Also a bare
-     `/smart-compact` printed "recap + compact at 30% (was 30%)" instead of the status. User: "smart-compact
-     효용성 있게 패치해줄래? 기존 이력을 효율적으로 남기면서 세션도 컴팩하고 토큰 사용량도 절감하고";
-     "이거 효율 before, after, 미적용 측정하시져 자연스럽게 다른거 하면서".
-   - Acceptance:
-     - Past the threshold an interactive main session compacts with the handoff: the log shows
-       `compacted:recap+N` with tokens before > after, in one live session on the current Claude Code.
-     - Ours is told apart on any trigger the engine sends for it (`plugin` or `manual`+mark); the outcome is
-       logged only from what the hook saw, never `compact-not-run` after a compaction that ran.
-     - `precompute`: the handoff is made ahead and reused at the compaction, so a compaction costs at most one
-       recap call; a stale precompute (conversation moved) is not used.
-     - The handoff stays kept per project (`/last-recap`, `/lessons` read it).
-     - Bare `/smart-compact` prints the status; `/smart-compact <n>` sets; a threshold off switch exists.
-     - Measurement, passive (in normal use, no dedicated bench): each log entry names its arm — `before`
-       (0.10.0 entries already in the store), `after` (patched), `off` (smart-compact off: engine
-       compactions logged with tokens before/after and summarizer usage). `/smart-compact log` prints per-arm
-       totals: compactions, mean tokens before→after, mean model tokens spent per compaction.
-     - `cd session && claude plugin test .` all pass, counts reported; session bumped (minor) with README/KOR.
-   - Under an org policy (cc-plugin-sec-default) the user-tier `session.compact` hook is skipped, so smart-compact
-     never runs there and the engine's own compaction runs instead (2026-11-23; `session/hooks/compact.tsx:334` is the
-     only hook left on a policy-skipped event; memo and trophy moved off theirs in card 132). User: "세션 훅은 방법이 없나?"
-     Shipped 2026-11-23 (no bump; E-943c979a): a plain `PreCompact` command hook (`session/hooks/hooks.json` →
-     `scripts/precompact.mjs`, logic in `precompact-logic.mjs`) prints the handoff sections (a copy of `RECAP_PROMPT`)
-     on stdout, which the engine appends to the compaction's custom instructions. It prints only for `trigger:
-     "auto"`, when `custom_instructions` does not start with the smart-compact mark, and when the plugin option
-     `smart_compact_enabled` is not `false`; otherwise nothing, always exit 0. A person's `/compact` stays the engine's;
-     smart-compact's own `/compact` already carries the sections (no doubling); where the mod runs it replaces the
-     summary, so the appended text is unused. Tests: `session/scripts/test-precompact.mjs` (output shape, every
-     no-op, drift against `recap.ts` / `compact-logic.ts`), 3 in `compact.test.ts` (mod path with the text present).
-     Real headless check (Claude Code 2.1.330, `--plugin-dir` copy, installed session plugin disabled, auto-compact
-     forced by `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=1`, session.compact `bypassed by cc-plugin-sec-default` in the
-     log): hook fired on `PreCompact:auto`, stdout 766 bytes (the sections), auto summary headings Goal / Direction /
-     In progress / Decisions / Open / Corrections; the control arm without the hook got the engine's nine default
-     headings; `/compact` (manual) fired the hook with 0 bytes out and got the default shape. So the policy did
-     not skip the command hook here, and its instructions reached the compaction.
-     Decision for the user [확인 필요]: the card also named "the handoff written ahead on `turn.complete`"; this
-     ships the minimal form instead (static instructions, the engine summarizer writes the handoff in the call it
-     makes anyway). Consequences: that summary is not kept as the project recap (`/last-recap`, `/lessons` do not
-     see it), and its quality depends on the summarizer following appended instructions. Also: when the mod runs
-     but its handoff fails for `auto`, the engine now gets the sections too.
-     Not shown: the mark path against a live compaction (unit-tested only); the mod's own handoff path with the
-     hook present (policy bypass applied even with the mod loaded; `compact.test.ts`); the PreCompact trigger of a
-     precompute or plugin-raised compaction (only `manual` and `auto` arrived).
-     Acceptance left: one session under the real org policy install, as opposed to this build's builtin bypass.
-     Session plugin test: 752 pass / 4 fail — the 4 ("start band, retro and recap rows" on 4 surfaces) fail the
-     same at clean HEAD (749 pass / 4 fail), so they are not from this change.
-
 ### Repo and rules
 
 ### Subagents and parallel runs — use and clean up (user, 2026-10-17)
