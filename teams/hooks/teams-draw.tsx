@@ -1002,7 +1002,7 @@ export function storyNow(p: StoryPayload | null, o: PageOpts, inner: number, t?:
   const last0 = p.log.at(-1)
   const last = last0 !== undefined && last0.note !== null && said.has(oneLine(last0.note)) ? { ...last0, note: null } : last0
   const label = `${o.say('f2StoryLast')} `
-  const lastLine = last === undefined ? [] : logLines({ ...p, log: [last] }, o, inner - INDENT.t.length - width(label)).map(l => clipLine([INDENT, { t: label, dim: true }, ...l], inner))
+  const lastLine = last === undefined ? [] : logLines({ ...p, log: [{ ...last, node: null }] }, o, inner - INDENT.t.length - width(label)).map(l => clipLine([INDENT, { t: label, dim: true }, ...l], inner))
   return [head(o.say('f2StoryNow')), ...table(running.map(r => r.cells), running.map(r => r.tints), inner, [5], [4, 3, 6]), ...lastLine]
 }
 

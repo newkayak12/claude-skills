@@ -5272,7 +5272,8 @@ for (const surface of SURFACES) {
     // Last: the newest Log row with the Log page's cells (time · ✘ node · what with the numbers, a missing threshold `-`); its note is
     // the reason Judged quotes below, so it is not said twice
     const last = lines.slice(now + 1, judged).find(l => l.includes('Last'))!
-    expect(last).toMatch(/Last +11:43 +✘ accept:P1:1 +attempt 1 reject 61\/-$/)
+    expect(last).toMatch(/Last +11:43 +attempt 1 reject 61\/-$/)
+    expect(last).not.toContain('accept:P1:1')
     expect(last).not.toContain('F2.log')
     // Judged: this card's decisions newest first; the verdict line is left out while the newest decision says the same verdict
     const section = lines.slice(judged + 1)
