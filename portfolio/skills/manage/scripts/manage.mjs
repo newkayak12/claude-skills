@@ -2090,8 +2090,13 @@ export function verifyBuild(root) {
     if (dropped.has(`${sid}|${key}`)) return true
     return intoPicture && /^\\?\[.*\\?\]$/.test(v.trim())
   }
+  // an empty figure frame is a failure, not a choice: a skeleton slot that says `그림 필요` the deck
+  // drops, and a page of an archetype made of pictures (2+ pic slots, no list or table) whose pictures
+  // are all dropped
+  const figures_dropped = []
   for (const [sid, s] of slotsOf(readFileSync(wsFile(root, SKELETON), 'utf8'))) {
     for (const key of s.order) {
+      if (dropped.has(`${sid}|${key}`) && s.slots.get(key).some(v => /그림 필요/.test(v))) figures_dropped.push({ slide: sid, key })
       for (const v of s.slots.get(key)) {
         if (skip(sid, key, v)) continue
         // a footnote mark is checked on its own: the text matches with the mark or without it
@@ -2104,6 +2109,17 @@ export function verifyBuild(root) {
       }
     }
   }
+  const figure_led_empty = []
+  {
+    let cat = ''
+    try { cat = readFileSync(join(root, 'deck.catalog.md'), 'utf8') } catch { /* no catalog: only the skeleton rule applies */ }
+    const led = new Map(composition(catalogSlots(cat)).filter(a => a.count.pic >= 2 && !a.count.list && !a.count.table)
+      .map(a => [a.id.slice(1), a.slots.filter(s => s.kind === 'pic').map(s => s.id)]))
+    for (const sid of new Set([...dropped].map(d => d.split('|')[0]))) {
+      const pics = led.get(sid.split(' ')[0])
+      if (pics && pics.every(k => dropped.has(`${sid}|${k}`))) figure_led_empty.push({ slide: sid, pics })
+    }
+  }
   const footnotes = [...deckText.matchAll(/\[([^\]]+)\]\{[^}]*\bsup\b[^}]*\}/g)].map(m => m[1])
   const footnotes_absent = footnotes.filter(f => !built.includes(flat(f)))
   const assets_absent = [...deckText.matchAll(/^\s*[a-z][a-z0-9_]*:[ \t]*(\S+\.(?:png|jpe?g|svg|gif))(?:\s*\|.*)?$/gim)]
@@ -2111,8 +2127,8 @@ export function verifyBuild(root) {
   // checking nothing proves nothing: a skeleton whose headings carry no `@sN` matched 0 slots and
   // still reported ok (bench29a, 2026-11-26)
   const none = checked ? undefined : 'no skeleton slot was checked: page headings carry no `@sN` (write `## N쪽 · @sK · 제목`)'
-  return { checked, absent, footnotes: footnotes.length, footnotes_absent, assets_absent, ...(none ? { problem: none } : {}),
-    ok: !!checked && !absent.length && !footnotes_absent.length && !assets_absent.length }
+  return { checked, absent, footnotes: footnotes.length, footnotes_absent, assets_absent, figures_dropped, figure_led_empty, ...(none ? { problem: none } : {}),
+    ok: !!checked && !absent.length && !footnotes_absent.length && !assets_absent.length && !figures_dropped.length && !figure_led_empty.length }
 }
 
 // ── the round's record folder: snapshot/rounds/round-NN/ ──

@@ -15,6 +15,8 @@ writes only its own `lens-<name>.md` (SKILL.md step 3b).
 - Workspace file names may be decomposed Hangul (NFD): give each lens the paths as `ls` prints them,
   never retyped (two lenses reported `docs/확정사실.md` missing, bench29a).
 - `portfolio-skeleton.md` / `resume-skeleton.md` headlines, so a lens knows what each page claims.
+- A page with one or two lines of body text, or a large empty frame, is SKILL.md's fixed `Empty page`
+  check: report it as a 가독성 row; it is never exempt as "known".
 - The `[확정]` list from `manage` (settled wording): a settled sentence is not a finding.
 
 ## The five lenses

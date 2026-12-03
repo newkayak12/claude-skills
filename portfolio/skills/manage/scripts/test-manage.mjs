@@ -1790,6 +1790,25 @@ test('verify-build: a slot the deck keeps or drops, and a caption moved into the
   assert.deepEqual([r.checked, r.absent], [1, []])
 })
 
+test('verify-build: a dropped figure the skeleton asks for, and a page of pictures with every picture dropped, fail', () => {
+  const root = mkdtempSync(join(tmpdir(), 'manage-vbf-')); copies.push(root)
+  const cat = id => `## @${id} · 첨부\n\n| slot | type | template shows | capacity |\n|---|---|---|---|\n| \`text1\` | text | "a" | 12pt · ~7 chars/line |\n| \`pic1\` | picture | P | 1:1 frame |\n| \`pic2\` | picture | P | 1:1 frame |\n\n`
+  writeFileSync(join(root, 'deck.catalog.md'), cat('s5') + cat('s6').replace(/\| `text1`.*\n/, '| `text1` | text | "a" | 12pt · ~7 chars/line |\n| `list1` | list | "a" | 12pt · ~7 chars/line |\n'))
+  const fig = '| 그림 `pic1`·`pic2` | `[확인 필요: 그림 필요 — 구조]` · `[확인 필요: 그림 필요 — 흐름]` |\n'
+  writeFileSync(join(root, 'portfolio-skeleton.md'), `version: v1.0.0\n\n## 1쪽 · @s5 첨부\n\n| 슬롯 | 내용 |\n|---|---|\n| 제목 \`text1\` | 이름 |\n${fig}\n## 2쪽 · @s6 본문\n\n| 슬롯 | 내용 |\n|---|---|\n| 제목 \`text1\` | 이름 |\n${fig}`)
+  mkdirSync(join(root, 'build'))
+  writeFileSync(join(root, 'build', 'deck.pptx'), zipOf({ 'ppt/slides/slide1.xml': slideXml('이름', '이름') }))
+  const run = deck => { writeFileSync(join(root, 'portfolio-deck.mdx'), `---\ntemplate: t.pptx\n---\n\n${deck}`); return verifyBuild(root) }
+  const all = run('## @s5 1쪽\ntext1: 이름\npic1: !drop\npic2: !drop\n\n## @s6 2쪽\ntext1: 이름\npic1: !drop\n')
+  assert.deepEqual(all.figures_dropped, [{ slide: 's5 1쪽', key: 'pic1' }, { slide: 's5 1쪽', key: 'pic2' }, { slide: 's6 2쪽', key: 'pic1' }])
+  assert.deepEqual(all.figure_led_empty, [{ slide: 's5 1쪽', pics: ['pic1', 'pic2'] }])   // s6 holds a list: not figure-led
+  assert.equal(all.ok, false)
+  const kept = run('## @s5 1쪽\ntext1: 이름\npic1: a.svg\npic2: b.svg\n\n## @s6 2쪽\ntext1: 이름\n')
+  assert.deepEqual([kept.figures_dropped, kept.figure_led_empty], [[], []])
+  const part = run('## @s5 1쪽\ntext1: 이름\npic1: a.svg\npic2: !drop\n\n## @s6 2쪽\ntext1: 이름\n')
+  assert.deepEqual([part.figures_dropped.length, part.figure_led_empty.length], [1, 0])
+})
+
 test('layout: optional folders are present or absent, a stray deck conflict copy warns', () => {
   const root = mkdtempSync(join(tmpdir(), 'manage-opt-')); copies.push(root)
   mkdirSync(join(root, 'style')); mkdirSync(join(root, 'decisions'))
