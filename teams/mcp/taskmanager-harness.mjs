@@ -14,6 +14,7 @@ import { constants as osConstants } from 'node:os';
 import { touchMarker } from './engage.mjs';
 import { driverExitInfo, driverStderrTail, driverUsageLimitText, nextSpawnAttempt, spawnChildDriver, taskState } from './taskmanager-drivers.mjs';
 import { ensureWorktree, excludeMarkers, git, mergeHarnessRun, noDriver, recordHarnessGate } from './taskmanager-worktree.mjs';
+import { graphMcpServer } from './nodelaunch.mjs';
 import { parkCapacity } from './capacity-reset.mjs';
 import { recordFailureKind } from './failure-kind.mjs';
 import { reserveSpawn, respawnDriver, spawning } from './taskmanager-claims.mjs';
@@ -45,8 +46,10 @@ function harnessPrompt(task, opts = {}) {
   return [
     `Run the development harness on the request below, in cwd ${h.cwd}, with claude and codex taking part. Do not call tm_open, tm_run or team_open, and never write this task's task.json.`,
     resume,
+    graphMcpServer() ? '' : 'The graph MCP is not attached to this session (there is no graph_open tool): skip Route 1 and take Route 2 now; do not search for graph_open.',
     `Route 1, the graph MCP: graph_open({request: "${tag} " followed by the request, cwd: "${h.cwd}", owner: {task_id: "${task.run_id}", key: "${epicKey(task.run_id)}"}, ${routing}}), then drive it to its report exactly as the graph:orchestrate skill says.`,
-    `Route 2, only when the graph MCP is not available: the harness skill's Agent Team fallback (harness/engine/fallback.md), codex through codex-exec-adapter.mjs with codex_provider "auto" (a fallback to Claude is recorded as such). Its manifest.json carries "teams_task": "${task.run_id}". Do not use the Workflow route.`,
+    `Route 2, whenever Route 1 is not available (no graph_open tool, or graph_open fails): the harness skill's Agent Team fallback (harness/engine/fallback.md), codex through codex-exec-adapter.mjs with codex_provider "auto" (a fallback to Claude is recorded as such). Its manifest.json carries "teams_task": "${task.run_id}". Do not use the Workflow route.`,
+    `Never do the request's work outside a harness run: work done with no run and no pointer is not counted. The engine restarts you and finally blocks the task. If Route 2 cannot start either, change nothing and say why in your final message.`,
     `As soon as the run exists, write ${h.pointer} as {"route":"graph","run_id":"<id>","cwd":"${h.cwd}"} or {"route":"fallback","run_dir":"<absolute run dir>"}.`,
     `When the run has written its report, copy that report to ${h.report_path}. The task's verdict is read from the run itself, not from anything you write.`,
     h.baseline_path ? `Scope: this checkout may already hold uncommitted work (${h.baseline_count} dirty path(s) recorded in ${h.baseline_path} before the run). Your scope check counts only the paths you touched; the baseline's dirty paths, left as they were, are excluded. The engine computes your scope verdict itself when the run finishes: it takes the scope from the files your plan and setgoal results name (so name every file you will edit there) and counts only the paths your own nodes wrote. You do not compute or report a scope verdict. ${SCRATCH_RULE}` : '',
@@ -614,4 +617,4 @@ function toolNextSRun(task) {
   return out;
 }
 
-export { HARNESS_SKILLS, harnessInfo, spawnHarnessDriver, toolNextHarness, toolNextSRun };
+export { HARNESS_SKILLS, harnessInfo, harnessPrompt, spawnHarnessDriver, toolNextHarness, toolNextSRun };

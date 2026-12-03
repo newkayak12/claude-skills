@@ -20,7 +20,8 @@
 // serves both the tm_* tools (tm_ask) and the team_* tools. The server args name the stage's tool
 // set (`--stage driver` for the driver, `--stage node` for a graph node), which the server lists
 // instead of all of them; a manager-scope stage (judge, goal_gate, ...) passes no `--stage` and
-// lists everything. `--stage` precedes `--root`.
+// lists everything. `--stage` precedes `--root`. The size-S harness driver also gets the
+// graph-engineering server (task.mcp_servers, graphMcpServer).
 //
 // Keeping the user's global CLAUDE.md out: `claude --help` (2.1.322) lists no flag that does only
 // that. --bare skips CLAUDE.md discovery but also OAuth/keychain (a headless run answers "Not
@@ -31,7 +32,8 @@
 import { execFileSync } from 'node:child_process';
 import { STAGE_SKILLS } from './stagecontract.mjs';
 import { GRAPH_STAGE_SKILLS } from './mounts.mjs';
-import { resolve } from 'node:path';
+import { existsSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { pluginDirArgs, pluginOf, resolvePluginDir, teamsPluginRoot } from './pluginroots.mjs';
 
 // implement/test/driver run on Sonnet; everything that plans, judges or gates runs on Opus.
@@ -124,6 +126,15 @@ export const LEAN_TOOLS = Object.freeze(['Agent', 'Task', 'Bash', 'Edit', 'Read'
 // Env for a lean session: auto-memory off (its index loads into the start context). base is not mutated.
 export const leanEnv = (base = process.env) => ({ ...base, CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' });
 
+// The graph plugin's broker as an MCP server entry (name 'graph-engineering', as in graph's
+// plugin.json), or null when the graph plugin does not resolve or has no broker. Strict MCP mode
+// hides a mounted plugin's own servers, so the size-S harness driver gets it through --mcp-config.
+export function graphMcpServer(root = teamsPluginRoot()) {
+  const dir = resolvePluginDir('graph', root);
+  const broker = dir && join(dir, 'mcp', 'broker.mjs');
+  return broker && existsSync(broker) ? { command: process.execPath, args: [broker] } : null;
+}
+
 // Argv fragment for a lean session of `stage`: the teams MCP server alone, the teams root plus
 // only that stage's skill plugins (and task.plugin_dirs), project settings only, built-in tools
 // limited to LEAN_TOOLS. `--tools` is variadic and would swallow the prompt appended last, so it
@@ -137,7 +148,7 @@ export function leanLaunchArgs(stage, task = {}, opts = {}) {
   const server = { command: process.execPath, args: [`${root}/mcp/server.mjs`, ...(set ? ['--stage', set] : []), ...(t.root ? ['--root', String(t.root)] : [])] };
   const args = [];
   if (listed(help, '--strict-mcp-config')) args.push('--strict-mcp-config');
-  if (listed(help, '--mcp-config')) args.push('--mcp-config', JSON.stringify({ mcpServers: { teams: server } }));
+  if (listed(help, '--mcp-config')) args.push('--mcp-config', JSON.stringify({ mcpServers: { teams: server, ...(t.mcp_servers || {}) } }));
   if (listed(help, '--setting-sources')) args.push('--setting-sources', 'project');
   if (listed(help, '--tools')) args.push(`--tools=${LEAN_TOOLS.join(',')}`);
   for (const dir of [root, ...stagePluginDirs(stage, t, root)]) args.push('--plugin-dir', dir);

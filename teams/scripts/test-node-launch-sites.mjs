@@ -47,7 +47,7 @@ import { loadRun, saveRun } from '../mcp/graph.mjs';
 import { BROKER_TOOLS, callBrokerTool } from '../mcp/broker-tools.mjs';
 import { composePrompt } from '../mcp/prompts.mjs';
 import { REGION_THRESHOLD_LINES, regionPointer } from '../mcp/nodelaunch.mjs';
-import { referencedPlugins } from '../mcp/pluginroots.mjs';
+import { referencedPlugins, resolvePluginDir } from '../mcp/pluginroots.mjs';
 import { FLOWS, KINDS } from '../mcp/graph-kinds.mjs';
 
 const ADAPTER = fileURLToPath(new URL('../adapters/claude-exec-adapter.mjs', import.meta.url));
@@ -75,12 +75,12 @@ function withoutOverrides(fn) {
 
 const taskWith = (models, child_opts) => ({ team: { opts: { models: models || {} } }, ...(child_opts ? { child_opts } : {}) });
 
-function assertLean(argv, label) {
+function assertLean(argv, label, servers = ['teams']) {
   assert.ok(argv.includes('--strict-mcp-config'), `${label}: --strict-mcp-config`);
   const configs = valuesOf(argv, '--mcp-config');
   assert.equal(configs.length, 1, `${label}: exactly one --mcp-config`);
   const cfg = JSON.parse(configs[0]);
-  assert.deepEqual(Object.keys(cfg.mcpServers), ['teams'], `${label}: the teams server only`);
+  assert.deepEqual(Object.keys(cfg.mcpServers), servers, `${label}: the expected servers only`);
   assert.match(cfg.mcpServers.teams.args[0], /mcp[\\/]server\.mjs$/, `${label}: the one server that serves tm_ask and team_*`);
   assert.deepEqual([...new Set(valuesOf(argv, '--setting-sources'))], ['project'], `${label}: project settings only, never the user's`);
   assert.equal(argv.filter((a) => a === '--setting-sources').length, 1, `${label}: --setting-sources once`);
@@ -158,8 +158,20 @@ test('runAdapter: the detect probe path is byte-identical - no stage, no --model
 // ---------- AC-3: lean argv on the paths whose argv is ours ----------
 
 test('driverArgv is lean: strict MCP with the teams server only, project settings, the driver\'s plugin dirs and not a manager judge\'s', () => withoutOverrides(() => {
-  for (const argv of [driverArgv(null), driverArgv(taskWith({}), { harness: true })]) {
-    assertLean(argv, 'driver');
+  const teamsRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
+  const pinned = process.env.CLAUDE_PLUGIN_ROOT;
+  process.env.CLAUDE_PLUGIN_ROOT = teamsRoot;
+  let harnessArgv;
+  try { harnessArgv = driverArgv(taskWith({}), { harness: true }); } finally { if (pinned === undefined) delete process.env.CLAUDE_PLUGIN_ROOT; else process.env.CLAUDE_PLUGIN_ROOT = pinned; }
+  assert.ok(harnessArgv.includes('--strict-mcp-config'), 'harness driver: --strict-mcp-config');
+  const hConfigs = valuesOf(harnessArgv, '--mcp-config');
+  assert.equal(hConfigs.length, 1, 'harness driver: exactly one --mcp-config');
+  const hServers = JSON.parse(hConfigs[0]).mcpServers;
+  const hasGraph = Boolean(resolvePluginDir('graph', teamsRoot));
+  assert.deepEqual(Object.keys(hServers), hasGraph ? ['teams', 'graph-engineering'] : ['teams'], 'harness driver: teams plus graph-engineering when the graph plugin resolves');
+  if (hasGraph) assert.match(hServers['graph-engineering'].args[0], /graph[\\/]mcp[\\/]broker\.mjs$/);
+  for (const argv of [driverArgv(null), harnessArgv]) {
+    assertLean(argv, 'driver', argv === harnessArgv && hasGraph ? ['teams', 'graph-engineering'] : ['teams']);
     assert.ok(argv.slice(0, 8).join(' ') === 'claude -p --output-format stream-json --verbose --dangerously-skip-permissions --setting-sources project');
     const dirs = dirsOf(argv);
     assert.ok(dirs.includes('teams'), 'the teams plugin itself');

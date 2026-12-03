@@ -8,6 +8,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as facade from '../mcp/taskmanager.mjs';
 import * as mod from '../mcp/taskmanager-drivers.mjs';
+import * as nl from '../mcp/nodelaunch.mjs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { STAGE_TOOLS } from '../mcp/server-tools.mjs';
 
 const OWNED = [
@@ -55,3 +59,44 @@ test('card 126: the package driver skips permissions, runs --stage driver, and t
     if (was === undefined) delete process.env.HARNESS_CHILD_DRIVER; else process.env.HARNESS_CHILD_DRIVER = was;
   }
 });
+
+// Plugin layouts for the size-S harness driver's graph server. A: installed, no graph/ (the
+// E-e72bc9d0 layout). B: a dev checkout with graph/mcp/broker.mjs beside teams/.
+function withLayout(kind, fn) {
+  const keys = ['CLAUDE_PLUGIN_ROOT', 'HARNESS_CHILD_DRIVER'];
+  const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]));
+  const tmp = mkdtempSync(join(tmpdir(), 'teams-graph-layout-'));
+  try {
+    delete process.env.HARNESS_CHILD_DRIVER;
+    const teams = kind === 'A' ? join(tmp, 'cache', 'mkt', 'teams', '0.1.0') : join(tmp, 'teams');
+    mkdirSync(join(teams, '.claude-plugin'), { recursive: true });
+    writeFileSync(join(teams, '.claude-plugin', 'plugin.json'), '{"name":"teams"}');
+    if (kind === 'B') {
+      mkdirSync(join(tmp, 'graph', '.claude-plugin'), { recursive: true });
+      mkdirSync(join(tmp, 'graph', 'mcp'), { recursive: true });
+      writeFileSync(join(tmp, 'graph', '.claude-plugin', 'plugin.json'), '{"name":"graph"}');
+      writeFileSync(join(tmp, 'graph', 'mcp', 'broker.mjs'), '');
+    }
+    process.env.CLAUDE_PLUGIN_ROOT = teams;
+    return fn(tmp);
+  } finally {
+    for (const k of keys) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; }
+    rmSync(tmp, { recursive: true, force: true });
+  }
+}
+const serversOf = (argv) => JSON.parse(argv[argv.indexOf('--mcp-config') + 1]).mcpServers;
+
+test('size-S harness driver: graph-engineering is attached under --strict-mcp-config when the graph plugin resolves', () => withLayout('B', (tmp) => {
+  const argv = mod.driverArgv({ team: { opts: {} } }, { harness: true });
+  assert.ok(argv.includes('--strict-mcp-config'));
+  assert.equal(argv.filter((a) => a === '--mcp-config').length, 1);
+  const servers = serversOf(argv);
+  assert.deepEqual(Object.keys(servers), ['teams', 'graph-engineering']);
+  assert.equal(servers['graph-engineering'].args[0], join(tmp, 'graph', 'mcp', 'broker.mjs'));
+  assert.deepEqual(Object.keys(serversOf(mod.driverArgv(null, {}))), ['teams'], 'a package driver stays teams-only');
+}));
+
+test('size-S harness driver: no graph plugin → the teams server only, nothing invented', () => withLayout('A', () => {
+  assert.deepEqual(Object.keys(serversOf(mod.driverArgv({ team: { opts: {} } }, { harness: true }))), ['teams']);
+  assert.equal(nl.graphMcpServer(), null);
+}));

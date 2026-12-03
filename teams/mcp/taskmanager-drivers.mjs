@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { homedir } from 'node:os';
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { FLOWS, KINDS } from './graph-kinds.mjs';
-import { leanEnv, leanLaunchArgs, resolveStageModel, stageSkillList } from './nodelaunch.mjs';
+import { graphMcpServer, leanEnv, leanLaunchArgs, resolveStageModel, stageSkillList } from './nodelaunch.mjs';
 import { storyKey } from './tickets.mjs';
 import { SUSPEND_GAP_MS, __clock, countedDriverRestarts, driverAlive, harnessState, holdIfIdle, noteSuspend, personHeld, record, restartBudget, stampAfterWake, taskDir, tasksRoot, unfinishedWork } from './taskstate.mjs';
 import { spawn } from 'node:child_process';
@@ -61,6 +61,7 @@ export function launchArgs(stage, task, opts = {}) {
     stage_skills: opts.skills === undefined ? t.stage_skills : opts.skills,
     plugin_dirs: opts.plugin_dirs || (t.team && t.team.opts && t.team.opts.plugin_dirs) || [],
     root: opts.root,
+    mcp_servers: opts.mcp_servers,
   });
   const i = lean.indexOf('--setting-sources');
   if (i >= 0) lean.splice(i, 2);
@@ -91,7 +92,9 @@ export function driverArgv(task = null, o = {}) {
   const kindSkills = (k) => Object.values((KINDS[k] && KINDS[k].skills) || {}).flat();
   const flowSkills = o.flow === 'auto' ? Object.keys(KINDS).flatMap(kindSkills)
     : FLOWS[o.flow] ? kindSkills(FLOWS[o.flow].kind) : [];
+  const graph = o.harness ? graphMcpServer() : null;
   argv.push(...launchArgs('driver', task, {
+    ...(graph ? { mcp_servers: { 'graph-engineering': graph } } : {}),
     skills: { driver: [...stageSkillList('driver', {}), ...skillsIn(task && task.child_opts && task.child_opts.skills), ...skillsIn(task && task.stage_skills), ...(o.harness ? HARNESS_SKILLS : []), ...flowSkills] },
     plugin_dirs: team.plugin_dirs || [],
   }));
