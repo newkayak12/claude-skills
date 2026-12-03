@@ -1232,7 +1232,29 @@ test('a reopen review with findings: step 3 passes only once each ID is listed u
   writeFileSync(p, listed.replace('## 4쪽', '## 4쪽 (몰래 고침)'))
   assert.throws(pass, /changed after its last review/)
   writeFileSync(p, listed)
+  // free text or a sub-heading added under the trailing list is an edit, not a listed finding
+  writeFileSync(p, listed.replace('- R2 남김', '- R2 남김\n새 문장'))
+  assert.throws(pass, /changed after its last review/)
+  writeFileSync(p, listed.replace('- R2 남김', '- R2 남김\n### 덧붙임'))
+  assert.throws(pass, /changed after its last review/)
+  writeFileSync(p, listed)
   pass()   // listing under 남은 검수 after the review is not an unrecorded edit
+})
+
+test('--reopen hash: a 남은 검수 heading inserted mid-chapter cannot hide later pages from the hash', () => {
+  const root = bare()
+  to3(root, 1)
+  s3Criteria(root, 1)
+  const p = join(root, 'portfolio-skeleton.md')
+  cr(root, { chapter: 1, pages: '1-9', findings: '없음' })
+  const edited = readFileSync(p, 'utf8')
+  writeFileSync(p, edited.replace('## 3쪽', '## 남은 검수\n- R1 남김\n\n## 3쪽').replace('## 4쪽', '## 4쪽 (고침)'))
+  assert.throws(() => cr(root, { chapter: 1, reopen: true, mode: 'subagent', findings: 'R1 문제' }), /page heading follows/)
+  // a reopen recorded properly, then the heading inserted and a page rewritten after it
+  writeFileSync(p, edited.replace('## 4쪽', '## 4쪽 (고침)'))
+  cr(root, { chapter: 1, reopen: true, mode: 'subagent', findings: '없음' })
+  writeFileSync(p, readFileSync(p, 'utf8').replace('## 3쪽', '## 남은 검수\n\n## 3쪽').replace('## 6쪽', '## 6쪽 (몰래)'))
+  assert.throws(() => step(root, { round: 1, step: 3, verdict: 'pass', by: 'judge' }), /changed after its last review|page heading follows/)
 })
 
 test('step 3 cannot pass without every chapter closed, and not when a chapter changed after its last review', () => {
@@ -1849,8 +1871,9 @@ test('verify-build: a dropped figure the skeleton asks for, and a page of pictur
   // `!drop # why` is a drop; a catalog pic slot the deck never mentions counts as dropped on a figure-led page
   const note = run('## @s5 1쪽\ntext1: 이름\npic1: !drop # 나중에\npic2: !drop # 나중에\n\n## @s6 2쪽\ntext1: 이름\n')
   assert.deepEqual([note.figures_dropped.length, note.figure_led_empty.length], [2, 1])
-  const missing = run('## @s5 1쪽\ntext1: 이름\n\n## @s6 2쪽\ntext1: 이름\n')
-  assert.deepEqual([missing.figures_dropped.length, missing.figure_led_empty.length], [0, 1])
+  // an omitted slot keeps the template's content: not a drop
+  const omitted = run('## @s5 1쪽\ntext1: 이름\n\n## @s6 2쪽\ntext1: 이름\n')
+  assert.deepEqual([omitted.figures_dropped.length, omitted.figure_led_empty.length], [0, 0])
   // `그림 필요 없음` and a non-picture slot naming a figure are not a needed figure
   writeFileSync(join(root, 'portfolio-skeleton.md'), `version: v1.0.0\n\n## 1쪽 · @s5 첨부\n\n| 슬롯 | 내용 |\n|---|---|\n| 제목 \`text1\` | 이름 |\n| 그림 \`pic1\`·\`pic2\` | \`[그림 필요 없음]\` · \`[그림 필요 없음]\` |\n`)
   assert.equal(run('## @s5 1쪽\ntext1: 이름\npic1: !drop\npic2: !drop\n').figures_dropped.length, 0)

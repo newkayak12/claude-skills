@@ -85,7 +85,7 @@ source, the snapshot) goes ahead on the proposal, reported under "기본값으�
 2. **Select.** Before any page is written, one row per **grade-A** item in `sources/선정.md`: 글감 · 쓰임
    (`본문` | `부록` | `제외`) · 쪽 · 이유 · 대표 (the item's `> 장면:` line). B and C items are not rows (`selection` flags one);
    an A item still in `noScene` goes back to material 1b first. Read the user's values (noah, else `확정사실.md`)
-   before scoring. **Chapters first, then leads** (`references/principles.md` § Chapters). Each item is scored
+   before scoring. **Chapters first, then leads** (`references/principles.md` § Chapters). Items are picked by signal (§ Composition), each scored
    on four questions in its 이유; a chapter's surplus goes to 부록, never 제외 by the writer (one question,
    `questions --add`); a number that reads badly is `안 씀: <figure>` (`claims` flags it). The rest — body vs
    appendix, held-back numbers, `fact_only`, marking items, where an exclusion lives — is § Select detail.
@@ -99,7 +99,7 @@ source, the snapshot) goes ahead on the proposal, reported under "기본값으�
    A fix goes to a new writing subagent with the findings, never a continued one. A chapter closes with no findings or after three reviews; the
    first review walks every rubric rule against every page; later ones check the edits only. A whole-review finding on a closed chapter: edit it, then `chapter-review … --reopen --mode subagent` (one re-review of the edits per chapter per round; its findings go under `## 남은 검수` before step 3 passes).
    Third-review findings are listed, not edited, under `## 남은 검수` (`references/principles.md` § Draft detail). Assemble after the last chapter, then a separate agent reviews the
-   whole once for what spans chapters; `step` refuses step 3 after a failed step 2 and until every page is in a closed chapter unchanged since its review. Each page that carries a figure or a reason cites its items on one line under its heading, `글감: <id>, <id>`; a reason the item does not give is `[확인 필요: …]`, kept in the skeleton only (§ Draft detail "Cites").
+   whole once for what spans chapters; `step` refuses step 3 after a failed step 2 and until every page is in a closed chapter unchanged since its review. Each page that carries a figure or a reason cites its items on one line under its heading, `글감: <id>, <id>`; a reason the item does not give is `[확인 필요: …]`, never filled in, kept in the skeleton only (§ Draft detail "Cites").
    The draft ends with `claims`: each problem fixed (a `제외` item's lines go) or left `[확인 필요]`; a `no_figure`
    page gets the result the reader needs. Covers and `no_figure`: § Draft detail. A written
    item is marked `material log --id <id> --note "skeleton <N>쪽" --status written --later-step manage`
@@ -175,7 +175,7 @@ Not built → the built files are older. A remark read one way → say the readi
 | Claude | You |
 |---|---|
 | Runs the other skills as steps, a whole round at a time | Hand over material; answer what only you know |
-| Proposes the selection table; snapshots, renumbers | Approve structure changes; correct facts; say when to render |
+| Proposes the selection table; snapshots, renumbers | Approve the selection and what each item leads with, and structure changes; correct facts; say when to render |
 
 ## Related Skills
 
