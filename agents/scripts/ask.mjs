@@ -13,7 +13,7 @@
 // never hands work on to a third (no codex ↔ claude loops).
 // --dry-run prints {to, mode, command, stdin_from} without running anything.
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -184,7 +184,7 @@ export async function ask(opts, env = process.env) {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   const out = await ask(parseArgs(process.argv.slice(2)))
   console.log(JSON.stringify(out))
   process.exitCode = out.error ? 1 : 0

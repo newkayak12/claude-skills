@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -86,11 +86,23 @@ test('claude is also told, explicitly, no shell, no edits, no web, no MCP server
 
 test('the CLI entry runs from a path with spaces and % in it', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'ask dir %20 #'))
-  const copy = join(dir, 'ask.mjs')
-  writeFileSync(copy, readFileSync(new URL('./ask.mjs', import.meta.url)))
-  const r = spawnSync(process.execPath, [copy, '--to', 'gemini'], { encoding: 'utf8' })
-  assert.match(r.stdout, /codex or claude/)
-  assert.equal(r.status, 1)
+  const linkParent = mkdtempSync(join(tmpdir(), 'ask link '))
+  try {
+    const copy = join(dir, 'ask.mjs')
+    writeFileSync(copy, readFileSync(new URL('./ask.mjs', import.meta.url)))
+    let r = spawnSync(process.execPath, [copy, '--to', 'gemini'], { encoding: 'utf8' })
+    assert.match(r.stdout, /codex or claude/)
+    assert.equal(r.status, 1)
+    // through a directory symlink: argv[1] is the link, import.meta.url the real path
+    const link = join(linkParent, 'link %20 #')
+    symlinkSync(dir, link)
+    r = spawnSync(process.execPath, [join(link, 'ask.mjs'), '--to', 'gemini'], { encoding: 'utf8' })
+    assert.match(r.stdout, /codex or claude/)
+    assert.equal(r.status, 1)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+    rmSync(linkParent, { recursive: true, force: true })
+  }
 })
 
 test('a child that ignores SIGTERM is killed; one that exits before reading the brief does not crash the script', async () => {
