@@ -107,7 +107,7 @@ source, the snapshot) goes ahead on the proposal, reported under "기본값으�
    the rubric (`판정기준.md`, else § Composition) and returns findings, one per line starting with an ID (R1…), or `없음`.
    Record each review: `chapter-review --round N --chapter K [--pages A-B] --mode subagent|single-context --findings <file>` (`--pages` on the first review only; refuses chapter K+1 before K closes and a fourth review; self-review is `single-context`).
    A fix goes to a new writing subagent with the findings, never a continued one. A chapter closes with no findings or after three reviews; the
-   first review walks every rubric rule against every page; later ones check the edits only.
+   first review walks every rubric rule against every page; later ones check the edits only. A whole-review finding on a closed chapter: edit it, then `chapter-review … --reopen` (one re-review of the edits, once per chapter per round).
    Third-review findings are listed, not edited, under `## 남은 검수`; `docs/확인할-것.md` holds only facts the user alone knows; a grade, title or placement the material settles is decided and written, never asked
    (`references/principles.md` § Chapters, § Draft detail). Assemble after the last chapter, then a separate agent reviews the
    whole once for what spans chapters; `step` refuses step 3 after a failed step 2 and until every page is in a closed chapter unchanged since its review. Each page that carries a figure or a reason cites its items on one line under its heading, `글감: <id>, <id>`; a reason the item does not give is written `[확인 필요: …]`, never filled in, and the marker stays in the skeleton only (the deck source drops the unconfirmed part, footnote or cell).
@@ -129,7 +129,7 @@ source, the snapshot) goes ahead on the proposal, reported under "기본값으�
    different and each slot dropped (`deck_only`: `!drop` or delete it), `sync --write` carries them; against `deck.catalog.md` budgets and
    `template/analysis.md` (the deck source is written by one agent, checked by another), then `deck-builder` `check`
    and `claims --file portfolio-deck.mdx` (each slide cites in its comment: `## @s3 2쪽 · 글감: <id>`). Fine style changes go through the template's run formats, never by hand in the pptx.
-   `snapshot --kind deck` only when asked (the note names its skeleton).
+   `snapshot --kind deck` only when asked (the note names its skeleton). A deck fix that changes a fact or sentence goes to the skeleton first, then `sync`.
 7. **Build, render, review.** Build, then `verify-build`. `render` only when the user says; a render that
    lists `overlap`, `edge` or `clip` is not a finished round — fix the layout, render again. After a render run
    `render-review` (deck, resume) in an agent other than the deck source's writer (`keep-render`). A problem seen there or in PowerPoint goes into `template/next-render.md` (쪽 · 칸 · 증상 · 확인 · 적용), all applied before

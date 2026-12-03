@@ -1098,6 +1098,23 @@ test('chapter-review refuses chapter k+1 before chapter k is closed, and a fourt
   assert.throws(() => cr(bare(), { chapter: 1 }), /pages \(N-M\) is required/)
 })
 
+test('chapter-review --reopen: a closed chapter edited after a whole-review finding gets one recorded re-review, once', () => {
+  const root = bare()
+  cr(root, { chapter: 1, pages: '1-4' })
+  assert.throws(() => cr(root, { chapter: 1, reopen: true }), /unchanged since its last review/)
+  assert.throws(() => cr(root, { chapter: 2, pages: '5-9', reopen: true }), /not closed/)
+  const sk = join(root, 'portfolio-skeleton.md')
+  writeFileSync(sk, readFileSync(sk, 'utf8').replace('## 4쪽', '## 4쪽 (고침)'))
+  assert.throws(() => cr(root, { chapter: 1 }), /already closed .*--reopen/)
+  const r = cr(root, { chapter: 1, reopen: true, mode: 'single-context', findings: REVIEW })
+  assert.deepEqual([r.review, r.findings, r.closed, r.mode], [2, 2, true, 'single-context'])
+  const rec = JSON.parse(readFileSync(join(root, 'snapshot/rounds/chapters-1.json'), 'utf8'))
+  assert.equal(rec[1].reviews[1].reopened, true)
+  assert.notEqual(rec[1].reviews[1].sha256, rec[1].reviews[0].sha256)
+  writeFileSync(sk, readFileSync(sk, 'utf8').replace('(고침)', '(또 고침)'))
+  assert.throws(() => cr(root, { chapter: 1, reopen: true }), /already reopened/)
+})
+
 const s3Criteria = (root, r, id = 'c3') => step(root, { round: r, step: 3, id, criteria: '기준' })
 const to3 = (root, r) => { for (const k of [1, 2]) { step(root, { round: r, step: k, criteria: 'a' }); step(root, { round: r, step: k, verdict: 'pass', by: 'judge' }) } }
 
@@ -1461,6 +1478,9 @@ test('n must equal the previous record n, and round may not pass n', () => {
   const late = workspace()
   round(late, roundIn(1, { n: 1 }))
   refused(late, roundIn(2, { n: 1 }), /round 2 is past n 1/)
+  // a finished loop (round n recorded): the next round opens a new loop with its own n
+  assert.equal(round(late, roundIn(2, { n: 3 })).round, 2)
+  refused(late, roundIn(3, { n: 4 }), /n 4 differs from n 3/)   // inside the new loop n is fixed again
 })
 
 test('a valid input with a valid predecessor still writes the record and gives the same stop_reason', () => {
