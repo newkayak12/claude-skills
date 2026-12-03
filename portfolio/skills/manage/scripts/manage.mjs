@@ -1088,7 +1088,8 @@ export function claims(text, items, settledLines = [], sel = null, confirmed = [
     // a skeleton slot line `text6: 해결` is its value: a bare label once the key is off (two runs
     // dropped label slots to stop `해결` raising to_confirm, 2026-11-26)
     const text = l.replace(/<!--.*?-->/g, '').trim().replace(/^[a-z][a-z0-9_]*:\s*/, '')
-    if (c) cur.ids.push(...c[1].split(/[,;]/).map(s => s.trim()).filter(Boolean))
+    // a parenthetical after the ids is a note (`(새 글감 없음. 3 ~ 23쪽)`), not ids (card 188)
+    if (c) cur.ids.push(...c[1].replace(/\([^)]*\)|（[^）]*）/g, '').split(/[,;]/).map(s => s.trim()).filter(Boolean))
     else if (text && !/^<!--/.test(text) && !/^[^\s\d:：]{1,6}[:：]?$/.test(text)) cur.body.push(text)
   }
   for (const p of pages) {

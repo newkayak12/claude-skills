@@ -649,6 +649,24 @@ test('claims: a figure the selection holds back (`안 씀:`) is a problem on a p
   assert.ok(p && !p.text.includes('820ms'), p && p.text)
 })
 
+test('claims: a 글감 line reads id tokens only — a parenthetical note is no id (card 188)', () => {
+  const root = claimsWorkspace()
+  const items = readMaterial(root)
+  const one = claims('## 1 검색\n글감: retro--검색-지연 (새 글감 없음 — 앞 장 요약)\n해결 820ms.\n', items)
+  assert.ok(!one.problems.some(p => p.kind === 'unknown_id'), JSON.stringify(one.problems))
+  const none = claims('## 2 목차\n글감: (새 글감 없음. 3 ~ 23쪽의 목차, 확정사실 2026-11-04, 2026-11-07)\n목차\n', items)
+  assert.deepEqual(none.problems.filter(p => p.kind === 'unknown_id'), [])
+  const typo = claims('## 3 x\n글감: retro--없는것 (메모)\n', items)
+  assert.deepEqual(typo.problems.filter(p => p.kind === 'unknown_id').map(p => p.text), ['retro--없는것'])
+})
+
+test('claims: an item whose only figures are all `안 씀:` on its row raises no no_figure (card 188)', () => {
+  const root = claimsWorkspace()
+  const sel = { rows: [{ id: 'retro--검색-지연', use: '본문', why: '판단: 고른다. 안 씀: 820ms, 210ms, 3배, 12만 건' }], problems: [] }
+  const r = claims('## 1 검색\n글감: retro--검색-지연\n전체 스캔 때문에 느렸다.\n', readMaterial(root), [], sel)
+  assert.deepEqual(r.problems.filter(p => p.kind === 'no_figure'), [])
+})
+
 test('claims: a figure under a draft or plan heading, or on a plan line, is never offered as a result', () => {
   const root = mkdtempSync(join(tmpdir(), 'manage-plan-'))
   mkdirSync(join(root, 'sources', '01_이관'), { recursive: true })
