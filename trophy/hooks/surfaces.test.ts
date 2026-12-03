@@ -96,6 +96,15 @@ for (const surface of SURFACES) {
     onlyShared(await (await w.mount(surface)).drawn())
   })
 
+  test(`${surface}: unlock card shows the n / 80 unlocked progress line, from shared elements only`, async ($, on) => {
+    const w = await world($, on, surface, { 'trophy.consent': 'no', 'trophy.consentVersion': CONSENT_VERSION })
+    await $.tool.call({ tool: 'Skill', skill: 'develop:clean-code' }) // first use unlocks and raises the card
+    const tree = await (await w.mount(surface)).drawn()
+
+    onlyShared(tree)
+    expect(texts(tree).some(l => /^\d+ \/ 80 unlocked$/.test(l))).toBe(true)
+  })
+
   test(`${surface}: skill toast, one ◆ line on a repeat call`, async ($, on) => {
     const w = await world($, on, surface, { 'trophy.consent': 'no', 'trophy.consentVersion': CONSENT_VERSION })
     await $.tool.call({ tool: 'Skill', skill: 'develop:clean-code' }) // first use unlocks: 🏆 only

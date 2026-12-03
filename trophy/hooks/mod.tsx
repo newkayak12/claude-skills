@@ -38,6 +38,7 @@ import {
   rowDetail, rowMeta, rowTitle, targetOf,
 } from './failures.ts'
 import type { Entry } from './failures.ts'
+import { chartKind, failureDays, meter, sparkGlyphs, trophyModel, trophyRaster, trophySvg } from './trophy-chart.ts'
 
 const active = atom({ plugin: 'trophy', key: 'active' } as const, false)
 const turnMatched = atom({ plugin: 'trophy', key: 'turnMatched' } as const, [] as string[])
@@ -67,6 +68,15 @@ const CARD_MS = 8000
 const BAR = 10
 // A column narrower than this (the 30-column dock gives 26) lists unlocked and nearest-to-unlock achievements only.
 const NARROW = 50
+const RASTER_MIN = 40 // the narrowest the terminal's shelf strip is drawn (cells)
+const bars = (n: number, max: number, w: number) => {
+  const m = meter(n, max, w)
+  return `${'▰'.repeat(m.on)}${'▱'.repeat(m.off)}`
+}
+// display width: Hangul and other wide glyphs take two cells
+const cellsOf = (s: string) => Array.from(s).reduce((n, c) => n + (c.charCodeAt(0) > 0x2e7f ? 2 : 1), 0)
+const padTo = (s: string, w: number) => s + ' '.repeat(Math.max(0, w - cellsOf(s)))
+const KIND_KEY = { first_use: 'kindFirst', collect: 'kindCollect', combo: 'kindCombo', streak: 'kindStreak', repeat: 'kindRepeat' } as const
 const PANE = 'trophy'
 const BATCH_PANE = 'trophy-batch'
 type Consent = 'unasked' | 'yes' | 'no'
@@ -106,6 +116,11 @@ const en = {
   sendNotDue: 'trophy telemetry: yes — nothing due (sent through {through})',
   send: 'Send', decline: "Don't send", show: 'Show contents',
   unlockHead: '🏆 Achievement unlocked!', see: 'View',
+  kindFirst: 'First use', kindCollect: 'Collect', kindCombo: 'Combo', kindStreak: 'Streak', kindRepeat: 'Repeat',
+  unlocks14: 'Unlocks · 14 days', nextUp: 'Next up', chartAlt: 'Achievement shelf: {done} of {total} unlocked, by kind and by day',
+  failCount: '✘ {n}',
+  chartShelf: 'Achievements {done} / {total}',
+  chartKind_first_use: 'First use', chartKind_collect: 'Collect', chartKind_combo: 'Combo', chartKind_streak: 'Streak', chartKind_repeat: 'Repeat',
 }
 
 // one table, two languages; the type keeps the keys identical
@@ -134,6 +149,11 @@ export const STRINGS: Record<'en' | 'ko', Record<keyof typeof en, string>> = {
     sendNotDue: 'trophy telemetry: yes — 보낼 것 없음 ({through}까지 전송됨)',
     send: '보내기', decline: '안 보내기', show: '내용 보기',
     unlockHead: '🏆 업적 해금!', see: '보기',
+    kindFirst: '첫 사용', kindCollect: '수집', kindCombo: '콤보', kindStreak: '연속', kindRepeat: '반복',
+    unlocks14: '해금 · 14일', nextUp: '다음 목표', chartAlt: '업적 선반: {total}개 중 {done}개 해금, 종류별·일별',
+    failCount: '✘ {n}',
+    chartShelf: '업적 {done} / {total}',
+    chartKind_first_use: '첫 사용', chartKind_collect: '수집', chartKind_combo: '콤보', chartKind_streak: '연속', chartKind_repeat: '반복',
   },
 }
 
@@ -682,10 +702,17 @@ export const register: Register = on => {
     )
 
     if (current === 'failures') {
-      const rows = foldRows(((await $.store.get('trophy.failures')) ?? []) as Entry[])
+      const log = ((await $.store.get('trophy.failures')) ?? []) as Entry[]
+      const rows = foldRows(log)
       return (
         <Box flexDirection="column">
           {header}
+          {log.length > 0 && (
+            <Box key="fail-count" gap={1}>
+              <Text color="error" bold>{t('failCount', { n: log.length })}</Text>
+              <Text color="error" dimColor>{sparkGlyphs(failureDays(log, dayOf(await $.clock.now())))}</Text>
+            </Box>
+          )}
           {rows.length === 0 && <Text dimColor>{t('noFailures')}</Text>}
           {rows.map(({ entry: r, count }, i) => (
             <Box key={`fail-${i}`} flexDirection="column" borderStyle="round" borderColor="error" borderDimColor paddingX={1}>
@@ -717,29 +744,82 @@ export const register: Register = on => {
       const counts = ((await $.store.get('trophy.triggers')) ?? {}) as DayCounts
       const lists = triggerLists(sumDays(counts, dayOf(await $.clock.now()), 7), triggers)
       const never = lists.never.slice(0, 5).join(', ')
+      const mw = narrow ? 6 : 10
+      const topHit = Math.max(1, ...lists.hit.map(([, n]) => n))
+      const topMiss = Math.max(1, ...lists.miss.map(([, n]) => n))
       return (
         <Box flexDirection="column">
           {header}
-          <Text bold color="success">{t('headHit')}</Text>
-          {lists.hit.map(([skill, n]) => (
-            <Text key={`hit-${skill}`}>{skill} · {n}</Text>
-          ))}
-          <Text bold color="warning">{t('headMiss')}</Text>
-          {lists.miss.map(([skill, n]) => (
-            <Text key={`miss-${skill}`}>{skill} · {n}</Text>
-          ))}
-          <Text bold color="subtle">{t('headNever', { n: lists.never.length })}</Text>
-          <Text dimColor wrap="truncate-end">{never}</Text>
+          <Box key="sec-hit" flexDirection="column" borderStyle="single" borderDimColor paddingX={1}>
+            <Text bold color="success">{t('headHit')}</Text>
+            {lists.hit.map(([skill, n]) => (
+              <Text key={`hit-${skill}`} wrap="truncate-end"><Text color="success">{bars(n, topHit, mw)}</Text> {skill} · {n}</Text>
+            ))}
+          </Box>
+          <Box key="sec-miss" flexDirection="column" borderStyle="single" borderDimColor paddingX={1}>
+            <Text bold color="warning">{t('headMiss')}</Text>
+            {lists.miss.map(([skill, n]) => (
+              <Text key={`miss-${skill}`} wrap="truncate-end"><Text color="warning">{bars(n, topMiss, mw)}</Text> {skill} · {n}</Text>
+            ))}
+          </Box>
+          <Box key="sec-never" flexDirection="column" borderStyle="single" borderDimColor paddingX={1}>
+            <Text bold color="subtle">{t('headNever', { n: lists.never.length })}</Text>
+            <Text dimColor wrap="truncate-end">{never}</Text>
+          </Box>
         </Box>
       )
     }
 
     const uses = ((await $.store.get('trophy.uses')) ?? []) as Use[]
+
+    // Summary card (kind meters, 14-day unlocks, next up) always draws; the Svg or Raster joins it only where the table carries one.
+    const model = trophyModel(achievements, uses, unlocked, dayOf(await $.clock.now()))
+    const mine = model.kinds.map(k => ({ ...k, text: t(KIND_KEY[k.kind]) }))
+    const labelW = Math.max(...mine.map(k => cellsOf(k.text)))
+    const nextAch = model.next === null ? undefined : achievements.find(a => a.id === model.next!.id)
+    const summary = (
+      <Box key="summary" flexDirection="column" borderStyle="round" borderColor="claude" borderDimColor paddingX={1}>
+        {mine.map(k => (
+          <Text key={`kind-${k.kind}`} wrap="truncate-end">
+            {padTo(k.text, labelW)} <Text color="claude">{bars(k.done, k.total, narrow ? 6 : 10)}</Text> {k.done}/{k.total}
+          </Text>
+        ))}
+        <Text key="unlocks14" wrap="truncate-end">
+          <Text dimColor>{t('unlocks14')}</Text> <Text color="warning">{sparkGlyphs(model.days)}</Text> {model.days.reduce((a, b) => a + b, 0)}
+        </Text>
+        {model.next !== null && nextAch !== undefined ? (
+          <Text key="next-up" wrap="truncate-end">
+            <Text dimColor>{t('nextUp')}</Text> {localize(nextAch, lang$).title} {model.next.have}/{model.next.need}
+          </Text>
+        ) : null}
+      </Box>
+    )
+    type Make = (p: Record<string, unknown>) => { type?: string }
+    const { Svg, Raster } = $.ui.resolve(e) as unknown as { Svg: Make; Raster: Make }
+    const carries = (name: string, make: Make): boolean => {
+      try {
+        return make({ source: '<svg xmlns="http://www.w3.org/2000/svg"/>', alt: '-', key: 'probe', columns: 1, rows: 1, cells: '' }).type === name
+      } catch {
+        return false
+      }
+    }
+    const inner = Math.max(0, e.props.bodyColumns - 4)
+    const svg = carries('Svg', Svg)
+    const kindOf = chartKind({ Svg: svg ? Svg : undefined, Raster: !svg && carries('Raster', Raster) ? Raster : undefined })
+    let chart = null
+    if (kindOf === 'svg') {
+      chart = <Svg key="shelf" source={trophySvg(model, { say: (key, vars) => fmt(STRINGS[lang$][key as keyof typeof en], vars) }).source} alt={t('chartAlt', { done: model.done, total: model.total })} />
+    } else if (kindOf === 'raster' && !narrow && inner >= RASTER_MIN && (e.props.scroll?.bodyRows ?? Infinity) >= 16) {
+      chart = <Box key="shelf" marginLeft={1}><Raster {...trophyRaster(model, inner)} /></Box>
+    }
+
     if (narrow) {
       const list = paneList(achievements, uses, unlocked)
       return (
         <Box flexDirection="column">
           {header}
+          {summary}
+          {chart}
           {list.unlocked.map(a => (
             <Box key={`done-${a.id}`} gap={1}>
               <Box flexShrink={1}>
@@ -763,6 +843,8 @@ export const register: Register = on => {
     return (
       <Box flexDirection="column">
         {header}
+        {summary}
+        {chart}
         {achievements.map(a => (
           <Box key={`row-${a.id}`} gap={1}>
             {unlocked[a.id] ? (
@@ -840,6 +922,9 @@ export const register: Register = on => {
                 <Text bold>{a.title}</Text> — {a.description}
               </Text>
             ))}
+            <Text key="progress" dimColor wrap="truncate-end">
+              {fmt(t('unlockedCount'), { done: Object.keys(((await $.store.get('trophy.unlocked')) ?? {}) as Record<string, string>).length, n: achievements.length })}
+            </Text>
           </Box>
         ) : null}
         {failed > 0 ? (

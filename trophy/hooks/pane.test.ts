@@ -53,7 +53,7 @@ for (const surface of SURFACES) {
     await $.session.start({ cwd: '/w', surface, isInteractive: true })
     const ui = await $.ui.mount({ plugin: 'trophy', surface, component: 'Pane', requestId: 'trophy', props: PANE })
 
-    onlyShared(await ui.drawn())
+    onlyShared(await ui.drawn(), ['Svg', 'Raster'])
     const lines = texts(await ui.drawn())
 
     expect(lines.some(l => l.includes('0 / 80 해금'))).toBe(true)
@@ -385,3 +385,124 @@ test('150a: the Failures tab Button opens through the same path and counts as as
   await $.session.attach({ surface: 'mobile', clientId: 'mobile:default' } as any)
   expect(w.closed).toEqual([])
 })
+
+// ---- trophy mod UI: summary card, probed chart, boxed sections (the testing module has no describe; titles carry the group)
+{
+  const all = (tree: any, pick: (n: any) => boolean): any[] => walk(tree).filter(pick)
+  const richOf = (tree: any, type: 'Svg' | 'Raster') => all(tree, n => n.type === type)
+  const BANNED = ['Image', 'Client', 'Select']
+  const rounds = (tree: any) => all(tree, n => n.type === 'Box' && n.props?.borderStyle === 'round')
+  const SEED = {
+    'trophy.unlocked': { 'first-blood': '2026-10-06' },
+    'trophy.triggers': { '2026-10-06': { 'think:brainstorming': { hit: 2, miss: 4, unmatched: 0 } } },
+  }
+  const FAILS = [{ ts: 1, day: '2026-10-06', kind: 'bug', reason: 'mcp_error', plugin: 'teams', tool: 'tm_open', session: 's', local: {} }]
+  const mountAt = async ($: any, on: On, surface: (typeof SURFACES)[number], columns: number, seed: Record<string, unknown> = SEED, rows = 40) => {
+    memoryStore(on, seed)
+    sessionAt(on, NOW)
+    bottom(on)
+    on('ui.open', () => ({ value: { isPlaced: true } as any }))
+    await $.session.start({ cwd: '/w', surface, isInteractive: true })
+    return $.ui.mount({ plugin: 'trophy', surface, component: 'Pane', requestId: 'trophy', props: { ...PANE, bodyColumns: columns, scroll: { bodyRows: rows } } })
+  }
+
+  for (const surface of SURFACES) {
+    for (const columns of [110, 186]) {
+      test(`trophy mod UI: ${surface} ${columns}: Achievements draws one round card besides the header and the chart the surface carries`, async ($, on) => {
+        const ui = await mountAt($, on, surface, columns)
+        const tree = await ui.drawn()
+
+        expect(all(tree, n => BANNED.includes(n.type))).toEqual([])
+        expect(rounds(tree)).toHaveLength(2) // the header and the summary card
+        if (surface === 'terminal') {
+          const rasters = richOf(tree, 'Raster')
+          expect(rasters).toHaveLength(1)
+          expect(Number(rasters[0].props.columns)).toBe(columns - 4)
+          expect(richOf(tree, 'Svg')).toEqual([])
+        } else {
+          const svgs = richOf(tree, 'Svg')
+          expect(svgs).toHaveLength(1)
+          expect(String(svgs[0].props.source).startsWith('<svg')).toBe(true)
+          expect(String(svgs[0].props.alt).length).toBeGreaterThan(0)
+          expect(String(svgs[0].props.alt)).not.toContain('\n')
+          expect(richOf(tree, 'Raster')).toEqual([])
+        }
+      })
+
+      test(`trophy mod UI: ${surface} ${columns}: Triggers and Failures draw no Svg or Raster; Triggers has three dim single sections`, async ($, on) => {
+        const ui = await mountAt($, on, surface, columns, { ...SEED, 'trophy.failures': FAILS })
+        await ui.press({ key: 'tab-triggers' })
+        const triggers = await ui.drawn()
+        const sections = all(triggers, n => n.type === 'Box' && n.props?.borderStyle === 'single')
+
+        expect(sections).toHaveLength(3)
+        for (const s of sections) expect(s.props.borderDimColor).toBe(true)
+        expect(richOf(triggers, 'Svg')).toEqual([])
+        expect(richOf(triggers, 'Raster')).toEqual([])
+        expect(all(triggers, n => BANNED.includes(n.type))).toEqual([])
+
+        await ui.press({ key: 'tab-failures' })
+        const failures = await ui.drawn()
+
+        expect(richOf(failures, 'Svg')).toEqual([])
+        expect(richOf(failures, 'Raster')).toEqual([])
+        expect(texts(failures).some(l => /^✘ 1$/.test(l))).toBe(true)
+      })
+    }
+
+    test(`trophy mod UI: ${surface}: the Failures tab has no ✘ N line when there are no entries`, async ($, on) => {
+      const ui = await mountAt($, on, surface, 110, {})
+      await ui.press({ key: 'tab-failures' })
+
+      expect(texts(await ui.drawn()).some(l => /^✘ \d+$/.test(l))).toBe(false)
+    })
+
+    test(`trophy mod UI: ${surface}: a host whose Svg and Raster are plain Boxes still draws the card and rows, stand-ins called only to probe`, async ($, on) => {
+      let hits = 0
+      let drawnStand = 0
+      on('ui.resolve', { component: 'Pane' }, async (_$$, e, next) => {
+        hits++
+        const t: any = await next(e)
+        const stand = (p: any) => {
+          if (p?.key !== 'probe') drawnStand++
+          return t.Box({ key: p?.key })
+        }
+        return { ...t, Svg: stand, Raster: stand } as never
+      })
+      const ui = await mountAt($, on, surface, 110)
+      const tree = await ui.drawn()
+
+      expect(hits).toBeGreaterThan(0)
+      expect(drawnStand).toBe(0)
+      expect(richOf(tree, 'Svg')).toEqual([])
+      expect(richOf(tree, 'Raster')).toEqual([])
+      expect(rounds(tree)).toHaveLength(2)
+      expect(texts(tree).some(l => l.includes('First Blood'))).toBe(true)
+    })
+  }
+
+  test('trophy mod UI: narrow (26 columns) keeps the card and draws no Raster', async ($, on) => {
+    const ui = await mountAt($, on, 'terminal', 26)
+    const tree = await ui.drawn()
+
+    expect(rounds(tree)).toHaveLength(2)
+    expect(richOf(tree, 'Raster')).toEqual([])
+  })
+
+  test('trophy mod UI: narrow (26 columns) on desktop keeps the card and the rows', async ($, on) => {
+    const ui = await mountAt($, on, 'desktop', 26)
+    const tree = await ui.drawn()
+
+    expect(rounds(tree)).toHaveLength(2)
+    expect(texts(tree).some(l => l === '🏆 First Blood')).toBe(true)
+  })
+
+  test('trophy mod UI: terminal at 44 columns (inner under 40) keeps the card and draws no Raster', async ($, on) => {
+    const ui = await mountAt($, on, 'terminal', 44)
+    const tree = await ui.drawn()
+
+    expect(richOf(tree, 'Raster')).toEqual([])
+    expect(richOf(tree, 'Svg')).toEqual([])
+    expect(rounds(tree)).toHaveLength(2)
+  })
+}

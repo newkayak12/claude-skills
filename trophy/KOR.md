@@ -45,19 +45,21 @@ UI는 기본적으로 영어이고, Claude Code의 `language` 설정이 한국�
 
 ## 스크린샷
 
-Claude Code 2.1.293 터미널에서 실제로 캡처한 화면입니다 (영어 UI).
+Claude Code 2.1.293 터미널에서 실제로 캡처한 화면입니다 (영어 UI). 아래 패널·카드 캡처 네 장은 각 설명의 새 피드백보다 먼저 찍은 것이라 이전 레이아웃을 보여줍니다.
 
 ![unlock-card](docs/images/unlock-card.png)
-스킬을 써서 업적을 풀자마자 프롬프트 위에 뜨는 금색 카드.
+스킬을 써서 업적을 풀자마자 프롬프트 위에 뜨는 금색 카드. 이제 마지막 줄에 진행도 `n / 80 unlocked`가 붙습니다.
 
 ![achievements-pane](docs/images/achievements-pane.png)
 `/achievements`: 업적 탭. 푼 업적과 잠긴 업적의 ▰▱ 진행 막대.
+이제 맨 위에 요약 카드가 있습니다: 규칙 종류별(첫 사용, 수집, 콤보, 연속, 반복) 막대, 최근 14일 해금 스파크, 다음 목표 업적.
+옆에 차트가 붙습니다: 터미널은 Raster 이미지, 데스크톱·모바일·vscode는 Svg, 좁은 패널은 카드만 보입니다.
 
 ![triggers-tab](docs/images/triggers-tab.png)
-트리거 탭: 프롬프트에 `write:writer-verification`의 트리거 문구가 있었지만 스킬은 실행되지 않음.
+트리거 탭: 프롬프트에 `write:writer-verification`의 트리거 문구가 있었지만 스킬은 실행되지 않음. 이제 적중과 누락을 구역으로 나누고 각 줄에 ▰▱ 막대를 붙입니다.
 
 ![failures-tab](docs/images/failures-tab.png)
-실패 탭: `/trophy-bug`로 남긴 보고와 **복사** 버튼.
+실패 탭: `/trophy-bug`로 남긴 보고와 **복사** 버튼. 이제 맨 위에 `✘ N`과 일별 실패 스파크가 있습니다.
 
 ![consent-band](docs/images/consent-band.png)
 프롬프트 위의 동의 질문. 답하기 전에는 아무것도 보내지 않습니다.

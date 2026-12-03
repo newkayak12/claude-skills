@@ -66,7 +66,7 @@ for (const scenario of SCENARIOS) {
         if (scenario.tab) await ui.press({ key: scenario.tab })
 
         const tree: any = await ui.drawn()
-        onlyShared(tree)
+        onlyShared(tree, scenario.tab ? [] : ['Svg', 'Raster'])
         const lines = frame(tree, 'Achievements', width)
 
         for (const l of lines) expect(cells(l)).toBeLessThanOrEqual(width)

@@ -7,8 +7,9 @@ export type Surface = 'terminal' | 'desktop' | 'mobile' | 'vscode'
 export const SURFACES = ['terminal', 'desktop', 'mobile', 'vscode'] as const satisfies readonly Surface[]
 
 const SHARED = new Set(['Box', 'Text', 'Button', 'Link', 'Code', 'Markdown'])
-// Fails if a drawn tree holds a node type the four surfaces do not all carry.
-export const onlyShared = (tree: any) => {
+// Fails if a drawn tree holds a node type the four surfaces do not all carry; `allow` names extra types a test lets through
+// (a chart's Svg or Raster, drawn only where the host has them).
+export const onlyShared = (tree: any, allow: readonly string[] = []) => {
   const types = new Set<string>()
   const walk = (n: any): void => {
     if (Array.isArray(n)) return n.forEach(walk)
@@ -18,7 +19,7 @@ export const onlyShared = (tree: any) => {
     walk(n.children)
   }
   walk(tree)
-  expect([...types].filter(t => !SHARED.has(t))).toEqual([])
+  expect([...types].filter(t => !SHARED.has(t) && !allow.includes(t))).toEqual([])
 }
 
 // An in-memory $.store the test can read: a test's `$` has no `store` of its own.

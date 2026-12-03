@@ -104,6 +104,8 @@ function content(n: Node | string, cols: number, stretch = false): string[] {
   if (typeof n === 'string') return wrapText(n, cols)
   if (n.type !== 'Text' && n.type !== 'Button' && n.type !== 'Input' &&
     (n.props?.borderStyle || ['padding', 'paddingX', 'paddingY', 'paddingLeft', 'paddingRight', 'paddingTop', 'paddingBottom'].some(k => num(n.props?.[k]) > 0))) return boxed(n, cols, stretch)
+  if (n.type === 'Svg') return [fit(`[svg] ${String(n.props?.alt ?? '')}`, cols)]
+  if (n.type === 'Raster') return Array.from({ length: num(n.props?.rows) }, () => '▒'.repeat(num(n.props?.columns)))
   if (n.type === 'Text') return n.props?.wrap === 'truncate-end' || n.props?.wrap === 'truncate' ? [fit(textOf(n), cols)] : wrapText(textOf(n), cols)
   if (n.type === 'Button' || n.type === 'Input') return [fit(textOf(n), cols)]
   const kids = (n.children ?? []).filter(k => k !== '' && k !== undefined && k !== null)

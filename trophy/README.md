@@ -46,19 +46,21 @@ Sessions that are not interactive (`claude -p`, so every teams/graph adapter ses
 
 ## Screenshots
 
-Real captures from Claude Code 2.1.293 (terminal, English UI).
+Real captures from Claude Code 2.1.293 (terminal, English UI). The four pane and card captures below predate the feedback described in their notes; they show the earlier layout.
 
 ![unlock-card](docs/images/unlock-card.png)
-The gold card above the prompt right after a skill unlocks an achievement.
+The gold card above the prompt right after a skill unlocks an achievement. It now ends with a progress line, `n / 80 unlocked`.
 
 ![achievements-pane](docs/images/achievements-pane.png)
 `/achievements`: the Achievements tab with unlocked rows and ▰▱ progress on locked ones.
+It now opens with a summary card: a meter per rule kind (first use, collect, combo, streak, repeat), a 14-day unlocks spark and the next achievement up.
+A chart strip sits beside it: a Raster image on the terminal, an Svg on desktop, mobile and vscode, and the card alone on a narrow pane.
 
 ![triggers-tab](docs/images/triggers-tab.png)
-The Triggers tab: a prompt had `write:writer-verification`'s trigger phrase but the skill did not run.
+The Triggers tab: a prompt had `write:writer-verification`'s trigger phrase but the skill did not run. It now groups hits and misses into sections, each row with a ▰▱ meter.
 
 ![failures-tab](docs/images/failures-tab.png)
-The Failures tab with a `/trophy-bug` report and its **Copy** button.
+The Failures tab with a `/trophy-bug` report and its **Copy** button. It now starts with `✘ N` and a spark of failures per day.
 
 ![consent-band](docs/images/consent-band.png)
 The consent question above the prompt; nothing is sent until you answer.
