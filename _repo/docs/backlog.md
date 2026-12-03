@@ -22,41 +22,21 @@ order under "teams plugin bugs".
 
 ### portfolio flow — own session (design: `_repo/docs/plans/2026-10-30-portfolio-flow.md`)
 
-183. **A deck with empty figure frames fails the build and the render review**
-    - Why: 2026-12-03 end-to-end run (~/example/clean34, opus judge: partly met). write:diagram never
-      ran; every figure slot became `!drop`, appendix pages 24–31 hold a title only, result pages 9/14/
-      18/22 are half empty, 48 old SVGs were dropped over small wording drift — yet `check` and
-      `verify-build` passed. render-review let its reviewer exempt the empty frames as "known" and
-      judged the empty appendix "없음".
-    - Acceptance: `verify-build` (or `check`) fails when a skeleton `그림 필요` page is `!drop` in the
-      deck, and when a figure-led archetype page has every figure dropped; render-review has a fixed,
-      non-exemptable check for an empty or dropped frame over ~1/3 of the page and for a page with one
-      or two body lines; tests with counts; rerun on clean34 catches p-09 and p-24.
-
-187. **After step 3, a whole-review finding or a deck-only fix can reach the skeleton**
-    - Why: same run. Closed chapters cannot change, so the whole review's real findings (R4 double
-      count across chapters, R12 stale 11/18 wording) and 8 deck-only fixes never reached the skeleton
-      (`sync`/`verify-build` drift). Also seen: `round` refuses both n=2 and n=1 after a finished n=1
-      loop, so a second loop cannot start on the workspace.
-    - Acceptance: a whole-review finding reopens only its chapter for one recorded re-review of the
-      edited pages; a deck edit is carried back to the skeleton (or refused at step 6); `round` starts
-      a new loop after a finished one, or its refusal names the command; test-manage with counts.
-
 188. **`claims` reads `안 씀:` for no_figure and only ids in `글감:` lines; writers get item paths**
-    - Why: same run (runner report, unverified in code): `claims` flags no_figure on a page whose only
+    - Why: 2026-12-03 end-to-end run (~/example/clean34; runner report, unverified in code): `claims` flags no_figure on a page whose only
       figures are listed `안 씀:`, and reads free text in a `글감:` line as unknown ids. Writers holding
       Read only could not list NFD-named folders; Write made an NFC twin of `선정.md`.
     - Acceptance: reproduce both in test-manage first; fix; SKILL.md step 3 says the coordinator hands
       each writer its item file paths.
 
-189. **portfolio full check fails three ways**
+189. **portfolio tests fail on a machine with no soffice / other filesystem**
     - Why: 2026-12-03 full check (3 runs, tmp/maintain/report.md), fails every run: (a)
       `python3 portfolio/scripts/test_office_render.py` crashes with AttributeError 'NoneType' object
       has no attribute 'parent' when no soffice is installed (cause unverified); (b) test-manage.mjs
       "NFD names: 확정사실 and 선정 are read, layout lists them present, scaffold does not write an NFC
-      twin"; (c) portfolio:deck-builder SKILL.md 246 lines (>200, check-skeleton). User: "portfolio ->
-      이건 정리만해서줘".
-    - Acceptance: the three commands pass or report clean; counts reported.
+      twin". Both pass on the main machine (2026-12-03: office_render all passed, manage 182/0), so
+      environment-dependent. (c) deck-builder SKILL.md >200 lines: fixed 2026-12-03 (196).
+    - Acceptance: both pass, or skip with a reason, where soffice is absent; counts reported.
 
 154. **resume `render` lists the short-tail paragraphs to cut for a line saved**
     - Why: 2026-11-17, resume `render` gave only `over_lines` (36); the 8 lines cut by hand were all
