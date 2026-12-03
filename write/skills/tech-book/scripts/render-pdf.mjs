@@ -220,7 +220,10 @@ export function render(bookDir, env = process.env) {
   rmSync(pdf, { force: true }); // a stale book.pdf must not read as success
   const r = spawnSync(browser, ['--headless', '--no-sandbox', '--disable-gpu', '--allow-file-access-from-files',
     '--no-pdf-header-footer', `--print-to-pdf=${pdf}`, pathToFileURL(html).href], { encoding: 'utf8', timeout: 180000 });
-  if (r.status !== 0 || !existsSync(pdf))
+  // Chrome can write the PDF, then hang in shutdown until its teardown watchdog kills it non-zero: a printed
+  // %PDF file is the success test, not the exit status.
+  const printed = existsSync(pdf) && statSync(pdf).size > 0 && readFileSync(pdf).subarray(0, 4).toString() === '%PDF';
+  if (!printed && (r.status !== 0 || !existsSync(pdf)))
     return { code: 1, msg: `print failed (${browser}): ${(r.stderr || r.error?.message || '').trim().slice(-400)}${warn}` };
   return { code: warn ? 3 : 0, msg: `book.pdf: ${pdf} (${files.length} chapters, ${browser})${warn ? ' — PARTIAL' : ''}${warn}` };
 }
