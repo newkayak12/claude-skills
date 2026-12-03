@@ -22,14 +22,18 @@ order under "teams plugin bugs".
 
 ### portfolio flow — own session (design: `_repo/docs/plans/2026-10-30-portfolio-flow.md`)
 
-183. **portfolio manage: one clean end-to-end check, and the gaps the rewrite run showed**
-   - 2026-12-03 full check (3 runs, tmp/maintain/report.md), fails every run: (a) `python3 portfolio/scripts/test_office_render.py` crashes with AttributeError 'NoneType' object has no attribute 'parent' when no soffice is installed (cause unverified); (b) test-manage.mjs "NFD names: 확정사실 and 선정 are read, layout lists them present, scaffold does not write an NFC twin"; (c) portfolio:deck-builder SKILL.md 246 lines (>200, check-skeleton). User: "portfolio -> 이건 정리만해서줘".
-    - Rewrite shipped 2026-12-02 (`a508eb53`): SKILL.md 24.6KB/250 → 17.2KB/198, detail moved to
-      `references/principles.md` § Select/Draft detail; one real chapter run (clean copy) closed on a
-      clean third review, roles followed `history`. Left (seen in that run, older than the rewrite):
-      step 2 `fail` does not stop step 3; step 3 can pass after one chapter; roles.md format lives only
-      in the engine comment; "the rules below" undefined without 판정기준.md; writer subagents' tools
-      unstated (one edited with Python); `selection` calls a B item "grade-A lead item".
+183. **portfolio manage: the end-to-end run's defects — figures, reopen after whole review, second loop**
+    - 2026-12-03 full check (3 runs, tmp/maintain/report.md), fails every run: (a) `python3 portfolio/scripts/test_office_render.py` crashes with AttributeError 'NoneType' object has no attribute 'parent' when no soffice is installed (cause unverified); (b) test-manage.mjs "NFD names: 확정사실 and 선정 are read, layout lists them present, scaffold does not write an NFC twin"; (c) portfolio:deck-builder SKILL.md 246 lines (>200, check-skeleton). User: "portfolio -> 이건 정리만해서줘".
+    - 2026-12-02 `9ce84c2a`: step 2 fail blocks step 3 (`step` and `round --input`), step 3 needs every
+      page in a closed chapter, roles.md format, rubric fallback, writer tools, `selection` message.
+    - 2026-12-03 end-to-end run (~/example/clean34, opus judge: partly met). Skill defects, ranked:
+      1) no figure gate — every figure slot `!drop`, appendix 24–31 near-empty, write:diagram never
+      run, yet check/verify-build pass; 2) render-review let the reviewer exempt empty frames as
+      "known" and judged the empty appendix "없음"; 3) no path back after step 3 — whole-review
+      findings (R4 double count, R12 stale 11/18 wording) and deck-only fixes never reach the skeleton
+      (sync/verify-build drift); 4) `round` refuses both n=2 and n=1 after a finished n=1 loop;
+      5) `claims` ignores `안 씀:` for no_figure and reads free text in `글감:` lines as ids
+      (runner report, unverified); 6) writers get item paths, not dirs (NFD names unlistable by Read).
     - Why: 2026-11-26~12-01 session (template-read `roles`, chapter write/review split, `chapter-review`
       gate, roles history/over shipped `78e82a67`…`051a3877`). User: "너무 모든걸 다하고 완벽할 수
       없어서 적당히". manage SKILL.md is 250 lines / 23KB with dated reason brackets.
