@@ -28,6 +28,7 @@ const onlyShared = (tree: any) => {
   const walk = (n: any): void => {
     if (Array.isArray(n)) return n.forEach(walk)
     if (n === null || typeof n !== 'object') return
+    if (n.type === 'engine') return
     if (typeof n.type === 'string') types.add(n.type)
     walk(n.children)
   }
@@ -73,7 +74,7 @@ function world(on: On, files: File[], opts: { surfaces?: readonly Surface[]; lan
     seen.panes.delete(e.id)
     return { value: undefined } as never
   })
-  on('ui.focus', () => ({ value: {} }) as never)
+  on('ui.focus', { plugin: '*' } as never, () => ({ value: {} }) as never)
   on('ui.render', (_$, e) => (e.component === 'AbovePrompt' ? { type: 'Text', children: ['engine band'] } : undefined) as never)
   on('ui.panes', () =>({ value: [...seen.panes].map(id => ({ id, title: 'Brainstorming', isPlaced: true })) }) as never)
   return seen

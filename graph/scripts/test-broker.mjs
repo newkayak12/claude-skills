@@ -11,7 +11,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, appendFileSync, readFileSync, rmSync, utimesSync, chmodSync, readdirSync, statSync, cpSync, existsSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, appendFileSync, readFileSync, rmSync, utimesSync, chmodSync, readdirSync, statSync, cpSync, existsSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -2986,7 +2986,7 @@ test('the builtin codex vendor resolves to harness/engine/codex-exec-adapter.mjs
 });
 
 test('without a sibling harness/ directory the builtin codex vendor falls back to graph/adapters, and says so', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'graph-alone-'));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'graph-alone-')));
   const cwd = repo();
   try {
     cpSync(resolve(dirname(BROKER), '..'), join(root, 'graph'), { recursive: true, filter: (src) => !src.includes('node_modules') });

@@ -63,7 +63,7 @@ test('Codex registers the same Skill gate without Claude modules', () => {
   const config = JSON.parse(readFileSync(path('../hooks/codex.json'), 'utf8'));
   assert.equal(config.modules, undefined);
   assert.match(config.hooks.PreToolUse[0].matcher, /graph_open/);
-  assert.match(config.hooks.PreToolUse[0].hooks[0].command, /node \$\{PLUGIN_ROOT\}\/hooks\/node-gate\.mjs/);
+  assert.match(config.hooks.PreToolUse[0].hooks[0].command, /node "\$\{PLUGIN_ROOT\}\/hooks\/node-gate\.mjs"/);
 });
 
 test('the broker marks its worker spawn', () => {
@@ -207,7 +207,7 @@ test('hooks.json and codex.json each gain a write-check entry after the Skill en
   assert.equal(codex.length, 2);
   assert.equal(codex[0].matcher, 'Skill|mcp__.*__(graph_open|tm_open|tm_run)');
   assert.equal(codex[1].matcher, 'Write|Edit|MultiEdit|NotebookEdit|apply_patch|Bash');
-  assert.match(codex[1].hooks[0].command, /node \$\{PLUGIN_ROOT\}\/hooks\/node-gate\.mjs/);
+  assert.match(codex[1].hooks[0].command, /node "\$\{PLUGIN_ROOT\}\/hooks\/node-gate\.mjs"/);
   assert.ok(!raw.includes('modules'));
 });
 
