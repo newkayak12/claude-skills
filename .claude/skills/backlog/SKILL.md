@@ -22,8 +22,9 @@ Rule it serves: `.claude/rules/backlog.md` (what goes on, card shape, Sprint loo
 3. **Nothing private, no secrets.** The backlog is public.
 4. **Commit only the backlog:** `git add _repo/docs/backlog.md`, message `backlog: <card N, what>`.
 5. **Push:** `git pull --rebase` then `git push` to main's upstream (`git rev-parse --abbrev-ref
-   main@{upstream}` — the remote may not be `origin`). Refused because a teams task is open →
-   leave it committed, say so, push when the task closes.
+   main@{upstream}` — the remote may not be `origin`). A backlog-only push goes through with a
+   teams task open. Refused (a commit beyond the backlog, or no upstream) → leave it committed,
+   say so, push when the task closes.
 6. Go back to what you were doing.
 
 ## Output Template
@@ -38,7 +39,7 @@ commit <sha>; pushed | held (teams task <key> open)
 | Claude | You |
 |---|---|
 | Writes the card the moment it comes up, in your words, commits and pushes | Say what to fix; say "닫아" to close one |
-| Holds the push while a teams task is open and says so | — |
+| Holds the push only when it carries more than the backlog while a teams task is open, and says so | — |
 
 ## Related Skills
 

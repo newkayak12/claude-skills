@@ -112,6 +112,9 @@ Report the counts you saw; "tests pass" without a number is not a check.
    report, until `tm_clean`. So the batch bump comes after the Sprint's task closes (the
    person's approval comes before `tm_open`; see `repo.md`). Codex and a plain terminal get the
    same push hold from git: `git config core.hooksPath _repo/hooks` once per clone. `--no-verify` and bump scripts run outside Claude Code are not covered.
+   A push whose every commit touches only `_repo/docs/backlog.md` is exempt (the hook checks
+   upstream..HEAD, pre-push the ranges git sends); any other file, a merge, a new or deleted
+   branch, no upstream or an unparsed push form keeps the hold.
 3. No containers, volumes, or background processes you started are left running.
 4. `tmp/` holds nothing you are done with.
 5. Nothing new at the top level that is not a plugin.
