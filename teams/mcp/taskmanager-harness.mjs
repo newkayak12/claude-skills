@@ -17,7 +17,7 @@ import { ensureWorktree, excludeMarkers, git, mergeHarnessRun, noDriver, recordH
 import { graphMcpServer } from './nodelaunch.mjs';
 import { parkCapacity } from './capacity-reset.mjs';
 import { recordFailureKind } from './failure-kind.mjs';
-import { reserveSpawn, respawnDriver, spawning } from './taskmanager-claims.mjs';
+import { reserveSpawn, respawnDriver, routingFacts, spawning } from './taskmanager-claims.mjs';
 
 // ---------- size S on the development harness (S1/S1a) ----------
 
@@ -518,12 +518,18 @@ function fallbackProviders(run) {
   } catch { return null; }
 }
 
+function graphRoutingFacts(run) {
+  if (run?.route !== 'graph') return {};
+  try { return routingFacts(JSON.parse(readFileSync(graphRunPath(run.cwd, run.run_id), 'utf8'))); } catch { return {}; }
+}
+
 function harnessInfo(task) {
   const h = task.harness_run;
   const providers = fallbackProviders(h.run);
   return {
     route: h.route || null, run: h.run || null, report_path: h.report_path, pointer: h.pointer,
     ...(providers ? { providers } : {}),
+    ...graphRoutingFacts(h.run),
     ...(h.driver ? { driver: { ...h.driver, alive: driverAlive(h.driver) } } : {}),
     ...(h.waiting_capacity ? { waiting_capacity: h.waiting_capacity } : {}),
     ...(h.refused_pointer ? { refused_pointer: h.refused_pointer } : {}),
@@ -593,6 +599,7 @@ function toolNextSRun(task) {
   if (driver) out.driver = { pid: driver.pid, alive: driverAlive(driver), log: driver.log, ...((driver.restarts || []).length ? { restarts: driver.restarts.length } : {}) };
   if (s.waiting_capacity) out.waiting_capacity = s.waiting_capacity;
   if (s.stalled_since) out.stalled_since = s.stalled_since;
+  Object.assign(out, routingFacts(run));
   if (cs.state !== 'running') {
     out.nodes = run ? run.nodes.filter((x) => x.result).map((x) => ({
       node_id: x.node_id,

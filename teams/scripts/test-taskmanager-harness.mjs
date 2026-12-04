@@ -37,6 +37,40 @@ test('readOwnWrites is null when the ledger does not exist', () => {
   assert.equal(mod.readOwnWrites('/nonexistent-cwd-for-test', 'R1'), null);
 });
 
+// ---- card 169 P3: the harness views show why a vendor was passed over ----
+
+const BWRAP = 'bwrap: loopback: Failed RTM_NEWADDR';
+const C2 = `sandbox-start: ${BWRAP}: Operation not permitted (tried: read-only, danger-full-access)`;
+const ROUTING = { outcome: 'vendor-failure', attempts: [{ vendor: 'codex', reason: BWRAP }], cause: BWRAP };
+
+function withGraphRun(run, fn) {
+  const cwd = mkdtempSync(join(tmpdir(), 'p3-harness-'));
+  try {
+    mkdirSync(join(cwd, '.harness-run', 'broker', 'runs'), { recursive: true });
+    writeFileSync(join(cwd, '.harness-run', 'broker', 'runs', 'g1.json'), JSON.stringify({ run_id: 'g1', cwd, ...run }));
+    return fn(cwd);
+  } finally { rmSync(cwd, { recursive: true, force: true }); }
+}
+const harnessTask = (cwd) => ({ run_id: 'abcdef12-0000-4000-8000-000000000000', harness_run: { cwd, run: { route: 'graph', run_id: 'g1', cwd }, report_path: '/t/r.md', pointer: '/t/p.json' } });
+
+test('harnessInfo shows the graph run\'s unavailable_vendors and blocked-node cause (F2-AC-13)', () => withGraphRun(
+  { unavailable_vendors: { codex: C2 }, nodes: [{ node_id: 'plan:1', stage: 'plan', state: 'pending', routing: ROUTING }] },
+  (cwd) => {
+    const info = mod.harnessInfo(harnessTask(cwd));
+    assert.equal(info.unavailable_vendors.codex, C2);
+    assert.deepEqual(info.blocked_nodes, [{ node_id: 'plan:1', cause: BWRAP }]);
+    assert.match(JSON.stringify(info), /bwrap: loopback: Failed RTM_NEWADDR/);
+  },
+));
+
+test('harnessInfo of a run with no exclusion and no routing.cause has no new keys (AC-2)', () => withGraphRun(
+  { nodes: [{ node_id: 'plan:1', stage: 'plan', state: 'pending' }] },
+  (cwd) => {
+    const info = mod.harnessInfo(harnessTask(cwd));
+    assert.equal('unavailable_vendors' in info || 'blocked_nodes' in info, false);
+  },
+));
+
 // Plugin layouts: A = installed, no graph/ (the E-e72bc9d0 layout); B = dev checkout with graph/mcp/broker.mjs.
 function withLayout(kind, fn) {
   const saved = process.env.CLAUDE_PLUGIN_ROOT;

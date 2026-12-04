@@ -23,7 +23,7 @@ import { reopenGoalGate } from './broker-independence.mjs';
 import { finish, verdict } from './taskmanager-finish.mjs';
 import { harnessInfo, openHarnessRun, serviceHarnessRun, spawnHarnessDriver, toolNextHarness } from './taskmanager-harness.mjs';
 import { knownIds, retryAreas, retryPackage, retryShape, shapeAnalysis, shapeFeedback } from './taskmanager-plan.mjs';
-import { readIntent, respawnDriver, toolNext } from './taskmanager-claims.mjs';
+import { readIntent, respawnDriver, routingFacts, toolNext } from './taskmanager-claims.mjs';
 
 function toolEvents(a) {
   const task = mustFindTask(a);
@@ -1040,7 +1040,7 @@ function retryNode(task, a, ctx) {
   // Clears every waiting child (or just package_id's, or task.s_run for a size-S task) and
   // respawns its driver - none of that counts against driver_restarts.
   if (a.reset_capacity === true) {
-    const resumed = clearCapacity(task, a.package_id != null ? String(a.package_id) : null);
+    const resumed = clearCapacity(task, a.package_id != null ? String(a.package_id) : null, { exclusions: true });
     saveRun(task);
     record(task, { event: 'tm_reset_capacity', task_id: task.run_id, resumed });
     return { task_id: task.run_id, retried: resumed.length > 0, resumed, reason: resumed.length ? '' : 'nothing in this task is waiting on provider capacity' };
@@ -1310,7 +1310,8 @@ function toolStatus(a) {
       s_run: { cwd: task.s_run.cwd, run_id: task.s_run.run_id,
         ...(task.s_run.driver ? { driver: { ...task.s_run.driver, alive: driverAlive(task.s_run.driver) } } : {}),
         ...(task.s_run.waiting_capacity ? { waiting_capacity: task.s_run.waiting_capacity } : {}),
-        ...(task.s_run.stalled_since ? { stalled_since: task.s_run.stalled_since } : {}) },
+        ...(task.s_run.stalled_since ? { stalled_since: task.s_run.stalled_since } : {}),
+        ...routingFacts(run) },
       packages: [],
       cards: cardsStatus(task),
       ...costFields,
@@ -1359,6 +1360,7 @@ function toolStatus(a) {
     nodes: task.nodes.filter((n) => (a.node_id ? n.node_id === a.node_id : true)).map((n) => (n.state === 'pending' || n.state === 'running'
       ? { node_id: n.node_id, stage: n.stage, state: n.state, deps: n.deps, after: n.after || [],
           ...(n.child ? { child: { ...n.child, ...(n.child.driver ? { driver: { ...n.child.driver, alive: driverAlive(n.child.driver) } } : {}) } } : {}),
+          ...(n.child ? routingFacts(loadRun(n.child.cwd, n.child.run_id)) : {}),
           ...(n.stage === 'dispatch' && n.state === 'running' && !n.child ? { opening: true } : {}) }
       : verdict(task, n))),
     daemon: task.daemon ? { pid: task.daemon.pid, alive: driverAlive(task.daemon), log: task.daemon.log, stderr: task.daemon.stderr, spawn_count: task.daemon.spawn_count, restarts: task.daemon.restarts || 0, exhausted: !!task.daemon.exhausted, stderr_tail: driverStderrTail(task.daemon) } : null,

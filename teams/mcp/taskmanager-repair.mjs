@@ -9,7 +9,7 @@ import { existsSync } from 'node:fs';
 import { PACKAGE_CHAIN, bullets } from './taskmanager-stages.mjs';
 import { integrationTrees, noDriver, packageOf } from './taskmanager-worktree.mjs';
 import { escalateRepeated, escalationOutcome, nextPackageAttempt, replanPlanning, retryAreas, retryPackage, retryShape, shapeFeedback, stopPackage, touchesOverlap } from './taskmanager-plan.mjs';
-import { nextSpawnAttempt, spawnChildDriver } from './taskmanager-drivers.mjs';
+import { killDriver, nextSpawnAttempt, spawnChildDriver } from './taskmanager-drivers.mjs';
 import { respawnDriver } from './taskmanager-claims.mjs';
 import { capacityWait } from './capacity-reset.mjs';
 import { spawnHarnessDriver } from './taskmanager-harness.mjs';
@@ -481,10 +481,15 @@ function reopenCapacity(child) {
   if (!run || !(run.routing_blocked_capacity || Object.keys(run.unavailable_vendors || {}).length)) return;
   run.unavailable_vendors = {};
   run.capacity_epoch = (run.capacity_epoch || 0) + 1;
-  for (const x of run.nodes) if (x.state === 'pending' && !x.ticket) delete x.assignment;
+  for (const x of run.nodes) if (x.state === 'pending' && !x.ticket) { delete x.assignment; delete x.routing; }
   // Assigned, not deleted: saveRun merges onto the file, and a missing key keeps the file's value.
   run.routing_blocked = false; run.routing_blocked_capacity = null;
   saveRun(run);
+}
+
+function hasExclusion(child) {
+  const run = loadRun(child.cwd, child.run_id);
+  return Boolean(run && Object.keys(run.unavailable_vendors || {}).length);
 }
 
 // What a cleared park leaves behind, so the next park of the same wait carries first_since and parks.
@@ -493,7 +498,10 @@ const lastPark = (w) => ({ reason: w.reason, first_since: w.first_since ?? w.sin
 // Clears a parked-on-capacity driver (every waiting child, or one package's, or the s_run)
 // and respawns it on the same run_id - none of it counts against driver_restarts. Shared by
 // tm_retry({reset_capacity:true}) and the daemon's own autoResumeCapacity.
-export function clearCapacity(task, packageId) {
+// opts.exclusions also visits a running child with no park whose run lost a vendor to
+// unavailable_vendors: only tm_retry({reset_capacity}) passes it, never the daemon's own resume,
+// so a host that still fails cannot loop respawns.
+export function clearCapacity(task, packageId, opts = {}) {
   const resumed = [];
   const a = { package_id: packageId };
     const h = task.harness_run;
@@ -514,11 +522,20 @@ export function clearCapacity(task, packageId) {
       resumed.push('S');
     }
     for (const n of task.nodes) {
-      if (n.stage !== 'dispatch' || n.state !== 'running' || !n.child || !n.child.waiting_capacity) continue;
+      if (n.stage !== 'dispatch' || n.state !== 'running' || !n.child) continue;
+      const excluded = !n.child.waiting_capacity && opts.exclusions === true && hasExclusion(n.child);
+      if (!n.child.waiting_capacity && !excluded) continue;
       if (a.package_id && n.subgoal_id !== String(a.package_id)) continue;
-      record(task, { event: 'child_driver_capacity_cleared', task_id: task.run_id, node_id: n.node_id, was: n.child.waiting_capacity });
-      n.child.last_capacity = lastPark(n.child.waiting_capacity);
-      delete n.child.waiting_capacity;
+      if (excluded) {
+        const run = loadRun(n.child.cwd, n.child.run_id);
+        record(task, { event: 'child_driver_exclusion_cleared', task_id: task.run_id, node_id: n.node_id, was: run.unavailable_vendors });
+        // A live driver holds the old broker's probe cache: it goes, the respawn starts clean.
+        if (!noDriver()) killDriver(n.child.driver);
+      } else {
+        record(task, { event: 'child_driver_capacity_cleared', task_id: task.run_id, node_id: n.node_id, was: n.child.waiting_capacity });
+        n.child.last_capacity = lastPark(n.child.waiting_capacity);
+        delete n.child.waiting_capacity;
+      }
       reopenCapacity(n.child);
       if (!noDriver()) {
         const restarts = (n.child.driver && n.child.driver.restarts) || [];

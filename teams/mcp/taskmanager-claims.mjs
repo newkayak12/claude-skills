@@ -696,6 +696,8 @@ function toolNext(a) {
   const children = task.nodes.filter((n) => n.stage === 'dispatch' && n.state === 'running' && n.child).map((n) => {
     const child = loadRun(n.child.cwd, n.child.run_id);
     const childState = child ? runState(child).state : 'missing';
+    const facts = routingFacts(child);
+    const cause = routingCause(facts);
     const driver = n.child.driver || null;
     const alive = driverAlive(driver);
     const waiting = n.child.waiting_capacity || null;
@@ -703,7 +705,7 @@ function toolNext(a) {
     const restarts = (driver && driver.restarts) || [];
     const fold = `tm_submit({task_id, node_id: "${n.node_id}"})`;
     let next;
-    if (childState !== 'running') next = fold;
+    if (childState !== 'running') next = cause ? `its run is ${childState} on: ${cause}; ${fold} folds it` : fold;
     else if (!driver) next = `team_next({run_id: "${n.child.run_id}", cwd: "${n.child.cwd}"}) and drive it; tm_submit this node when complete`;
     else if (waiting) next = `waiting on provider capacity (${waiting.reason.slice(0, 160)}); tell the user the reset time and stop. tm_retry({task_id, package_id: "${n.subgoal_id}", reset_capacity:true}) resumes it`;
     else if (alive && stalled) next = `its driver process (pid ${driver.pid}) is alive but has made no progress since ${new Date(stalled).toISOString()} (stall_minutes); poll tm_next - past 3x stall_minutes it is killed and respawned on its own`;
@@ -719,6 +721,7 @@ function toolNext(a) {
       ...(driver ? { driver: { pid: driver.pid, alive, log: driver.log, ...(restarts.length ? { restarts: restarts.length } : {}) } } : {}),
       ...(waiting ? { waiting_capacity: waiting } : {}),
       ...(stalled ? { stalled_since: stalled } : {}),
+      ...facts,
       next,
     };
   });
@@ -732,6 +735,27 @@ function toolNext(a) {
     children: [...children, ...opening],
     ...(daemonExhaustedNext(task) ? { next: daemonExhaustedNext(task) } : {}),
   };
+}
+
+// Why a run's vendors were passed over: the run-wide exclusion (unavailable_vendors, vendor ->
+// cause string) and each node's own routing.cause. Both keys are absent when empty, so a run
+// that never lost a vendor renders as before. Shared by tm_next, tm_status and the harness views.
+export function routingFacts(run) {
+  const uv = run && run.unavailable_vendors && typeof run.unavailable_vendors === 'object' ? run.unavailable_vendors : {};
+  const blocked = ((run && run.nodes) || [])
+    .filter((n) => n && n.routing && n.routing.cause)
+    .map((n) => ({ node_id: n.node_id, cause: String(n.routing.cause) }));
+  return {
+    ...(Object.keys(uv).length ? { unavailable_vendors: uv } : {}),
+    ...(blocked.length ? { blocked_nodes: blocked } : {}),
+  };
+}
+
+// The one line a `next` text quotes: the first node's cause, else the first excluded vendor's.
+export function routingCause(facts) {
+  if (facts.blocked_nodes) return facts.blocked_nodes[0].cause;
+  if (facts.unavailable_vendors) return Object.values(facts.unavailable_vendors).map(String)[0] || '';
+  return '';
 }
 
 // At-least-once delivery, this layer's own copy of broker.mjs's idempotentSubmit (same reasoning:
