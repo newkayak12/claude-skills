@@ -6,9 +6,8 @@ import { test, expect } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
 import { cells, draw, frame } from './demo-frames.ts'
-import { language, memoryStore, onlyShared, sessionAt, SURFACES } from './testkit.ts'
+import { language, memoryStore, NOW, onlyShared, SEED, sessionAt, SURFACES } from './testkit.ts'
 
-const NOW = Date.parse('2026-11-12T09:00:00Z')
 const WIDTHS = [190, 110, 30] as const
 
 const SCENARIOS = [
@@ -17,27 +16,6 @@ const SCENARIOS = [
   { name: 'triggers-en', lang: 'English', tab: 'tab-triggers' },
   { name: 'failures-en', lang: 'English', tab: 'tab-failures' },
 ] as const
-
-const bug = (n: number) => ({
-  ts: NOW - 1000 * n, day: `2026-11-${String(12 - Math.min(n, 3)).padStart(2, '0')}`, kind: 'bug', reason: 'mcp_error', plugin: 'teams', tool: 'tm_open',
-  session: 's', local: {},
-})
-const FAILURES = [
-  ...[1, 1, 2, 2, 3, 3, 3].map(bug),
-  { ts: NOW - 5000, day: '2026-11-11', kind: 'outcome', reason: 'goal_failed', session: 's', local: { path: '/work/demo-app' } },
-  { ts: NOW - 6000, day: '2026-11-11', kind: 'outcome', reason: 'subgoal_failed', session: 's', local: { path: '/work/demo-app' } },
-  { ts: NOW - 7000, day: '2026-11-10', kind: 'bug', reason: 'is_error', plugin: 'develop', skill: 'clean-code', session: 's', local: { text: 'demo error text' } },
-  { ts: NOW - 9000, day: '2026-11-02', kind: 'outcome', reason: 'goal_failed', session: 's', local: { slug: 'demo-run' } },
-]
-const SEED = {
-  'trophy.unlocked': { 'first-blood': '2026-11-09', 'first-develop': '2026-11-09', 'first-think': '2026-11-10', 'first-write': '2026-11-10', 'first-agents': '2026-11-10' },
-  'trophy.uses': [
-    ['think:grill', 'think'], ['think:brainstorming', 'think'], ['develop:clean-code', 'develop'], ['develop:sql-pro', 'develop'],
-    ['write:adr', 'write'], ['agents:use-codex', 'agents'],
-  ].map(([skill, plugin], i) => ({ skill, plugin, day: '2026-11-10', session: 's', ts: i + 1 })),
-  'trophy.triggers': { '2026-11-10': { 'think:brainstorming': { hit: 2, miss: 4, unmatched: 0 }, 'develop:clean-code': { hit: 3, miss: 1, unmatched: 1 } } },
-  'trophy.failures': FAILURES,
-}
 
 const bottom = (on: On) => {
   on('session.start', (_$, e) => ({ cwd: e.cwd }))
@@ -66,8 +44,9 @@ for (const scenario of SCENARIOS) {
         if (scenario.tab) await ui.press({ key: scenario.tab })
 
         const tree: any = await ui.drawn()
-        onlyShared(tree, scenario.tab ? [] : ['Svg', 'Raster'])
-        const lines = frame(tree, 'Achievements', width)
+        const carries = scenario.tab || surface === 'terminal' ? [] : ['Svg']
+        onlyShared(tree, carries)
+        const lines = frame(tree, 'Achievements', width, carries)
 
         for (const l of lines) expect(cells(l)).toBeLessThanOrEqual(width)
         // the drawn tree carries no keys: the tab Buttons are found by their labels

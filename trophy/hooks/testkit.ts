@@ -57,3 +57,26 @@ export const sessionAt = (on: On, now = Date.parse('2026-10-07T09:00:00Z'), id =
   on('session.surfaces', () => ({ value: session.surfaces }) as never)
   return session
 }
+
+// Fictional store the render tests share (emoji achievement titles, failures, triggers).
+export const NOW = Date.parse('2026-11-12T09:00:00Z')
+const bug = (n: number) => ({
+  ts: NOW - 1000 * n, day: `2026-11-${String(12 - Math.min(n, 3)).padStart(2, '0')}`, kind: 'bug', reason: 'mcp_error', plugin: 'teams', tool: 'tm_open',
+  session: 's', local: {},
+})
+export const FAILURES = [
+  ...[1, 1, 2, 2, 3, 3, 3].map(bug),
+  { ts: NOW - 5000, day: '2026-11-11', kind: 'outcome', reason: 'goal_failed', session: 's', local: { path: '/work/demo-app' } },
+  { ts: NOW - 6000, day: '2026-11-11', kind: 'outcome', reason: 'subgoal_failed', session: 's', local: { path: '/work/demo-app' } },
+  { ts: NOW - 7000, day: '2026-11-10', kind: 'bug', reason: 'is_error', plugin: 'develop', skill: 'clean-code', session: 's', local: { text: 'demo error text' } },
+  { ts: NOW - 9000, day: '2026-11-02', kind: 'outcome', reason: 'goal_failed', session: 's', local: { slug: 'demo-run' } },
+]
+export const SEED = {
+  'trophy.unlocked': { 'first-blood': '2026-11-09', 'first-develop': '2026-11-09', 'first-think': '2026-11-10', 'first-write': '2026-11-10', 'first-agents': '2026-11-10' },
+  'trophy.uses': [
+    ['think:grill', 'think'], ['think:brainstorming', 'think'], ['develop:clean-code', 'develop'], ['develop:sql-pro', 'develop'],
+    ['write:adr', 'write'], ['agents:use-codex', 'agents'],
+  ].map(([skill, plugin], i) => ({ skill, plugin, day: '2026-11-10', session: 's', ts: i + 1 })),
+  'trophy.triggers': { '2026-11-10': { 'think:brainstorming': { hit: 2, miss: 4, unmatched: 0 }, 'develop:clean-code': { hit: 3, miss: 1, unmatched: 1 } } },
+  'trophy.failures': FAILURES,
+}

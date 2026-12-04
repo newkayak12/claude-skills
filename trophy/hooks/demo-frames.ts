@@ -5,21 +5,19 @@
 // left), extended for what the teams pane draws: nested boxes, margins, gaps, `space-between`, `flex-end`, `flexWrap`,
 // `height` and a Text that wraps. Widths are display cells (a Hangul or emoji glyph takes two), as a terminal shows them.
 // Fictional data only.
+import { cells } from './trophy-chart.ts'
+
 type Node = { type?: string; props?: Record<string, any>; children?: (Node | string)[] }
 
 const chars = (s: string) => Array.from(s)
 
-// Display cells of a line: wide (CJK, emoji) glyphs take two, combining marks none.
-export const cells = (s: string): number =>
-  chars(s).reduce((n, c) => {
-    const p = c.codePointAt(0)!
-    if (p === 0x200d || (p >= 0x300 && p <= 0x36f) || (p >= 0xfe00 && p <= 0xfe0f)) return n
-    const wide = (p >= 0x1100 && p <= 0x115f) || (p >= 0x2e80 && p <= 0xa4cf) || (p >= 0xac00 && p <= 0xd7a3) || (p >= 0xf900 && p <= 0xfaff) ||
-      (p >= 0xfe30 && p <= 0xfe6f) || (p >= 0xff00 && p <= 0xff60) || (p >= 0xffe0 && p <= 0xffe6) || (p >= 0x1f300 && p <= 0x1faff)
-    return n + (wide ? 2 : 1)
-  }, 0)
-
+// The mod's own width rule, shared so the double and the mod count a glyph alike.
+export { cells }
 const len = cells
+
+// Rich nodes the surface being drawn carries; the host draws them as an image, not cells. Any other rich node throws.
+let carried: readonly string[] = []
+const RICH = ['Svg', 'Raster', 'Image']
 
 // how many glyphs of `c` fit in `w` cells, never splitting a glyph
 const fitCount = (c: string[], w: number): number => {
@@ -104,8 +102,10 @@ function content(n: Node | string, cols: number, stretch = false): string[] {
   if (typeof n === 'string') return wrapText(n, cols)
   if (n.type !== 'Text' && n.type !== 'Button' && n.type !== 'Input' &&
     (n.props?.borderStyle || ['padding', 'paddingX', 'paddingY', 'paddingLeft', 'paddingRight', 'paddingTop', 'paddingBottom'].some(k => num(n.props?.[k]) > 0))) return boxed(n, cols, stretch)
-  if (n.type === 'Svg') return [fit(`[svg] ${String(n.props?.alt ?? '')}`, cols)]
-  if (n.type === 'Raster') return Array.from({ length: num(n.props?.rows) }, () => '▒'.repeat(num(n.props?.columns)))
+  if (RICH.includes(String(n.type))) {
+    if (!carried.includes(String(n.type))) throw new Error(`demo-frames: ${n.type} drawn on a surface that does not carry it`)
+    return []
+  }
   if (n.type === 'Text') return n.props?.wrap === 'truncate-end' || n.props?.wrap === 'truncate' ? [fit(textOf(n), cols)] : wrapText(textOf(n), cols)
   if (n.type === 'Button' || n.type === 'Input') return [fit(textOf(n), cols)]
   const kids = (n.children ?? []).filter(k => k !== '' && k !== undefined && k !== null)
@@ -170,13 +170,19 @@ function wrapRow(kids: (Node | string)[], blocks: string[][], widths: number[], 
 }
 
 // The lines as laid out, not clipped: a line wider than `cols` stays wider, so a test can see it.
-export function draw(n: Node | string, cols: number): string[] {
-  return block(n, cols)
+// `carries` names the rich node types (Svg, Raster, Image) the surface has; they take no text rows. Any other rich node throws.
+export function draw(n: Node | string, cols: number, carries: readonly string[] = []): string[] {
+  carried = carries
+  try {
+    return block(n, cols)
+  } finally {
+    carried = []
+  }
 }
 
 // The frame a pane sits in: a rounded border, body width = cols - 4.
-export function frame(tree: Node, title: string, cols: number): string[] {
-  const body = draw(tree, cols - 4)
+export function frame(tree: Node, title: string, cols: number, carries: readonly string[] = []): string[] {
+  const body = draw(tree, cols - 4, carries)
   const top = `╭─ ${title} ${'─'.repeat(Math.max(0, cols - len(title) - 5))}╮`
   return [top, ...body.map(l => `│ ${l}${' '.repeat(Math.max(0, cols - 4 - len(l)))} │`), `╰${'─'.repeat(cols - 2)}╯`]
 }

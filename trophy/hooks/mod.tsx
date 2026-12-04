@@ -38,7 +38,7 @@ import {
   rowDetail, rowMeta, rowTitle, targetOf,
 } from './failures.ts'
 import type { Entry } from './failures.ts'
-import { chartKind, failureDays, meter, sparkGlyphs, trophyModel, trophyRaster, trophySvg } from './trophy-chart.ts'
+import { cells as displayCells, failureDays, meter, sparkGlyphs, trophyModel, trophySvg } from './trophy-chart.ts'
 
 const active = atom({ plugin: 'trophy', key: 'active' } as const, false)
 const turnMatched = atom({ plugin: 'trophy', key: 'turnMatched' } as const, [] as string[])
@@ -68,14 +68,11 @@ const CARD_MS = 8000
 const BAR = 10
 // A column narrower than this (the 30-column dock gives 26) lists unlocked and nearest-to-unlock achievements only.
 const NARROW = 50
-const RASTER_MIN = 40 // the narrowest the terminal's shelf strip is drawn (cells)
 const bars = (n: number, max: number, w: number) => {
   const m = meter(n, max, w)
   return `${'▰'.repeat(m.on)}${'▱'.repeat(m.off)}`
 }
-// display width: Hangul and other wide glyphs take two cells
-const cellsOf = (s: string) => Array.from(s).reduce((n, c) => n + (c.charCodeAt(0) > 0x2e7f ? 2 : 1), 0)
-const padTo = (s: string, w: number) => s + ' '.repeat(Math.max(0, w - cellsOf(s)))
+const padTo = (s: string, w: number) => s + ' '.repeat(Math.max(0, w - displayCells(s)))
 const KIND_KEY = { first_use: 'kindFirst', collect: 'kindCollect', combo: 'kindCombo', streak: 'kindStreak', repeat: 'kindRepeat' } as const
 const PANE = 'trophy'
 const BATCH_PANE = 'trophy-batch'
@@ -772,10 +769,10 @@ export const register: Register = on => {
 
     const uses = ((await $.store.get('trophy.uses')) ?? []) as Use[]
 
-    // Summary card (kind meters, 14-day unlocks, next up) always draws; the Svg or Raster joins it only where the table carries one.
+    // Summary card (kind meters, 14-day glyph spark, next up) always draws; an Svg joins it only where the table carries one. The terminal gets glyphs only: a Raster strip is not drawn there.
     const model = trophyModel(achievements, uses, unlocked, dayOf(await $.clock.now()))
     const mine = model.kinds.map(k => ({ ...k, text: t(KIND_KEY[k.kind]) }))
-    const labelW = Math.max(...mine.map(k => cellsOf(k.text)))
+    const labelW = Math.max(...mine.map(k => displayCells(k.text)))
     const nextAch = model.next === null ? undefined : achievements.find(a => a.id === model.next!.id)
     const summary = (
       <Box key="summary" flexDirection="column" borderStyle="round" borderColor="claude" borderDimColor paddingX={1}>
@@ -795,23 +792,17 @@ export const register: Register = on => {
       </Box>
     )
     type Make = (p: Record<string, unknown>) => { type?: string }
-    const { Svg, Raster } = $.ui.resolve(e) as unknown as { Svg: Make; Raster: Make }
-    const carries = (name: string, make: Make): boolean => {
+    const { Svg } = $.ui.resolve(e) as unknown as { Svg: Make }
+    const carriesSvg = (() => {
       try {
-        return make({ source: '<svg xmlns="http://www.w3.org/2000/svg"/>', alt: '-', key: 'probe', columns: 1, rows: 1, cells: '' }).type === name
+        return Svg({ source: '<svg xmlns="http://www.w3.org/2000/svg"/>', alt: '-', key: 'probe' }).type === 'Svg'
       } catch {
         return false
       }
-    }
-    const inner = Math.max(0, e.props.bodyColumns - 4)
-    const svg = carries('Svg', Svg)
-    const kindOf = chartKind({ Svg: svg ? Svg : undefined, Raster: !svg && carries('Raster', Raster) ? Raster : undefined })
-    let chart = null
-    if (kindOf === 'svg') {
-      chart = <Svg key="shelf" source={trophySvg(model, { say: (key, vars) => fmt(STRINGS[lang$][key as keyof typeof en], vars) }).source} alt={t('chartAlt', { done: model.done, total: model.total })} />
-    } else if (kindOf === 'raster' && !narrow && inner >= RASTER_MIN && (e.props.scroll?.bodyRows ?? Infinity) >= 16) {
-      chart = <Box key="shelf" marginLeft={1}><Raster {...trophyRaster(model, inner)} /></Box>
-    }
+    })()
+    const chart = carriesSvg ? (
+      <Svg key="shelf" source={trophySvg(model, { say: (key, vars) => fmt(STRINGS[lang$][key as keyof typeof en], vars) }).source} alt={t('chartAlt', { done: model.done, total: model.total })} />
+    ) : null
 
     if (narrow) {
       const list = paneList(achievements, uses, unlocked)

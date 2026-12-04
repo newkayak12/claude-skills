@@ -415,9 +415,7 @@ test('150a: the Failures tab Button opens through the same path and counts as as
         expect(all(tree, n => BANNED.includes(n.type))).toEqual([])
         expect(rounds(tree)).toHaveLength(2) // the header and the summary card
         if (surface === 'terminal') {
-          const rasters = richOf(tree, 'Raster')
-          expect(rasters).toHaveLength(1)
-          expect(Number(rasters[0].props.columns)).toBe(columns - 4)
+          expect(richOf(tree, 'Raster')).toEqual([])
           expect(richOf(tree, 'Svg')).toEqual([])
         } else {
           const svgs = richOf(tree, 'Svg')

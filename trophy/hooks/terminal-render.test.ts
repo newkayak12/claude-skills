@@ -1,0 +1,74 @@
+// The Achievements pane on the terminal surface, as the live host draws it (Claude Code 2.1.336 in tmux): glyphs only, never a
+// Raster or Svg strip, and every framed row exactly the column width, counted with the mod's own width function.
+// Fictional data only (testkit.ts).
+import { test, expect } from 'claude-code/testing'
+import type { On } from 'claude-code'
+
+import { cells, draw, frame } from './demo-frames.ts'
+import { language, memoryStore, NOW, SEED, sessionAt } from './testkit.ts'
+import { sparkGlyphs } from './trophy-chart.ts'
+
+const bottom = (on: On) => {
+  on('session.start', (_$, e) => ({ cwd: e.cwd }))
+  on('command.register', (_$, e) => ({ value: { command: e.name } }))
+  on('tool.call', { tool: 'Skill' }, () => ({ result: 'ran' }) as never)
+  on('ui.toast', () => ({ value: undefined }))
+  on('ui.open', () => ({ value: { isPlaced: true } as any }))
+}
+
+const types = (node: any): string[] =>
+  Array.isArray(node) ? node.flatMap(types) : node && typeof node === 'object' ? [String(node.type), ...types(node.children ?? [])] : []
+
+const flat = (node: any): string =>
+  Array.isArray(node) ? node.map(flat).join('') : typeof node === 'string' ? node : node?.children ? flat(node.children) : ''
+
+// the text of every Text element, nested Text included
+const texts = (node: any): string[] =>
+  Array.isArray(node)
+    ? node.flatMap(texts)
+    : node && typeof node === 'object'
+      ? [...(node.type === 'Text' ? [flat(node)] : []), ...texts(node.children ?? [])]
+      : []
+
+// the 14 days ending on NOW's day: 2026-11-09 holds 2 unlocks, 2026-11-10 holds 3
+const DAYS = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 3, 0, 0]
+
+for (const [lang, ko] of [['English', false], ['Korean', true]] as const) {
+  for (const width of [190, 186, 110]) {
+    test(`terminal render: Achievements ${lang} at ${width} columns draws no Raster or Svg and every row is ${width} cells`, async ($, on) => {
+      memoryStore(on, SEED)
+      sessionAt(on, NOW)
+      language(on, lang)
+      bottom(on)
+      await $.session.start({ cwd: '/work/demo-app', surface: 'terminal', isInteractive: true })
+      const ui = await $.ui.mount({
+        plugin: 'trophy', surface: 'terminal', component: 'Pane', requestId: 'trophy',
+        props: { title: 'Achievements', isFocused: true, bodyColumns: width - 4, placement: 'dock', scroll: { bodyRows: 40 }, view: {} },
+      } as any)
+      const tree: any = await ui.drawn()
+
+      expect(types(tree).filter(t => t === 'Raster' || t === 'Svg')).toEqual([])
+
+      // the exact width: a row short of the border is as wrong as one past it
+      const lines = frame(tree, ko ? '업적' : 'Achievements', width)
+      for (const l of lines) expect(cells(l)).toBe(width)
+
+      const line = texts(tree).find(t => t.startsWith(ko ? '해금 · 14일' : 'Unlocks · 14 days'))
+      expect(line).toBeDefined()
+      expect(line!.endsWith(`${sparkGlyphs(DAYS)} 5`)).toBe(true)
+      expect(Array.from(sparkGlyphs(DAYS))).toHaveLength(14)
+    })
+  }
+}
+
+test('terminal render: the double throws on a rich node the surface does not carry, and draws it as no text rows where carried', () => {
+  const tree = { type: 'Box', props: { flexDirection: 'column' }, children: [{ type: 'Svg', props: { alt: 'chart' }, children: [] }] }
+  expect(() => draw(tree, 40)).toThrow(/does not carry/)
+  expect(() => draw({ type: 'Raster', props: { columns: 3, rows: 2 } }, 40, ['Svg'])).toThrow(/does not carry/)
+  expect(draw(tree, 40, ['Svg'])).toEqual([])
+})
+
+test('terminal render: width counts emoji and Hangul as two cells and ▰ ▱ ✔ ○ ▁ █ as one, as the host does', () => {
+  expect(cells('🏆🔒한')).toBe(6)
+  expect(cells('▰▱✔○▁█·')).toBe(7)
+})

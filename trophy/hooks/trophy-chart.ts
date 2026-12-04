@@ -13,6 +13,17 @@ export type ChartKind = 'svg' | 'raster' | 'text'
 // the chart a resolved element table allows: Svg where it has one, else the terminal's Raster, else Text only
 export const chartKind = (ui: { Svg?: unknown; Raster?: unknown }): ChartKind => (ui.Svg !== undefined ? 'svg' : ui.Raster !== undefined ? 'raster' : 'text')
 
+// Display cells of a line as the host counts them (tmux, measured): emoji and CJK take two, combining marks none,
+// and ▰ ▱ ✔ ○ ▁..█ · take one. The one width rule of the mod and of its test double.
+export const cells = (s: string): number =>
+  Array.from(s).reduce((n, c) => {
+    const p = c.codePointAt(0)!
+    if (p === 0x200d || (p >= 0x300 && p <= 0x36f) || (p >= 0xfe00 && p <= 0xfe0f)) return n
+    const wide = (p >= 0x1100 && p <= 0x115f) || (p >= 0x2e80 && p <= 0xa4cf) || (p >= 0xac00 && p <= 0xd7a3) || (p >= 0xf900 && p <= 0xfaff) ||
+      (p >= 0xfe30 && p <= 0xfe6f) || (p >= 0xff00 && p <= 0xff60) || (p >= 0xffe0 && p <= 0xffe6) || (p >= 0x1f300 && p <= 0x1faff)
+    return n + (wide ? 2 : 1)
+  }, 0)
+
 // one colour per tone, as hex: the Svg draws it, the Raster takes it as 0x00RRGGBB
 export const TONE_HEX: Record<Tone, string> = {
   success: '#3fb950', claude: '#d97757', error: '#f85149', inactive: '#6e7681', warning: '#e3b341', gold: '#d4a017',
