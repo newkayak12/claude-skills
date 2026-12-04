@@ -419,6 +419,11 @@ function detectCodex() {
         test: false,
         reason: 'codex CLI is not executable',
         binary,
+        reachable: false,
+        failure_class: 'cli',
+        cause: (binary.error || binary.stderr.trim().split('\n').pop() || (binary.signal ? `killed by ${binary.signal}` : `exit ${binary.exit_code}`)).slice(0, 300),
+        sandboxes_tried: [],
+        sandbox_ok: null,
       },
     });
     return false;

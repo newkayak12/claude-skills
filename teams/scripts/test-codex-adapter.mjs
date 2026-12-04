@@ -430,6 +430,25 @@ test('card169 F1: auth and cli failures are classified, no re-run (AC-3, AC-6)',
   assert.deepEqual(cli.calls, ['read-only']);
 });
 
+test('card169 F1: a codex whose --version fails is failure_class cli with an empty tried list (AC-3)', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'card169-fb-'));
+  try {
+    const bin = join(dir, 'bin');
+    mkdirSync(bin, { recursive: true });
+    writeFileSync(join(bin, 'codex'), '#!/usr/bin/env node\nprocess.stderr.write("boom\\n"); process.exit(1);\n');
+    chmodSync(join(bin, 'codex'), 0o755);
+    const out = join(dir, 'r.json');
+    spawnSync(process.execPath, [ADAPTER, '--detect', '--cwd', dir, '--output', out, '--sandbox-fallback', 'danger-full-access'],
+      { cwd: dir, encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
+    const c = JSON.parse(readFileSync(out, 'utf8')).codex;
+    assert.equal(c.failure_class, 'cli');
+    assert.match(c.cause, /boom|exit 1/);
+    assert.deepEqual(c.sandboxes_tried, []);
+    assert.equal(c.sandbox_ok, null);
+    assert.equal(c.reachable, false);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('card169 F1: an unknown --sandbox-fallback value is a usage error', () => {
   const dir = mkdtempSync(join(tmpdir(), 'card169-fb-'));
   try {
