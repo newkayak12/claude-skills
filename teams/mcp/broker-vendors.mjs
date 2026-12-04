@@ -225,23 +225,25 @@ function flatten(value, depth = 0) {
   return Object.values(value).map((v) => flatten(v, depth + 1)).filter(Boolean).join('\n');
 }
 
-export async function probe(name, vendor, cwd, sandbox, model) {
+export async function probe(name, vendor, cwd, sandbox, model, fallbacks = []) {
   // Readiness must be checked with the same model the node will run. Otherwise a
   // broken global Codex default can reject the probe even though the run selected a
   // working model explicitly. Keep model in the cache key so one failed model does
   // not poison another model's route.
-  const key = [name, cwd, sandbox, model || 'default'].join(' ');
+  const fbList = Array.isArray(fallbacks) ? fallbacks : [];
+  const key = [name, cwd, sandbox, model || 'default'].join(' ') + (fbList.length ? ` fb:${fbList.join(',')}` : '');
   if (probeCache.has(key)) return probeCache.get(key);
   // Cache the promise, not the result: two nodes asking at once would otherwise each
   // pay for a full write probe.
   let settle;
   probeCache.set(key, new Promise((r) => { settle = r; }));
 
+  const noClass = { failure_class: null, cause: null, sandboxes_tried: [], sandbox_ok: null };
   let out;
   if (!adapterExists(vendor)) {
-    out = { ready: false, reachable: false, reason: `vendor "${name}" has no adapter at ${(vendor.args || [])[0]}` };
+    out = { ready: false, reachable: false, reason: `vendor "${name}" has no adapter at ${(vendor.args || [])[0]}`, ...noClass };
   } else if (!binaryPresent(vendor.requires_binary)) {
-    out = { ready: false, reachable: false, reason: `vendor "${name}" requires ${vendor.requires_binary} on PATH` };
+    out = { ready: false, reachable: false, reason: `vendor "${name}" requires ${vendor.requires_binary} on PATH`, ...noClass };
   } else {
     try {
       mkdirSync(brokerDir(cwd), { recursive: true });
@@ -251,9 +253,14 @@ export async function probe(name, vendor, cwd, sandbox, model) {
     const modelKey = model
       ? `-${createHash('sha256').update(String(model)).digest('hex').slice(0, 12)}`
       : '';
-    const outPath = join(brokerDir(cwd), `probe-${name}-${sandbox}${modelKey}.json`);
+    const fbKey = fbList.length
+      ? `-fb${createHash('sha256').update(fbList.join(',')).digest('hex').slice(0, 8)}`
+      : '';
+    const outPath = join(brokerDir(cwd), `probe-${name}-${sandbox}${modelKey}${fbKey}.json`);
     const detectArgs = ['--detect', '--cwd', cwd, '--sandbox', sandbox, '--output', outPath];
     if (model) detectArgs.push('--model', String(model));
+    // Only the codex adapter knows this flag; claude-exec-adapter throws on unknown ones.
+    if (name === 'codex' && fbList.length) detectArgs.push('--sandbox-fallback', fbList.join(','));
     const r = await runAdapter(vendor, detectArgs, cwd, {
       timeoutMs: Number(process.env.BROKER_PROBE_TIMEOUT_MS) > 0 ? Number(process.env.BROKER_PROBE_TIMEOUT_MS) : 5 * 60 * 1000,
     });
@@ -273,6 +280,10 @@ export async function probe(name, vendor, cwd, sandbox, model) {
       reachable: detail.reachable === true || (r.status === 0 && detail.ready === true),
       reason: detail.reason || (r.status === 0 ? '' : `adapter exit ${r.status}: ${r.stderr.slice(-200)}`),
       quota,
+      failure_class: detail.failure_class ?? null,
+      cause: detail.cause ?? null,
+      sandboxes_tried: Array.isArray(detail.sandboxes_tried) ? detail.sandboxes_tried : [],
+      sandbox_ok: detail.sandbox_ok ?? null,
     };
     if (quota) {
       const notice = capacityNotice([r.stderr, flatten(report)].join('\n'));

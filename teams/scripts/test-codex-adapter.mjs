@@ -325,3 +325,117 @@ for (const [name, adapter] of [['teams', ADAPTER], ['harness', HARNESS_ADAPTER]]
     assert.match(report.codex.reason, /^codex unreachable: Not logged in\. Run codex login/);
   });
 }
+
+// Card 169 F1: sandbox-start classification and the fallback re-run. A shim whose read-only and
+// workspace-write sandboxes cannot start (bwrap) while danger-full-access works. Teams adapter only.
+const BWRAP = 'bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted';
+
+function sandboxShim(dir, { failing = ['read-only', 'workspace-write'], stderr = `${BWRAP}\n` } = {}) {
+  const bin = join(dir, 'bin');
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(join(bin, 'codex'), `#!/usr/bin/env node
+const fs = require('node:fs');
+const a = process.argv.slice(2);
+if (a.includes('--version')) { console.log('codex-cli 0.0.0'); process.exit(0); }
+const sb = a[a.indexOf('-s') + 1];
+fs.appendFileSync(${JSON.stringify(join(dir, 'calls.log'))}, sb + '\\n');
+if (${JSON.stringify(failing)}.includes(sb)) { process.stderr.write(${JSON.stringify(stderr)}); process.exit(1); }
+const m = /cat (\\.codex-read-probe-[\\w-]+)/.exec(a[a.length - 1]);
+if (m) process.stdout.write(fs.readFileSync(a[a.indexOf('-C') + 1] + '/' + m[1], 'utf8'));
+process.exit(0);
+`);
+  chmodSync(join(bin, 'codex'), 0o755);
+  return bin;
+}
+
+function detectFallback({ sandbox = 'read-only', fallback, shim } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'card169-fb-'));
+  try {
+    const bin = sandboxShim(dir, shim);
+    const out = join(dir, 'report.json');
+    const args = [ADAPTER, '--detect', '--cwd', dir, '--output', out, '--sandbox', sandbox];
+    if (fallback !== undefined) args.push('--sandbox-fallback', fallback);
+    const r = spawnSync(process.execPath, args, { cwd: dir, encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
+    let calls = [];
+    try { calls = readFileSync(join(dir, 'calls.log'), 'utf8').split('\n').filter(Boolean); } catch { /* never called */ }
+    return { report: JSON.parse(readFileSync(out, 'utf8')).codex, calls, status: r.status };
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+
+test('card169 F1: bwrap smoke failure is sandbox-start with the verbatim line (AC-1), no fallback list means no re-run (AC-6)', () => {
+  const { report, calls } = detectFallback();
+  assert.equal(report.failure_class, 'sandbox-start');
+  assert.equal(report.cause, BWRAP);
+  assert.equal(report.sandbox_ok, null);
+  assert.deepEqual(report.sandboxes_tried, [{ sandbox: 'read-only', ok: false, cause: BWRAP }]);
+  assert.deepEqual(calls, ['read-only']);
+});
+
+test('card169 F1: re-runs under the fallback, stops at the first that works, reachable stays false, no write-ready (AC-5, AC-10, AC-11)', () => {
+  const { report, calls } = detectFallback({ fallback: 'workspace-write,danger-full-access' });
+  assert.deepEqual(report.sandboxes_tried, [
+    { sandbox: 'read-only', ok: false, cause: BWRAP },
+    { sandbox: 'workspace-write', ok: false, cause: BWRAP },
+    { sandbox: 'danger-full-access', ok: true, cause: null },
+  ]);
+  assert.equal(report.sandbox_ok, 'danger-full-access');
+  assert.equal(report.reachable, false);
+  assert.equal(report.ready, false);
+  assert.equal(report.failure_class, 'sandbox-start');
+  assert.deepEqual(calls, ['read-only', 'workspace-write', 'danger-full-access']);
+});
+
+test('card169 F1: first working fallback stops the loop', () => {
+  const { report, calls } = detectFallback({ fallback: 'danger-full-access,workspace-write' });
+  assert.equal(report.sandbox_ok, 'danger-full-access');
+  assert.equal(report.sandboxes_tried.length, 2);
+  assert.deepEqual(calls, ['read-only', 'danger-full-access']);
+});
+
+test('card169 F1: every fallback failing leaves sandbox_ok null with all attempts listed', () => {
+  const { report } = detectFallback({ fallback: 'workspace-write', shim: { failing: ['read-only', 'workspace-write', 'danger-full-access'] } });
+  assert.equal(report.sandbox_ok, null);
+  assert.equal(report.sandboxes_tried.length, 2);
+});
+
+test('card169 F1: a fallback equal to the original sandbox is skipped (AC-13)', () => {
+  const { report, calls } = detectFallback({ fallback: 'read-only,danger-full-access' });
+  assert.deepEqual(report.sandboxes_tried.map(t => t.sandbox), ['read-only', 'danger-full-access']);
+  assert.deepEqual(calls, ['read-only', 'danger-full-access']);
+});
+
+test('card169 F1: a working original sandbox is sandbox_ok with one entry, no re-run (AC-7)', () => {
+  const { report, calls } = detectFallback({ sandbox: 'danger-full-access', fallback: 'read-only' });
+  assert.equal(report.failure_class, null);
+  assert.equal(report.cause, null);
+  assert.equal(report.sandbox_ok, 'danger-full-access');
+  assert.deepEqual(report.sandboxes_tried, [{ sandbox: 'danger-full-access', ok: true, cause: null }]);
+  assert.equal(calls.filter(c => c !== 'danger-full-access').length, 0);
+});
+
+test('card169 F1: quota beats sandbox-start and does not re-run (AC-2, AC-6)', () => {
+  const { report, calls } = detectFallback({ fallback: 'danger-full-access', shim: { stderr: `${BWRAP}\nERROR: You’ve hit your usage limit.\n` } });
+  assert.equal(report.failure_class, 'quota');
+  assert.equal(report.sandbox_ok, null);
+  assert.deepEqual(calls, ['read-only']);
+});
+
+test('card169 F1: auth and cli failures are classified, no re-run (AC-3, AC-6)', () => {
+  const auth = detectFallback({ fallback: 'danger-full-access', shim: { stderr: 'Not logged in. Run codex login\n' } });
+  assert.equal(auth.report.failure_class, 'auth');
+  assert.deepEqual(auth.calls, ['read-only']);
+  const cli = detectFallback({ fallback: 'danger-full-access', shim: { stderr: 'something odd happened\n' } });
+  assert.equal(cli.report.failure_class, 'cli');
+  assert.equal(cli.report.sandbox_ok, null);
+  assert.deepEqual(cli.calls, ['read-only']);
+});
+
+test('card169 F1: an unknown --sandbox-fallback value is a usage error', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'card169-fb-'));
+  try {
+    const bin = sandboxShim(dir);
+    const r = spawnSync(process.execPath, [ADAPTER, '--detect', '--cwd', dir, '--output', join(dir, 'r.json'), '--sandbox-fallback', 'bogus'],
+      { cwd: dir, encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
+    assert.equal(r.status, 2);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

@@ -266,3 +266,76 @@ test('card169 guard: probe() reports a usage-limit refusal as quota with the lim
   assert.equal(r.quota, true);
   assert.match(r.reason, /^usage capacity exhausted at probe: .*hit your usage limit/);
 });
+
+// Card 169 F1 (C1 contract): probe(..., fallbacks) against a codex whose read-only sandbox cannot start.
+const BWRAP_LINE = 'bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted';
+async function probeBwrapCodex(fn) {
+  const d = mkdtempSync(join(tmpdir(), 'card169-fb-broker-'));
+  const savedPath = process.env.PATH;
+  const savedVendors = process.env.BROKER_VENDORS;
+  delete process.env.BROKER_VENDORS;
+  try {
+    const bin = join(d, 'bin');
+    mkdirSync(bin);
+    writeFileSync(join(bin, 'codex'), `#!/usr/bin/env node
+const fs = require('node:fs');
+const a = process.argv.slice(2);
+if (a.includes('--version')) { console.log('codex-cli 0.0.0'); process.exit(0); }
+const sb = a[a.indexOf('-s') + 1];
+if (sb !== 'danger-full-access') { process.stderr.write(${JSON.stringify(BWRAP_LINE + '\n')}); process.exit(1); }
+const m = /cat (\\.codex-read-probe-[\\w-]+)/.exec(a[a.length - 1]);
+if (m) process.stdout.write(fs.readFileSync(a[a.indexOf('-C') + 1] + '/' + m[1], 'utf8'));
+`, { mode: 0o755 });
+    const cwd = join(d, 'proj');
+    mkdirSync(cwd);
+    process.env.PATH = `${bin}:${savedPath}`;
+    probeCache.clear();
+    return await fn(cwd, loadVendors(cwd).codex);
+  } finally {
+    process.env.PATH = savedPath;
+    if (savedVendors === undefined) delete process.env.BROKER_VENDORS; else process.env.BROKER_VENDORS = savedVendors;
+    probeCache.clear();
+    rmSync(d, { recursive: true, force: true });
+  }
+}
+
+test('card169 F1: probe() passes the four fields through, sandbox_ok is the fallback, ready stays false (AC-9, AC-10, AC-11)', async () => {
+  const r = await probeBwrapCodex((cwd, v) => probe('codex', v, cwd, 'read-only', undefined, ['danger-full-access']));
+  assert.equal(r.failure_class, 'sandbox-start');
+  assert.equal(r.cause, BWRAP_LINE);
+  assert.deepEqual(r.sandboxes_tried, [
+    { sandbox: 'read-only', ok: false, cause: BWRAP_LINE },
+    { sandbox: 'danger-full-access', ok: true, cause: null },
+  ]);
+  assert.equal(r.sandbox_ok, 'danger-full-access');
+  assert.equal(r.reachable, false);
+  assert.equal(r.ready, false);
+  assert.ok(!r.quota);
+});
+
+test('card169 F1: probe() without a list does not re-run; the list keys the cache and the output filename (AC-8, AC-9)', async () => {
+  await probeBwrapCodex(async (cwd, v) => {
+    const plain = await probe('codex', v, cwd, 'read-only');
+    assert.equal(plain.failure_class, 'sandbox-start');
+    assert.equal(plain.sandbox_ok, null);
+    assert.equal(plain.sandboxes_tried.length, 1);
+    const withList = await probe('codex', v, cwd, 'read-only', undefined, ['danger-full-access']);
+    assert.equal(withList.sandbox_ok, 'danger-full-access');
+    assert.ok(probeCache.has(['codex', cwd, 'read-only', 'default'].join(' ')));
+    assert.ok(probeCache.has(['codex', cwd, 'read-only', 'default'].join(' ') + ' fb:danger-full-access'));
+    const outs = readdirSync(brokerDir(cwd)).filter(f => f.startsWith('probe-codex-read-only'));
+    assert.equal(outs.length, 2, outs.join(','));
+    assert.ok(outs.some(f => /^probe-codex-read-only-fb[0-9a-f]{8}\.json$/.test(f)), outs.join(','));
+  });
+});
+
+test('card169 F1: probe() early-return branches carry the four fields with defaults and never pass the flag (AC-12)', () => tmp(async (d) => {
+  probeCache.clear();
+  const r = await probe('ghost', { args: [join(d, 'none.mjs')], requires_binary: 'node' }, d, 'read-only', undefined, ['danger-full-access']);
+  assert.equal(r.ready, false);
+  assert.equal(r.failure_class, null);
+  assert.equal(r.cause, null);
+  assert.deepEqual(r.sandboxes_tried, []);
+  assert.equal(r.sandbox_ok, null);
+  probeCache.clear();
+}));

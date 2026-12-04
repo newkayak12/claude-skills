@@ -64,6 +64,9 @@ for (let i = 0; i < args.length; i++) {
   } else if (key === '--sandbox') {
     opts.sandbox = val;
     i++;
+  } else if (key === '--sandbox-fallback') {
+    opts.sandboxFallback = String(val || '').split(',').map(s => s.trim()).filter(Boolean);
+    i++;
   } else if (key === '--model') {
     opts.model = val;
     i++;
@@ -74,6 +77,7 @@ for (let i = 0; i < args.length; i++) {
 
 if (!opts.cwd || !opts.output || (!opts.detect && !opts.promptFile)) usage();
 if (!['read-only', 'workspace-write', 'danger-full-access'].includes(opts.sandbox)) usage();
+if ((opts.sandboxFallback || []).some(s => !['read-only', 'workspace-write', 'danger-full-access'].includes(s))) usage();
 if (opts.stage && !['implement', 'test'].includes(opts.stage)) usage();
 
 const cwd = resolve(opts.cwd);
@@ -373,6 +377,12 @@ function probeWrite() {
 // chatter; a usage-limit line wins (same pattern as capacityNotice in mcp/routing.mjs, inlined
 // so the adapter stays import-free), then an ERROR/refusal line. Never empty.
 export function smokeCause(probe) {
+  return smokeDiagnosis(probe).cause;
+}
+
+// smokeCause's line and the class of failure it belongs to, from one pass over the same regexes:
+// quota > sandbox-start > auth, anything else is 'cli'.
+function smokeDiagnosis(probe) {
   const lines = `${probe.stderr || ''}\n${probe.stdout || ''}`.split('\n').map(l => l.trim()).filter(Boolean);
   const noise = l => /^(sandbox|hook|workdir|model|provider|approval|reasoning[ a-z]*|session id):/i.test(l)
     || /^(user|codex|exec|-{4,}|OpenAI Codex\b.*)$/i.test(l) || /Reading additional input|Run the shell command|could not find bubblewrap/i.test(l);
@@ -380,13 +390,20 @@ export function smokeCause(probe) {
   const usage = /(?:hit your (?:usage )?limit|usage_limit_reached|insufficient_quota|quota (?:exceeded|exhausted)|(?:usage|rate|token|credit) limit (?:has been )?(?:reached|exceeded)|out of (?:credits|tokens)|exceeded your current quota)/i;
   const sandbox = /bwrap:|seatbelt|sandbox-exec|not permitted|permission denied|denied|sandbox (?:failure|error|failed)/i;
   const auth = /\b40[13]\b|unauthorized|not logged in|login/i;
-  const line = pool.find(l => usage.test(l)) || pool.find(l => sandbox.test(l)) || pool.find(l => auth.test(l))
-    || pool.findLast(l => /^error\b/i.test(l));
-  if (line) return line.replace(/^\s*ERROR:\s*/i, '').slice(0, 300);
-  if (probe.error) return String(probe.error.message || probe.error).slice(0, 300);
-  if (probe.signal) return `killed by ${probe.signal}`;
-  if (probe.status) return `exit ${probe.status}`;
-  return 'exit 0 but the read token never came back';
+  const clean = l => l.replace(/^\s*ERROR:\s*/i, '').slice(0, 300);
+  let line = pool.find(l => usage.test(l));
+  if (line) return { failure_class: 'quota', cause: clean(line) };
+  line = pool.find(l => sandbox.test(l));
+  if (line) return { failure_class: 'sandbox-start', cause: clean(line) };
+  line = pool.find(l => auth.test(l));
+  if (line) return { failure_class: 'auth', cause: clean(line) };
+  line = pool.findLast(l => /^error\b/i.test(l));
+  if (line) return { failure_class: 'cli', cause: clean(line) };
+  const cause = probe.error ? String(probe.error.message || probe.error).slice(0, 300)
+    : probe.signal ? `killed by ${probe.signal}`
+    : probe.status ? `exit ${probe.status}`
+    : 'exit 0 but the read token never came back';
+  return { failure_class: 'cli', cause };
 }
 
 function detectCodex() {
@@ -411,11 +428,12 @@ function detectCodex() {
   // a hardcoded read-only smoke would fail on a host whose read-only sandbox cannot start
   // (Ubuntu 24.04's apparmor_restrict_unprivileged_userns blocks bubblewrap) even when the run
   // opted into danger-full-access - graph's own answer to that host (v1.5.7 / 1.6.0 E2E).
+  const runSmoke = (sandbox) => {
   const smokeArgs = [
     'exec',
     '--ephemeral',
     '-s',
-    opts.sandbox,
+    sandbox,
     '-C',
     cwd,
   ];
@@ -436,12 +454,31 @@ function detectCodex() {
   });
   try { rmSync(join(cwd, tokenName), { force: true }); } catch { /* best effort */ }
   const observed = `${probe.stdout || ''}\n${probe.stderr || ''}`;
-  const reachable = probe.status === 0 && observed.includes(token);
+  return { probe, observed, token, reachable: probe.status === 0 && observed.includes(token) };
+  };
+
+  const { probe, observed, token, reachable } = runSmoke(opts.sandbox);
+  const diagnosis = reachable ? { failure_class: null, cause: null } : smokeDiagnosis(probe);
+  const failureClass = diagnosis.failure_class;
+
+  // A sandbox that cannot start (bubblewrap) says nothing about the others: re-run the smoke
+  // under each listed fallback until one answers. This only tells the caller which sandbox
+  // works for a reasoning node; the write probe below still uses the original sandbox.
+  const sandboxesTried = [{ sandbox: opts.sandbox, ok: reachable, cause: reachable ? null : diagnosis.cause }];
+  let sandboxOk = reachable ? opts.sandbox : null;
+  if (failureClass === 'sandbox-start') {
+    for (const fb of opts.sandboxFallback || []) {
+      if (sandboxesTried.some(t => t.sandbox === fb)) continue;
+      const r = runSmoke(fb);
+      sandboxesTried.push({ sandbox: fb, ok: r.reachable, cause: r.reachable ? null : smokeCause(r.probe) });
+      if (r.reachable) { sandboxOk = fb; break; }
+    }
+  }
 
   // The read-only smoke proves the CLI answers; it does NOT prove Codex can write.
   // Implement nodes are useless without writes, and a sandbox that cannot start still
   // exits 0, so probe an actual write under the sandbox Implement will really use.
-  const cause = reachable ? '' : smokeCause(probe);
+  const cause = reachable ? '' : diagnosis.cause;
   const write = reachable ? probeWrite() : { ok: false, reason: `codex unreachable: ${cause}`, sandbox: opts.sandbox };
   const ready = reachable && write.ok;
 
@@ -457,6 +494,10 @@ function detectCodex() {
       sandbox: opts.sandbox,
       write_probe: write,
       reason: ready ? '' : (write.reason || 'codex smoke test failed'),
+      failure_class: failureClass,
+      cause: diagnosis.cause,
+      sandboxes_tried: sandboxesTried,
+      sandbox_ok: sandboxOk,
       binary,
       smoke: {
         exit_code: probe.status,
