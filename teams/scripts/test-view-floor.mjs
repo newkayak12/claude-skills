@@ -1084,6 +1084,66 @@ test('S steps graph: exhausted goal gate (failed, no later round) still reads fa
   } finally { w.cleanup(); }
 });
 
+// A recorded-shape graph run (fictional ids) loaded as the task's graph run: two subgoals, a rejected
+// goal gate, a repair, round 2 of the goal gate running.
+test('S steps graph fixture: a recorded run with a repaired goal gate reads Gate running', () => {
+  const w = world();
+  try {
+    const s = sTask(w, { graphFile: true });
+    const run = JSON.parse(readFileSync(new URL('./fixtures/s-graph-route-run.json', import.meta.url), 'utf8'));
+    write(s.graphPath, JSON.stringify({ ...run, run_id: s.runId, request: `do it [teams-task ${s.id}]`, created_at: Date.now() }));
+    refresh(s.graphPath); refresh(join(s.dir, 'task.json'));
+    const t = summary(w).tasks[0];
+    assert.deepEqual(stepStates(t), ['plan:done', 'implement:done', 'test:done', 'gate:running', 'report:pending']);
+    assert.deepEqual(t.step_head, { key: 'gate' });
+  } finally { w.cleanup(); }
+});
+
+// A size-S task the harness has not attached a run to (task.harness_run absent).
+function sBare(w, { cancelled = false, nodes = [] } = {}) {
+  const id = 'bbbbbbbb-0002';
+  const dir = join(w.tasks, id);
+  write(join(dir, 'task.json'), JSON.stringify({
+    run_id: id, kind: 'task', cwd: w.cwd, request: 'small thing', size: 'S', created_at: Date.now() - 5000, store_path: join(dir, 'task.json'), nodes,
+    ...(cancelled ? { cancelled: true } : {}),
+  }));
+  return { id, dir };
+}
+
+test('S steps: a size-S task with no harness_run gets the five default steps, Plan running', () => {
+  const w = world();
+  try {
+    sBare(w, { nodes: [node('plan', 'plan', [], { state: 'running' })] });
+    const t = summary(w).tasks[0];
+    assert.equal(t.state, 'running');
+    assert.deepEqual(t.steps.map((x) => x.key), ['plan', 'implement', 'test', 'gate', 'report']);
+    assert.deepEqual(stepStates(t), ['plan:running', 'implement:pending', 'test:pending', 'gate:pending', 'report:pending']);
+    assert.deepEqual(t.step_head, { key: 'plan' });
+  } finally { w.cleanup(); }
+});
+
+test('S steps: a complete size-S task with no harness_run reads all done; a cancelled one idles to pending', () => {
+  const w = world();
+  try {
+    // a finished task is not listed by `view --once`, so the collected model goes to summarize directly
+    const b = sBare(w, { nodes: [node('plan', 'plan', [], { state: 'done' }), node('report', 'report', [], { state: 'done' })] });
+    const m = collectTask(w.tasks, b.id);
+    assert.equal(m.state, 'complete');
+    const t = summarize(m);
+    assert.deepEqual(stepStates(t), ['plan:done', 'implement:done', 'test:done', 'gate:done', 'report:done']);
+    assert.deepEqual(t.step_head, { key: 'report' });
+  } finally { w.cleanup(); }
+  const w2 = world();
+  try {
+    const b = sBare(w2, { cancelled: true, nodes: [node('plan', 'plan', [], { state: 'running' })] });
+    const m = collectTask(w2.tasks, b.id);
+    assert.equal(m.state, 'cancelled');
+    const t = summarize(m);
+    assert.deepEqual(stepStates(t), ['plan:pending', 'implement:pending', 'test:pending', 'gate:pending', 'report:pending']);
+    assert.deepEqual(t.step_head, { key: 'plan' });
+  } finally { w2.cleanup(); }
+});
+
 test('S steps: an L task entry has no steps key', () => {
   const w = world();
   try {

@@ -1,0 +1,21 @@
+{
+  "run_id": "graph-run-fixture-0001",
+  "request": "fixture request [teams-task 00000000-fixture]",
+  "created_at": 1700000000000,
+  "nodes": [
+    { "node_id": "plan", "stage": "plan", "deps": [], "after": [], "state": "done", "attempt": 1, "ticket": null, "result": null, "subgoal_id": null },
+    { "node_id": "setgoal", "stage": "setgoal", "deps": ["plan"], "after": [], "state": "done", "attempt": 1, "ticket": null, "result": null, "subgoal_id": null },
+    { "node_id": "critique", "stage": "critique", "deps": ["setgoal"], "after": [], "state": "done", "attempt": 1, "ticket": null, "result": null, "subgoal_id": null },
+    { "node_id": "implement:SG-A:1", "stage": "implement", "deps": ["critique"], "after": [], "state": "done", "attempt": 1, "ticket": null, "result": null, "subgoal_id": "SG-A" },
+    { "node_id": "test:SG-A:1", "stage": "test", "deps": ["implement:SG-A:1"], "after": [], "state": "done", "attempt": 1, "ticket": null, "result": null, "subgoal_id": "SG-A" },
+    { "node_id": "gate:SG-A:1", "stage": "gate", "deps": ["test:SG-A:1"], "after": [], "state": "done", "attempt": 1, "ticket": null, "result": null, "subgoal_id": "SG-A" },
+    { "node_id": "implement:SG-B:1", "stage": "implement", "deps": ["critique"], "after": [], "state": "done", "attempt": 1, "ticket": null, "result": null, "subgoal_id": "SG-B" },
+    { "node_id": "test:SG-B:1", "stage": "test", "deps": ["implement:SG-B:1"], "after": [], "state": "done", "attempt": 1, "ticket": null, "result": null, "subgoal_id": "SG-B" },
+    { "node_id": "gate:SG-B:1", "stage": "gate", "deps": ["test:SG-B:1"], "after": [], "state": "done", "attempt": 1, "ticket": null, "result": null, "subgoal_id": "SG-B" },
+    { "node_id": "reduce", "stage": "reduce", "deps": ["gate:SG-A:1", "gate:SG-B:1"], "after": [], "state": "done", "attempt": 1, "ticket": null, "result": null, "subgoal_id": null },
+    { "node_id": "gate:goal:1", "stage": "gate", "deps": ["reduce"], "after": [], "state": "failed", "attempt": 1, "ticket": null, "result": null, "subgoal_id": null },
+    { "node_id": "repair:1", "stage": "repair", "deps": ["gate:goal:1"], "after": [], "state": "done", "attempt": 1, "ticket": null, "result": null, "subgoal_id": null },
+    { "node_id": "gate:goal:2", "stage": "gate", "deps": ["repair:1"], "after": [], "state": "running", "attempt": 1, "ticket": null, "result": null, "subgoal_id": null },
+    { "node_id": "report", "stage": "report", "deps": [], "after": ["gate:goal:2"], "state": "pending", "attempt": 1, "ticket": null, "result": null, "subgoal_id": null }
+  ]
+}
