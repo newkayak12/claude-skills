@@ -98,9 +98,6 @@ order under "teams plugin bugs".
 
 ### Mods and naming — UI first (design: `_repo/docs/plans/mod/2026-10-16-mod-detail-and-parallel-runs.md`)
 
-186. **graph, harness, session, trophy and think panes draw what the mod UI can: colour per state, bars, sparklines, boxed sections — one plugin per EPIC, after teams (card 182)**
-   - Why: user, 2026-12-02: "react ink로 현재 UI 이상은 못그려?" then "team, graph, harness 및 다른거 순서대로 쭉 개선해보자". Order: teams (182) → graph → harness → session → trophy → think. graph and harness reopened for this by the user's words.
-   - Acceptance per plugin: the mod.md "UI change is done" list — demo render shown and approved, live open/close by command, band and Esc/q, all four surfaces mounted in claude plugin test, captures at 190 and 110 columns with nothing cut, README/KOR images; Svg or Raster only behind an e.surface check with a text fallback; no change to what the plugin does, only what it draws.
 
 Mods, in the user's words: "전체적으로 mod가 더 디테일해야할거 같아 일단 있다 그 이상 이하도 아니게보인다"
 (2026-10-15); "각 스킬에 특화되도록 사용자 친화적으로!"; "팀즈 하네스 그래프 병렬 실행 시 모드 어떻게
@@ -256,39 +253,7 @@ ahead of the order above.
      test): progress comes from the harness run's `now.json` and subgoals (`SG1 test · 1/2`), with a test.
 
 
-105. **Repo-wide pane and one viewer: UI look and the loose ends** — in E-8dddc8a3; code defects in E-03e2e513; cards 105 and 106 shipped 2026-10-30 in
-   - 2026-11-28 (E-cb49cdf5): no code left; the only open line is the user approving the 190/110 captures.
-    E-f53a8434 (`32db1917`; goal gate 92; teams 1658/1660 with 2 skips, plugin test 423/423; real run: two
-    scratch tasks, one viewer port, 31 ok)
-    - Why: shipped: `view-repo.mjs` matches tasks by git common dir, the pane row and band mark another
-      worktree's task `⑂ <worktree>`; one `view.mjs` serves many task roots (`/` index, `/E-xxxxxxxx`,
-      `/<slug>`, `POST /register`), a second task joins it. User's words: "teams로 하는거 맞음??", "포트가
-      아니라 카드 번호로 분기하면 될텐데??? 브라우저". Its report leaves: mod.md UI-done not done (live tmux
-      look, 190/110 captures, demo approval); the possessive strip also eats contractions ("It's broken" →
-      `it-broken`); `findTask` tries the id prefix before the slug, so a hex-only slug (`cafe`, `add`) opens
-      a task by id; the join branch (second standalone `view.mjs`) has no automated test, and the fallback
-      test skips when 7431 is held; `listenOn` turns a non-EADDRINUSE error into an unhandled rejection;
-      stale comment in `view.mjs` ~356; no Host-header check on `/register`; a long title plus `⑂` mark not
-      tested for `…`. The run also saw repo-rules refuse `node -e` containing `=>` (unverified false positive).
-    - Code defects fixed 2026-10-31 in E-03e2e513 (`e552afcb`; goal gate 93; teams 1704/1705, 1 skip):
-      contractions keep their word (`its-broken`), exact slug beats id prefix, join and fallback tested on
-      a scratch default port, listen errors exit 1 with one line, stop-rule comment fixed, `⑂` tail cut to
-      `…` tested on 4 surfaces.
-    - Live look 2026-10-31 (main checkout, E-7970d4b5 running in `../claude-skills-c108`): the pane and
-      band now list the worktree task (was "no task running"); q, Esc and the command again close it.
-      Defect: the `⑂ <worktree>` mark is appended after the title (`teams-draw.tsx:219`, `mod.tsx:962`),
-      so it is cut off first and never shows at 190 (row `Backlog card 108 (teams plugin), in…`) or 110.
-    - Fixed 2026-10-31 in E-d19daa16 (`5cf0bbda`; goal gate 95; plugin test 431/431): the mark is drawn
-      before the title. Live look (E-7e44f783 running in `../claude-skills-c109`): 190 row
-      `E-7e44f783  ⑂ claude-skills-c109 · Backlog card…   running  0/0  34s`, band
-      `teams · ⑂ claude-skills-c109 · Backlog card 109 …`; 110 row `⑂ claude-sk…`, band `⑂ claude-skills-c…`.
-      `node -e '[1,2].map(x => x*2)'` runs, not refused (the earlier refusal not reproduced).
-    - Acceptance (left): the user approves the 190/110 captures.
 
-182. **teams pane uses what the mod UI can draw: colour, bars, boxes — and live click/refresh checked on a real host** — in E-c46ea6b0
-   - 2026-12-02 follow-up, user on the shipped captures: "그 상세에 뭘하고 있고 어떤 판단을 했고 이런 정보가 안보이던데" (pane-floor-app.png form approved: "형태 좋은데"). The detail page a row opens must show what the worker is doing now (current step, last action) and the judgements made (verdicts, decisions with reason), from the same task data tm_status/tm_ticket read. Also seen: ░ hatching in empty Phase cells, "Integ…" clipped at 110 cols.
-   - Why: user, 2026-11-25, after card 179's demo: "UI 반영도 바로바로 되고 마우스 클릭도 지원하죠? 이거 react-ink인데 왜 이렇게밖에 못표현하나 싶은데". The pane is still plain text rows; Button click and Esc were only checked in mock tests (E-4b197a87 report: live host UNVERIFIED).
-   - Acceptance: one live check on the current Claude Code (terminal + desktop) that a click opens a row and updates arrive without a key press, timed; the FLOOR/PHASE pages use colour per state, a progress bar per Phase and boxed sections, rendered at 190/110 and approved.
 
 178. **teams engines get faster, cheaper and steadier — one EPIC, one Task per engine** — before card 120
    - 2026-11-26 (teams 0.66.0): shipped Task 1 task manager + daemon 7286f2f8, 2 graph 3fc8eb3c (no speed gain), 3 broker 6b95959e (budget stop before goal gate; s7 evidence self-answer not accepted), 5 state server + view 541d5971 (budget stop; no before/after claimed), 6 bus + wiki c70bc9b5, 7 cost/budget b8969f1c. Left: Task 4 (size-S path in its own worktree; SG2 failed its gate) and Task 8 (test suite wall time and load flakes; stopped at s3) — unfinished work on branch `rescue/178-t4-t8`. Drivers died three times with the session or usage limit and sat idle for hours; budget $30 per Task was too small for 3 and 5.
