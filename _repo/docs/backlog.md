@@ -105,6 +105,10 @@ not a read — each worker's state is one icon and colour (spinner while acting;
 Cards 40–43 and 50 shipped and approved 2026-10-22 (harness, teams, graph, session panes; failure
 toasts).
 
+192. **Achievements pane at 190 columns opens short, so the glyph spark, "next up" and the tab bodies sit below the fold**
+   - Why: live run 2026-12-05 (tmux 190x34, `claude --plugin-dir ./trophy`, throwaway HOME). `/achievements` draws the pane as an overlay above the prompt about 13 rows tall: header, tabs, then the kind meters up to "Streak ▱▱▱▱▱▱▱▱▱▱ 0/6", cut by the bottom border; "Unlocks · 14 days ▁▁▁…" and "Next up First Blood 0/1" show only after Down keys scroll the pane, and the 80 achievement rows are further down. At 110x34 the host draws the pane as a side panel (narrow layout) and the whole summary shows. Cause unverified: the height looks host-chosen (the mod emits the full tree, `mod.tsx:777`); no mod clipping found. Esc, q and the command again all closed it and reopened it cleanly at both widths.
+   - Acceptance: with 190x34 and a fresh prompt, one `tmux capture-pane -p` after `/achievements` shows the summary card through "Next up" without scrolling, or the host's pane-height rule is documented and the mod puts "Next up" and the spark above the kind meters.
+
 ### session plugin
 
 ### Repo and rules
