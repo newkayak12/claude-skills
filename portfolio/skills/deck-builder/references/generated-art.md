@@ -40,7 +40,10 @@ user 2026-11-20: "도식내 빨간글자 존나 조화롭지 못하네"). `check
 and then `font-size="16"` in the art is the same 16pt as the body text beside it — the
 catalog's Type section lists the sizes and families the template really uses. Matching the
 frame also means nothing is cropped; miss the aspect ratio and `check` warns before you
-see a trimmed diagram in the PDF.
+see a trimmed diagram in the PDF. A figure whose smallest text is under 7.5pt at its frame fails
+`check`. When it comes from write:diagram, pass the slot's w/h (`--fit 441x248`, pt) so that
+tool refuses it at that size, and set `"lang": "ko"` in the IR for a Korean deck (no English
+stamps or legend words).
 
 ```svg
 <svg xmlns="http://www.w3.org/2000/svg" width="441" height="248" viewBox="0 0 441 248">
@@ -100,5 +103,5 @@ as dropped to both judges).
 Then look at the rendered page: no label may touch or cross its box's edge (`check` warns on one
 within 1pt of it) (blind bench 2026-11-19:
 the first redraw read better on 32 of 36 judgments but every loss was a dropped step, lane or
-warning, and one label clipped). `render` raising text in the raster copy only saves what was missed; its `!`
-lines (`labels fit their boxes only up to`) send the figure back here.
+warning, and one label clipped). `render` does not raise text: its `!` lines (`figure text …pt at the
+built frame`) send the figure back here.

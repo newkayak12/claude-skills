@@ -149,10 +149,12 @@ taller than that room are reported and none are moved. It runs after `place:` an
 Without the line, build does the same on its own when a cloned row ends past the safe area,
 from the first row's top (the build says so); `distribute:` is for another top.
 
-A picture slot holding an SVG is warned in `check` when its smallest text, at the size the
-frame shows it, is under 8pt (`figure text ~5.4pt at this size`): enlarge the picture, cut the
-figure's text, or redraw it larger. Sizes come from `font-size` (attribute, `style=`, or a parent
-`<g>`); scale is the frame over the viewBox (`fit`: the smaller ratio). Warning only.
+A picture slot holding an SVG is an error in `check` (exit 1) when its smallest text, at the size
+the frame shows it, is under 7.5pt (`figure text ~5.4pt at this size`): redraw it for that frame
+(write:diagram `--fit WxH`, the slot's w/h in pt) or cut the figure's text. Sizes come from
+`font-size` (attribute, `style=`, or a parent `<g>`); scale is the frame over the viewBox (`fit`:
+the smaller ratio). A picture frame covering more than 15% of a filled text slot's frame (both as
+placed by `place:`) is an error too, unless the template draws that cover itself.
 
 | Front matter | What it does |
 |---|---|
@@ -177,11 +179,9 @@ syllables, which the renderer otherwise splits) so both move down together. A br
 template's own page shows is left; the render prints `held …` for each paragraph it glued.
 
 **Figure text at render.** render measures each SVG figure's smallest text at the size the built
-slide shows it (`figure text: …`). Under 7.5pt, the same rebuild rasterizes a copy of the SVG
-whose labels are raised toward 7.5pt — each only as far as it fits its box, stays off lines,
-arrows and other text, and keeps one size with the other lines of its label and the labels on
-its row. The source SVG is never written. A figure that cannot reach 7.5pt is printed with `!`
-and the size it reached: enlarge the picture, or redraw it with fewer words.
+slide shows it, after `captions:`, `panel_margin:` and zones moved the frame. A figure under 7.5pt
+is printed with `!` and its size: redraw it for the built frame. The SVG is rasterized as written;
+nothing raises its text.
 
 ## Outline levels
 
