@@ -16,7 +16,8 @@ writes only its own `lens-<name>.md` (SKILL.md step 3b).
   never retyped (two lenses reported `docs/확정사실.md` missing, bench29a).
 - `portfolio-skeleton.md` / `resume-skeleton.md` headlines, so a lens knows what each page claims.
 - A page with one or two lines of body text, or a large empty frame, is SKILL.md's fixed `Empty page`
-  check: report it as a 가독성 row; it is never exempt as "known".
+  check: report it as a 가독성 row; it is never exempt as "known". The merge counts such a page empty
+  in `검토.md` even when the per-page look said none (clean35: 0 by the look, 8 by this lens).
 - The `[확정]` list from `manage` (settled wording): a settled sentence is not a finding.
 
 ## The five lenses

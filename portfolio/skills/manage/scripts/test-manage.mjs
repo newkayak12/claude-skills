@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
-import { chapterReview, reviewFindings, svgLines, bannedFigs, heldFigs, frameSlots, addQuestion, readQuestions, roundCheck, freezeStable, enginePathWarnings, safeArea, bump, claims, compare, confirmedFacts, deckPages, figs, headings, intake, resumePages, keepRender, layout, parseMap, readMaterial, readRounds, renumber, round, scaffold, selection, settle, settled, settledNote, snapshot, step, sync, verify, verifyBuild } from './manage.mjs'
+import { chapterReview, wholeReview, reviewFindings, svgLines, bannedFigs, heldFigs, frameSlots, addQuestion, readQuestions, roundCheck, freezeStable, enginePathWarnings, safeArea, bump, claims, compare, confirmedFacts, deckPages, figs, headings, intake, resumePages, keepRender, layout, parseMap, readMaterial, readRounds, renumber, round, scaffold, selection, settle, settled, settledNote, snapshot, step, sync, verify, verifyBuild } from './manage.mjs'
 import { deflateRawSync } from 'node:zlib'
 
 const SKEL = `# 가상 포트폴리오
@@ -1089,6 +1089,8 @@ R2 4쪽 규칙 5: 제목이 결과를 말하지 않음
 R1 — noah — survived
 다른 줄`
 const cr = (root, o) => chapterReview(root, { round: 1, mode: 'subagent', findings: '없음', ...o })
+const reo = (root, o) => cr(root, { reopen: true, answers: ['R1'], ...o })
+const wr = (root, findings = 'R1 3쪽 흐름이 끊긴다\nR2 9쪽 반복', target = 'skeleton') => wholeReview(root, { round: 1, target, mode: 'subagent', findings })
 
 test('chapter-review parses findings by ID once each, records time, sha256, mode and keeps round-N.json apart', () => {
   const root = bare()
@@ -1119,19 +1121,58 @@ test('chapter-review refuses chapter k+1 before chapter k is closed, and a fourt
 test('chapter-review --reopen: a closed chapter edited after a whole-review finding gets one recorded re-review, once', () => {
   const root = bare()
   cr(root, { chapter: 1, pages: '1-4' })
-  assert.throws(() => cr(root, { chapter: 1, reopen: true }), /unchanged since its last review/)
-  assert.throws(() => cr(root, { chapter: 2, pages: '5-9', reopen: true }), /not closed/)
+  wr(root)
+  assert.throws(() => reo(root, { chapter: 1 }), /unchanged since its last review/)
+  assert.throws(() => reo(root, { chapter: 2, pages: '5-9' }), /not closed/)
   const sk = join(root, 'portfolio-skeleton.md')
   writeFileSync(sk, readFileSync(sk, 'utf8').replace('## 4쪽', '## 4쪽 (고침)'))
   assert.throws(() => cr(root, { chapter: 1 }), /already closed .*--reopen/)
-  assert.throws(() => cr(root, { chapter: 1, reopen: true, mode: 'single-context', findings: REVIEW }), /needs --mode subagent/)
-  const r = cr(root, { chapter: 1, reopen: true, mode: 'subagent', findings: REVIEW })
+  assert.throws(() => reo(root, { chapter: 1, mode: 'single-context', findings: REVIEW }), /needs --mode subagent/)
+  const r = reo(root, { chapter: 1, answers: ['R2'], mode: 'subagent', findings: REVIEW })
   assert.deepEqual([r.review, r.findings, r.closed, r.mode], [2, 2, true, 'subagent'])
   const rec = JSON.parse(readFileSync(join(root, 'snapshot/rounds/chapters-1.json'), 'utf8'))
   assert.equal(rec[1].reviews[1].reopened, true)
+  assert.deepEqual(rec[1].reviews[1].answers, ['R2'])
   assert.notEqual(rec[1].reviews[1].sha256, rec[1].reviews[0].sha256)
   writeFileSync(sk, readFileSync(sk, 'utf8').replace('(고침)', '(또 고침)'))
-  assert.throws(() => cr(root, { chapter: 1, reopen: true }), /already reopened/)
+  assert.throws(() => reo(root, { chapter: 1 }), /already reopened/)
+})
+
+test('chapter-review --reopen needs --answers: IDs of the recorded whole review, empty or unknown refused', () => {
+  const root = bare()
+  cr(root, { chapter: 1, pages: '1-4' })
+  const sk = join(root, 'portfolio-skeleton.md')
+  writeFileSync(sk, readFileSync(sk, 'utf8').replace('## 4쪽', '## 4쪽 (고침)'))
+  assert.throws(() => cr(root, { chapter: 1, reopen: true, findings: '없음' }), /needs --answers/)
+  assert.throws(() => cr(root, { chapter: 1, reopen: true, answers: [], findings: '없음' }), /needs --answers/)
+  assert.throws(() => reo(root, { chapter: 1 }), /no whole review is recorded for round 1/)
+  wr(root)
+  assert.throws(() => reo(root, { chapter: 1, answers: ['R1', 'R7'] }), /R7 is not a finding of round 1's whole review \(recorded: R1, R2\)/)
+  assert.throws(() => wr(root), /already recorded/)
+  const r = reo(root, { chapter: 1, answers: ['R1', 'R2'] })
+  assert.equal(r.review, 2)
+  const none = bare()
+  wholeReview(none, { round: 1, target: 'skeleton', mode: 'subagent', findings: '없음' })
+  cr(none, { chapter: 1, pages: '1-4' })
+  writeFileSync(join(none, 'portfolio-skeleton.md'), readFileSync(join(none, 'portfolio-skeleton.md'), 'utf8').replace('## 4쪽', '## 4쪽 (고침)'))
+  assert.throws(() => reo(none, { chapter: 1 }), /not a finding of round 1's whole review \(recorded: none\)/)
+})
+
+test('whole-review: records skeleton and deck reviews apart, one each per round; bad input refused', () => {
+  const root = bare()
+  const a = wr(root, 'R1 문제\nR2 문제')
+  assert.deepEqual([a.target, a.findings, a.mode], ['skeleton', 2, 'subagent'])
+  const d = wr(root, '없음', 'deck')
+  assert.deepEqual([d.target, d.findings], ['deck', 0])
+  const rec = JSON.parse(readFileSync(join(root, 'snapshot/rounds/whole-1.json'), 'utf8'))
+  assert.deepEqual([Object.keys(rec), rec.skeleton.findings.map(f => f.id), rec.deck.findings.length], [['skeleton', 'deck'], ['R1', 'R2'], 0])
+  assert.match(rec.deck.at, /^\d{4}-\d\d-\d\dT/)
+  assert.throws(() => wr(root, '없음', 'deck'), /deck review of round 1 is already recorded/)
+  assert.throws(() => wr(bare(), '  ', 'deck'), /empty review/)
+  assert.throws(() => wr(bare(), '그냥 좋음', 'deck'), /no finding IDs/)
+  assert.throws(() => wr(bare(), '없음', 'resume'), /target must be/)
+  const run = a => spawnSync(process.execPath, [MANAGE, 'whole-review', ...a], { cwd: bare(), encoding: 'utf8' })
+  assert.notEqual(run(['--round', '1', '--target', 'deck', '--mode', 'subagent', '--findings', '../x']).status, 0)
 })
 
 const s3Criteria = (root, r, id = 'c3') => step(root, { round: r, step: 3, id, criteria: '기준' })
@@ -1242,7 +1283,8 @@ test('a reopen review with findings: step 3 passes only once each ID is listed u
   const p = join(root, 'portfolio-skeleton.md')
   cr(root, { chapter: 1, pages: '1-9', findings: '없음' })
   writeFileSync(p, readFileSync(p, 'utf8').replace('## 맞춰야 할 것', '## 남은 검수\n- R1 남김\n\n## 맞춰야 할 것'))
-  cr(root, { chapter: 1, reopen: true, mode: 'subagent', findings: 'R1 3쪽 문제\nR2 4쪽 문제' })
+  wr(root)
+  reo(root, { chapter: 1, mode: 'subagent', findings: 'R1 3쪽 문제\nR2 4쪽 문제' })
   const pass = () => step(root, { round: 1, step: 3, verdict: 'pass', by: 'judge' })
   assert.throws(pass, /reopen review found R2: list each ID/)
   writeFileSync(p, readFileSync(p, 'utf8').replace('- R1 남김', '- R1 남김\n- R2 남김'))
@@ -1267,10 +1309,11 @@ test('--reopen hash: a 남은 검수 heading inserted mid-chapter cannot hide la
   cr(root, { chapter: 1, pages: '1-9', findings: '없음' })
   const edited = readFileSync(p, 'utf8')
   writeFileSync(p, edited.replace('## 3쪽', '## 남은 검수\n- R1 남김\n\n## 3쪽').replace('## 4쪽', '## 4쪽 (고침)'))
-  assert.throws(() => cr(root, { chapter: 1, reopen: true, mode: 'subagent', findings: 'R1 문제' }), /page heading follows/)
+  wr(root)
+  assert.throws(() => reo(root, { chapter: 1, mode: 'subagent', findings: 'R1 문제' }), /page heading follows/)
   // a reopen recorded properly, then the heading inserted and a page rewritten after it
   writeFileSync(p, edited.replace('## 4쪽', '## 4쪽 (고침)'))
-  cr(root, { chapter: 1, reopen: true, mode: 'subagent', findings: '없음' })
+  reo(root, { chapter: 1, mode: 'subagent', findings: '없음' })
   writeFileSync(p, readFileSync(p, 'utf8').replace('## 3쪽', '## 남은 검수\n\n## 3쪽').replace('## 6쪽', '## 6쪽 (몰래)'))
   assert.throws(() => step(root, { round: 1, step: 3, verdict: 'pass', by: 'judge' }), /changed after its last review|page heading follows/)
 })

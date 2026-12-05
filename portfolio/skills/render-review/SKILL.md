@@ -51,7 +51,9 @@ for the next render. Portfolio deck and resume alike. **Not for** content judgem
    `snapshot/render/<version>/lens-<가독성|문체|단어|AI티|흐름>.md` itself (a lens with nothing to say
    writes `없음`); the review is not done until all five files exist — a lens that did not return is run
    again, never skipped (two bench runs kept 3 of 5 and 0 of 5 lenses, only in an agent's context).
-   Merge them into `검토.md`, checking every 바꿀 문장 against its page text.
+   Merge them into `검토.md`, checking every 바꿀 문장 against its page text. The `검토.md` empty-page
+   verdict per page is the union of your look and the lenses' `Empty page` rows (a page either one
+   marks is empty, whichever file says so); the output's `빈 쪽` line lists that union.
 4. **Write the problems** into `template/next-render.md` (created with that table header if it does
    not exist; when an older workspace still has `다음렌더-지침.md`, append a dated section to that file
    instead and say so — renaming is `manage scaffold`'s, which also adds other missing files)
@@ -81,6 +83,7 @@ reason, never as passed.
 렌더 검토 <deck-vX.Y.Z | resume YYYY-MM-DD> — <n>쪽
 안전 영역: <쪽 N 오른쪽 "…" | 없음 | 건너뜀: 이유>
 가독성: <쪽 N 글자 크기·외톨이 단어·대비 | 없음>
+빈 쪽: <쪽 N (직접 본 것 · 관점 가독성 행의 합집합) | 없음>
 AI 흔적: <보고 n건 (항목) | 없음>
 관점: 가독성 n · 문체 n · 단어 n · AI티 n · 흐름 n (원문 → 바꿀 문장은 검토.md)
 skeleton 일치: <쪽 N 어긋남 | 없음>

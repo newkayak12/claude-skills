@@ -93,10 +93,15 @@
 //       chapter's text, and mode (the caller's word: the engine cannot tell another agent from the same one).
 //       Closed = no findings or the 3rd review. Refused: chapter K before K-1 is closed, a review of a closed
 //       chapter (so a 4th), overlapping pages, a round already recorded, review text with neither
-//       an ID line nor `없음`. `--reopen` records one more review of a closed chapter edited since its last
-//       review (whole-review findings; once per chapter per round) and closes it again. `step` refuses step 3's pass unless every page of the skeleton
+//       an ID line nor `없음`. `--reopen --answers ID[,ID]` records one more review of a closed chapter edited since its last
+//       review (once per chapter per round) and closes it again; each ID must be a finding of the round's recorded
+//       whole review (`whole-review`), an empty or unknown one is refused. `step` refuses step 3's pass unless every page of the skeleton
 //       is in a closed chapter of this round, and every recorded chapter (trailing `## 남은 검수` included) still hashes as reviewed.
 //       `step` also refuses to start or pass step 3 while step 2's verdict is fail.
+//   whole-review --round N --target skeleton|deck --mode subagent|single-context --findings <file>
+//       records the review that spans chapters (step 3's whole review: `skeleton`; step 6's review of the deck
+//       source: `deck`) into snapshot/rounds/whole-N.json: the IDs parsed as chapter-review does, mode, engine time.
+//       One per target per round; `없음` records none.
 //   round --read                   the read form: { rounds, last: { round, stop_reason, continue } | null, items: [one per
 //       round-N.json in round order: { round, n, verdict, gaps, diff, clauses, changed, stop_reason, continue,
 //       feedback, answered?: { "<step>": answered_by }, waiting_user? (older records), blocked? }] }, from the files alone; writes nothing
@@ -1428,6 +1433,34 @@ export function reviewFindings(text) {
   return [...seen].map(([id, t]) => ({ id, text: t }))
 }
 
+// The reviews that span chapters, apart from chapters-N.json: snapshot/rounds/whole-N.json =
+// { "skeleton"|"deck": { at, findings: [{ id, text }], mode } }, one per target per round (step 3's whole review,
+// step 6's review of the deck source). `chapter-review --reopen --answers` reads the skeleton's IDs.
+const WHOLE_TARGETS = ['skeleton', 'deck']
+const wholePath = (root, n) => join(root, ROUNDS_DIR, `whole-${n}.json`)
+const readWhole = (root, n) => (existsSync(wholePath(root, n)) ? JSON.parse(readFileSync(wholePath(root, n), 'utf8')) : {})
+
+export function wholeReview(root, input) {
+  if (!input || typeof input !== 'object') throw new Error('whole-review input must be an object')
+  if (!isInt(input.round)) throw new Error('round must be a positive integer')
+  if (!WHOLE_TARGETS.includes(input.target)) throw new Error(`target must be ${WHOLE_TARGETS.join(' or ')}`)
+  if (!CHAPTER_MODES.includes(input.mode)) throw new Error(`mode must be ${CHAPTER_MODES.join(' or ')}: whether the reviewer was another agent is the caller's word, recorded as given`)
+  if (typeof input.findings !== 'string' || input.findings.trim() === '') throw new Error('empty review — write 없음 or finding IDs')
+  const path = wholePath(root, input.round)
+  assertInside(root, path)
+  if (existsSync(join(root, ROUNDS_DIR, `round-${input.round}.json`))) throw new Error(`round ${input.round} is already recorded`)
+  const rec = readWhole(root, input.round)
+  if (rec[input.target]) throw new Error(`the ${input.target} review of round ${input.round} is already recorded: one per round`)
+  const findings = reviewFindings(input.findings)
+  if (findings.length === 0 && input.findings.split('\n').some(l => l.trim() !== '' && l.trim().replace(/[*_\s.!。]/g, '') !== '없음')) {
+    throw new Error('no finding IDs found — write R1… or 없음')
+  }
+  const entry = { at: new Date().toISOString(), findings, mode: input.mode }
+  mkdirSync(join(root, ROUNDS_DIR), { recursive: true })
+  writeFileSync(path, `${JSON.stringify({ ...rec, [input.target]: entry }, null, 2)}\n`)
+  return { round: input.round, target: input.target, findings: findings.length, mode: input.mode, at: entry.at }
+}
+
 export function chapterReview(root, input) {
   if (!input || typeof input !== 'object') throw new Error('chapter-review input must be an object')
   if (!isInt(input.round)) throw new Error('round must be a positive integer')
@@ -1446,6 +1479,13 @@ export function chapterReview(root, input) {
   // review (once per chapter per round); it closes the chapter again whatever it finds
   if (input.reopen) {
     if (input.mode !== 'subagent') throw new Error('--reopen needs --mode subagent: the re-review is another agent\'s')
+    // what the reopen answers: IDs of the recorded whole review (`whole-review`), never a file that says 없음
+    const answers = Array.isArray(input.answers) ? input.answers : []
+    if (!answers.length) throw new Error('--reopen needs --answers <ID>[,<ID>]: the whole-review finding(s) this edit answers')
+    const whole = readWhole(root, input.round).skeleton
+    if (!whole) throw new Error(`no whole review is recorded for round ${input.round}: record it with whole-review --target skeleton, then reopen`)
+    const unknown = answers.filter(id => !whole.findings.some(f => f.id === id))
+    if (unknown.length) throw new Error(`--answers ${unknown.join(', ')} is not a finding of round ${input.round}'s whole review (recorded: ${whole.findings.map(f => f.id).join(', ') || 'none'})`)
     if (!cur?.reviews.at(-1).closed) throw new Error(`chapter ${k} is not closed: --reopen is for a closed chapter`)
     if (cur.reviews.some(r => r.reopened)) throw new Error(`chapter ${k} was already reopened this round: one reopen per chapter`)
     if (sha(chapterText(readFileSync(wsFile(root, SKELETON), 'utf8'), cur.pages)) === cur.reviews.at(-1).sha256) throw new Error(`chapter ${k} is unchanged since its last review: edit it, then reopen`)
@@ -1470,7 +1510,7 @@ export function chapterReview(root, input) {
   }
   const reviews = cur?.reviews ?? []
   const closed = input.reopen === true || findings.length === 0 || reviews.length + 1 >= MAX_REVIEWS
-  const entry = { review: reviews.length + 1, at: new Date().toISOString(), findings, mode: input.mode, sha256: hash, closed, ...(input.reopen === true && { reopened: true }) }
+  const entry = { review: reviews.length + 1, at: new Date().toISOString(), findings, mode: input.mode, sha256: hash, closed, ...(input.reopen === true && { reopened: true, answers: input.answers }) }
   rec[k] = { pages, reviews: [...reviews, entry] }
   mkdirSync(join(root, ROUNDS_DIR), { recursive: true })
   writeFileSync(path, `${JSON.stringify(rec, null, 2)}\n`)
@@ -2428,7 +2468,7 @@ function main() {
     let input
     try { input = JSON.parse(readFileSync(0, 'utf8')) } catch (e) { throw new Error(`step input cannot be read as JSON: ${e.message}`) }
     out = step(root, input)
-  } else if (cmd === 'chapter-review') {
+  } else if (cmd === 'chapter-review' || cmd === 'whole-review') {
     if (typeof args.findings !== 'string') throw new Error('--findings <file> is required: the reviewer\'s output for this chapter (finding IDs, or 없음; an empty file is refused)')
     const path = resolve(root, args.findings)
     const rel = relative(resolve(root), path)
@@ -2437,7 +2477,8 @@ function main() {
     }
     let text
     try { text = readFileSync(path, 'utf8') } catch (e) { throw new Error(`--findings ${args.findings} cannot be read: ${e.message}`) }
-    out = chapterReview(root, { round: Number(args.round), chapter: Number(args.chapter), pages: args.pages, mode: args.mode, findings: text, reopen: args.reopen === true })
+    if (cmd === 'whole-review') out = wholeReview(root, { round: Number(args.round), target: args.target, mode: args.mode, findings: text })
+    else out = chapterReview(root, { round: Number(args.round), chapter: Number(args.chapter), pages: args.pages, mode: args.mode, findings: text, reopen: args.reopen === true, answers: typeof args.answers === 'string' ? args.answers.split(',').map(s => s.trim()).filter(Boolean) : [] })
   } else if (cmd === 'round' && args.read === true) {
     out = readRounds(root)
   } else if (cmd === 'round') {
@@ -2466,7 +2507,7 @@ function main() {
   } else if (cmd === 'keep-render') {
     out = keepRender(root, args.version)
   } else {
-    throw new Error('usage: manage.mjs layout | scaffold | selection | roles | sync [--write] | verify-build | snapshot [--stable] | renumber | verify | compare | round-check --round N | questions --add|--read | claims | settle --findings <file> | intake --feedback <file> [--round N] | step --input - | chapter-review --round N --chapter K [--pages A-B] [--reopen] --mode subagent|single-context --findings <file> | round --input <file | -> | round --read | keep-render')
+    throw new Error('usage: manage.mjs layout | scaffold | selection | roles | sync [--write] | verify-build | snapshot [--stable] | renumber | verify | compare | round-check --round N | questions --add|--read | claims | settle --findings <file> | intake --feedback <file> [--round N] | step --input - | chapter-review --round N --chapter K [--pages A-B] [--reopen --answers ID[,ID]] --mode subagent|single-context --findings <file> | whole-review --round N --target skeleton|deck --mode subagent|single-context --findings <file> | round --input <file | -> | round --read | keep-render')
   }
   process.stdout.write(`${JSON.stringify(out)}\n`)
 }
