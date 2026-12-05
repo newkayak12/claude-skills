@@ -151,7 +151,7 @@ from the first row's top (the build says so); `distribute:` is for another top.
 
 A picture slot holding an SVG is an error in `check` (exit 1) when its smallest text, at the size
 the frame shows it, is under 7.5pt (`figure text ~5.4pt at this size`): redraw it for that frame
-(write:diagram's `--fit WxH`, the slot's w/h in pt, once available) or cut the figure's text. Sizes come from
+(write:diagram's `--fit WxH`, the slot's w/h in pt) or cut the figure's text. Sizes come from
 `font-size` (attribute, `style=`, or a parent `<g>`); scale is the frame over the viewBox (`fit`:
 the smaller ratio). A picture frame covering more than 15% of a filled text slot's frame (both as
 placed by `place:`) is an error too, unless the template draws that cover itself.

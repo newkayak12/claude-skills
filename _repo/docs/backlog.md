@@ -23,27 +23,15 @@ order under "teams plugin bugs".
 ### portfolio flow — own session (design: `_repo/docs/plans/2026-10-30-portfolio-flow.md`)
 
 
-190. **Figures are drawn at their deck frame's size and a figure under 7.5pt fails the build**
-    - Why: 2026-12-03 end-to-end run (~/example/clean35, opus judge: partly met). Figures were drawn
-      (47, 0 dropped) but write:diagram sizes them itself; shrunk into template frames 43 read under
-      7.5pt (p-07 3.5–4pt, p-27 2.5pt, its raster upscale garbled); verify-build and check only warn.
-      English stamps ("축척 아님 (not to scale)", sync/fail legend) on Korean figures (p-12, p-27);
-      palette orange darkened to #C65319 (runner report). Figures cover the last bullet on p-08, p-12,
-      found only by eye.
-    - Acceptance: deck-builder passes each picture slot's w/h to write:diagram; a figure whose smallest
-      text at its frame is under 7.5pt fails `check` (exit 1), no raster-upscale escape; diagram labels
-      follow the document language and keep template colours; check reports a figure overlapping a
-      text slot; tests in test-diagram.mjs / test_deck.py with counts; rerun on clean35 figures.
-
-191. **Reviews that only look done: reopen with nothing fixed, split empty-page verdicts, deck unreviewed**
-    - Why: same run. After `round-check` exit 1, all 6 chapters were reopened within a second on one
-      `없음` file (run-log:49-55); render-review's per-page table said 0 empty pages while the 가독성
-      lens listed 8 (23–30) and nothing merged them; the deck source was "checked by another" by tools
-      only. notation.md (keep `[ 내용 ]` captions) vs 확정사실 (captions `!drop`, title in figure) —
-      unverified conflict.
-    - Acceptance: `--reopen` requires a finding ID from the whole review or round-check it answers;
-      render-review's 검토.md takes the union of the per-page look and the lens Empty page rows; manage
-      step 6 records one subagent review of the deck source; tests with counts.
+190. **One end-to-end run with figures drawn to their frames (`--fit`, `lang: ko`)**
+    - Why: cards 190/191 shipped 2026-12-05 (figure 7.5pt gate at the frame, no raster upscale,
+      caption-growth hold-back, `whole-review` + `--reopen --answers`, step 3/6 review gates,
+      write:diagram `--fit`/`lang`). Not yet run end to end: clean35's 46 figures fail `check` and were
+      not redrawn; bench3/round2 decks (4.3–4.5pt figures) now fail too. Left from the teams run:
+      `--fit 5.3x4.1in` prints unrounded pt; fail message rounds 7.46 to "7.5". notation.md (keep
+      `[ 내용 ]` captions) vs 확정사실 (captions `!drop`) — unverified conflict.
+    - Acceptance: a fresh copy runs skeleton → figures with `--fit`/`lang: ko` → build → render →
+      render-review; `check` 0 figure-text errors; separate judge, then the user.
 
 189. **portfolio tests fail on a machine with no soffice / other filesystem**
     - Why: 2026-12-03 full check (3 runs, tmp/maintain/report.md), fails every run: (a)
