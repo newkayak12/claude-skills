@@ -72,3 +72,35 @@ test('terminal render: width counts emoji and Hangul as two cells and ▰ ▱ �
   expect(cells('🏆🔒한')).toBe(6)
   expect(cells('▰▱✔○▁█·')).toBe(7)
 })
+
+// The host shows the pane's first rows when its overlay is short (190 columns, live): the spark and "Next up" come before the kind meters.
+for (const [lang, ko] of [['English', false], ['Korean', true]] as const) {
+  for (const width of [190, 110]) {
+    test(`terminal render: summary ${lang} at ${width} columns puts the spark and Next up above the first kind meter`, async ($, on) => {
+      memoryStore(on, SEED)
+      sessionAt(on, NOW)
+      language(on, lang)
+      bottom(on)
+      await $.session.start({ cwd: '/work/demo-app', surface: 'terminal', isInteractive: true })
+      const ui = await $.ui.mount({
+        plugin: 'trophy', surface: 'terminal', component: 'Pane', requestId: 'trophy',
+        props: { title: 'Achievements', isFocused: true, bodyColumns: width - 4, placement: 'dock', scroll: { bodyRows: 40 }, view: {} },
+      } as any)
+      const tree: any = await ui.drawn()
+      expect(types(tree).filter(t => t === 'Raster' || t === 'Svg')).toEqual([])
+
+      const lines = frame(tree, ko ? '업적' : 'Achievements', width)
+      for (const l of lines) expect(cells(l)).toBeLessThanOrEqual(width)
+
+      const at = (s: string) => lines.findIndex(l => l.includes(s))
+      const spark = at(ko ? '해금 · 14일' : 'Unlocks · 14 days')
+      const next = at(ko ? '다음 목표' : 'Next up')
+      const meter = at(ko ? '첫 사용' : 'First use')
+      expect(spark).toBeGreaterThan(-1)
+      expect(next).toBeGreaterThan(-1)
+      expect(meter).toBeGreaterThan(-1)
+      expect(spark).toBeLessThan(meter)
+      expect(next).toBeLessThan(meter)
+    })
+  }
+}

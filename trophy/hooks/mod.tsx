@@ -776,11 +776,6 @@ export const register: Register = on => {
     const nextAch = model.next === null ? undefined : achievements.find(a => a.id === model.next!.id)
     const summary = (
       <Box key="summary" flexDirection="column" borderStyle="round" borderColor="claude" borderDimColor paddingX={1}>
-        {mine.map(k => (
-          <Text key={`kind-${k.kind}`} wrap="truncate-end">
-            {padTo(k.text, labelW)} <Text color="claude">{bars(k.done, k.total, narrow ? 6 : 10)}</Text> {k.done}/{k.total}
-          </Text>
-        ))}
         <Text key="unlocks14" wrap="truncate-end">
           <Text dimColor>{t('unlocks14')}</Text> <Text color="warning">{sparkGlyphs(model.days)}</Text> {model.days.reduce((a, b) => a + b, 0)}
         </Text>
@@ -789,6 +784,11 @@ export const register: Register = on => {
             <Text dimColor>{t('nextUp')}</Text> {localize(nextAch, lang$).title} {model.next.have}/{model.next.need}
           </Text>
         ) : null}
+        {mine.map(k => (
+          <Text key={`kind-${k.kind}`} wrap="truncate-end">
+            {padTo(k.text, labelW)} <Text color="claude">{bars(k.done, k.total, narrow ? 6 : 10)}</Text> {k.done}/{k.total}
+          </Text>
+        ))}
       </Box>
     )
     type Make = (p: Record<string, unknown>) => { type?: string }
