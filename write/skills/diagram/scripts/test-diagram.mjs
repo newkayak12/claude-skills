@@ -2135,3 +2135,96 @@ test('theme from the IR must be an inline object and --theme (opts.theme) wins o
   assert.equal(state(), before, 'restored after a refused build');
   assert.equal(sha256(fig.renderFigure(FIG131).svg), LIGHT_SHA[0], 'and the next default render is the default');
 });
+
+// ---------- --fit (frame check) and IR lang "ko" ----------
+
+const FIT_IR = blocks('figures.md')[0];
+const withIr = (ir, fn) => {
+  const dir = scratch();
+  try { const p = join(dir, 'ir.json'); writeFileSync(p, JSON.stringify(ir)); return fn(p, dir); } finally { rmSync(dir, { recursive: true, force: true }); }
+};
+
+test('check --fit: a roomy frame passes and prints the smallest text in pt; pt, in and --fit= agree on the unit', () => withIr(FIT_IR, (p) => {
+  const big = cli(['check', p, '--fit', '400x300']);
+  assert.equal(big.status, 0, big.stdout + big.stderr);
+  assert.match(big.stdout, /^ok - smallest text \d+\.\d pt in a 400x300 pt frame\n$/);
+  assert.ok(Number(big.stdout.match(/text (\d+\.\d) pt/)[1]) >= 7.5);
+  const inch = cli(['check', p, '--fit=5.5x4in']);
+  assert.equal(inch.status, 0, inch.stdout + inch.stderr);
+  assert.match(inch.stdout, /^ok - smallest text \d+\.\d pt in a 396x288 pt frame\n$/);
+  assert.equal(cli(['check', p, '--fit', '396x288pt']).stdout, inch.stdout);
+  assert.equal(cli(['check', p]).stdout, 'ok\n', 'without --fit the output is unchanged');
+}));
+
+test('check --fit: a tiny frame fails (exit 1) with the pt it would print at; the same figure passes at book width', () => withIr(FIT_IR, (p) => {
+  assert.equal(cli(['check', p]).status, 0, 'passes at book width');
+  const r = cli(['check', p, '--fit', '60x40']);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /smallest text prints at \d+\.\d pt in the 60x40 pt frame \(the figure is \d+x\d+ px\) - give it a larger frame/);
+  assert.ok(Number(r.stdout.match(/prints at (\d+\.\d) pt/)[1]) < 7.5);
+}));
+
+test('--fit maths: minPt = smallest text px x min(w/W, h/H); no fit leaves checkFigure alone; fit never changes the SVG', () => {
+  const { svg } = fig.renderFigure(FIT_IR);
+  const [W, H] = svgSize(svg);
+  const sizes = fig.figureItems(FIT_IR).filter((i) => i.kind === 'text').map((i) => i.size);
+  const px = Math.min(...sizes);
+  assert.ok(Number.isFinite(px), 'text items carry a size');
+  for (const [w, h] of [[400, 300], [60, 40], [900, 100]]) {
+    const got = fig.figureMinPt(FIT_IR, { fit: { w, h } });
+    assert.ok(Math.abs(got - px * Math.min(w / W, h / H)) < 1e-6, `${w}x${h}: ${got}`);
+    assert.equal(fig.renderFigure(FIT_IR, { fit: { w, h } }).svg, svg, `${w}x${h}`);
+  }
+  assert.deepEqual(fig.checkFigure(FIT_IR), []);
+  assert.ok(fig.checkFigure(FIT_IR, { fit: { w: 60, h: 40 } }).length > 0);
+});
+
+test('--fit usage errors exit 2 on stderr and write nothing', () => withIr(FIT_IR, (p, dir) => {
+  const cases = [['check', p, '--fit', 'abc'], ['check', p, '--fit', '0x100'], ['check', p, '--fit', '100x'], ['check', p, '--fit='],
+    ['check', p, '--fit', '400x300', '--fit', '500x400'], ['render', p, join(dir, 'o.html'), '--fit', '400x300']];
+  for (const a of cases) {
+    const r = cli(a);
+    assert.equal(r.status, 2, a.join(' ') + '\n' + r.stdout + r.stderr);
+    assert.ok(r.stderr.trim().length > 0, a.join(' '));
+  }
+  assert.ok(!existsSync(join(dir, 'o.html')));
+}));
+
+test('figure --fit: the ok message carries the min pt before "now Read the PNG"; a failing frame writes no svg or png', needsBrowser, () => withIr(FIT_IR, (p, dir) => {
+  const ok = cli(['figure', p, join(dir, 'a'), '--fit', '400x300']);
+  assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+  assert.match(ok.stdout, /; smallest text \d+\.\d pt in the 400x300 pt frame - now Read the PNG/);
+  const bad = cli(['figure', p, join(dir, 'b'), '--fit', '60x40']);
+  assert.equal(bad.status, 1, bad.stdout + bad.stderr);
+  assert.ok(!existsSync(join(dir, 'b.svg')) && !existsSync(join(dir, 'b.png')));
+  assert.equal(readFileSync(join(dir, 'a.svg'), 'utf8'), fig.renderFigure(FIT_IR).svg);
+}));
+
+const textsOf = (ir, opts) => fig.figureItems(ir, opts).filter((i) => i.kind === 'text').map((i) => i.text);
+
+test('lang ko: layout and chart stamps lose their English half; the default keeps both', () => {
+  const lay = textsOf({ ...LAYOUT, lang: 'ko' }), cht = textsOf({ ...CHART, lang: 'ko' });
+  assert.ok(lay.includes('축척 아님') && cht.includes('예시 값'), JSON.stringify([lay, cht]));
+  assert.ok(![...lay, ...cht].some((t) => /not to scale|illustrative/.test(t)));
+  assert.ok(textsOf(LAYOUT).includes('축척 아님 (not to scale)'));
+  assert.ok(textsOf(CHART).includes('예시 값 (illustrative)'));
+});
+
+test('lang ko: legend defaults are 동기/비동기/데이터/실패; an author legend entry wins; themed IR too', () => {
+  const ir = edit(KO_ARCH, (c) => { c.lang = 'ko'; c.edges[1].style = 'async'; c.edges[0].style = 'sync'; });
+  const leg = (x) => fig.figureItems(x).filter((i) => i.kind === 'text' && i.owner === 'legend').map((i) => i.text);
+  assert.deepEqual(fig.checkFigure(ir), []);
+  assert.deepEqual(leg(ir).sort(), ['데이터', '동기', '비동기', '실패'].sort());
+  const own = edit(ir, (c) => { c.legend = { fail: '미스' }; });
+  assert.ok(leg(own).includes('미스') && !leg(own).includes('실패') && leg(own).includes('동기'));
+  const { svg } = fig.renderFigure({ ...ir, theme: { light: { paper: '#ffffff', ink: '#111111', muted: '#444444', accent: '#0044cc' } } });
+  for (const s of ['동기', '비동기', '데이터', '실패']) assert.ok(svg.includes(`>${s}</text>`), s);
+  assert.ok(!leg(KO_ARCH).includes('동기'), 'default legend stays English');
+});
+
+test('lang other than "ko" is refused with the repair', () => {
+  for (const lang of ['en', 'KO', null]) {
+    const errs = fig.checkFigure({ ...KO_ARCH, lang });
+    assert.ok(errs.some((m) => m.includes(`set "lang" to "ko" or leave it out (got ${JSON.stringify(lang)})`)), JSON.stringify([lang, errs]));
+  }
+});

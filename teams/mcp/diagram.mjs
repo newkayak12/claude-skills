@@ -7,6 +7,7 @@
 //   node diagram.mjs figure <ir.json> <out-base>   -> checks first; writes out-base.svg (font embedded) + out-base.png (2x)
 //   ... --theme <file.json|file.css>               -> the document's colours (figure, render, check); wins over the IR's "theme" object.
 //                                                     A theme is read by ./figure.mjs, which the teams copy of this file does not carry.
+//   ... --fit WxH[pt|in]                           -> the frame the figure is placed in (default pt); check and figure fail when its smallest text prints under 7.5 pt there.
 //
 // check and figure, and every type beyond the five below, go through ./figure.mjs, loaded with a
 // dynamic import() only on that path - so this file alone still validates and renders the five
@@ -310,9 +311,15 @@ export function renderToFile(ir, outPath, opts) {
 async function main(argv) {
   // --theme <file> and --theme=<file> (split on the first "=" only) are the same flag; a second one is refused.
   const args = [];
-  let themePath, themeGiven = false;
+  let themePath, themeGiven = false, fitRaw, fitGiven = false;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
+    if (a === '--fit' || a.startsWith('--fit=')) {
+      if (fitGiven) { process.stderr.write('--fit was given more than once; give one frame\n'); return 2; }
+      fitGiven = true;
+      fitRaw = a === '--fit' ? argv[++i] : a.slice('--fit='.length);
+      continue;
+    }
     if (a !== '--theme' && !a.startsWith('--theme=')) { args.push(a); continue; }
     if (themeGiven) { process.stderr.write('--theme was given more than once; give one theme file\n'); return 2; }
     themeGiven = true;
@@ -320,8 +327,17 @@ async function main(argv) {
   }
   const [cmd, input, out] = args;
   if (!['check', 'render', 'figure'].includes(cmd) || !input || (cmd !== 'check' && !out) || (themeGiven && (!themePath || themePath.startsWith('--')))) {
-    process.stderr.write('usage: diagram.mjs check <ir.json> | render <ir.json> <out.html> | figure <ir.json> <out-base>   [--theme <file.json|file.css> | --theme=<file>]\n');
+    process.stderr.write('usage: diagram.mjs check <ir.json> | render <ir.json> <out.html> | figure <ir.json> <out-base>   [--theme <file.json|file.css> | --theme=<file>] [--fit WxH[pt|in] (check, figure)]\n');
     return 2;
+  }
+  // --fit WxH[pt|in]: the frame the figure is placed in, in pt (in = 72 pt); checks the smallest text there.
+  let fit;
+  if (fitGiven) {
+    const m = /^(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)(pt|in)?$/.exec(fitRaw || '');
+    const k = m && m[3] === 'in' ? 72 : 1;
+    if (!m || !(+m[1] > 0) || !(+m[2] > 0)) { process.stderr.write(`--fit takes WxH in pt or in, like 400x300 or 5.5x4in (got ${JSON.stringify(fitRaw || '')})\n`); return 2; }
+    if (cmd === 'render') { process.stderr.write('--fit applies to check and figure, not render\n'); return 2; }
+    fit = { w: +m[1] * k, h: +m[2] * k };
   }
   let ir;
   try { ir = JSON.parse(readFileSync(input, 'utf8')); } catch (e) { process.stdout.write(`the IR is not readable JSON: ${e.message}\n`); return 1; }
@@ -340,7 +356,7 @@ async function main(argv) {
       return 1;
     }
   }
-  const opts = { baseDir: dirname(resolve(input)), ...(theme ? { theme } : {}) };
+  const opts = { baseDir: dirname(resolve(input)), ...(theme ? { theme } : {}), ...(fit ? { fit } : {}) };
   if (cmd === 'render' && TYPES.includes(ir && ir.type)) {
     const errs = validate(ir);
     if (errs.length) return fail(errs);
@@ -361,7 +377,11 @@ async function main(argv) {
   const errs = fig.checkFigure(ir, opts);
   if (errs.length) return fail(errs);
   if (theme) warn(fig.figureWarnings(ir, opts));
-  if (cmd === 'check') { process.stdout.write('ok\n'); return 0; }
+  if (cmd === 'check') {
+    const mp = fit && fig.figureMinPt(ir, opts);
+    process.stdout.write(mp == null ? 'ok\n' : `ok - smallest text ${mp.toFixed(1)} pt in a ${fit.w}x${fit.h} pt frame\n`);
+    return 0;
+  }
   fig.renderFigureHtmlToFile(ir, out, opts);
   process.stdout.write(`ok ${out}\n`);
   return 0;

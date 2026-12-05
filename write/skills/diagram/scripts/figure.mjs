@@ -608,7 +608,12 @@ const segments = (pts) => pts.slice(1).map((q, i) => [pts[i], q]);
 // not belong to, (d) edge through a box that is not its end, (e) outside the viewBox, (f) a label wider
 // than its room (it would be cut with ...), (g) smallest text below 7.5 pt at the book width,
 // (h) edge or arrowhead over any text - its own label included (a label sits beside its line, not on it).
-export function checkGeometry(items, { W, H, printWidth = PRINT_WIDTH }) {
+// The smallest text in pt when the figure fills a frame {w, h} in pt (scaled to fit, up or down); null with no text.
+const fitMinPt = (items, W, H, fit) => {
+  const sizes = items.filter((i) => i.kind === 'text').map((t) => t.size);
+  return sizes.length ? Math.min(...sizes) * Math.min(fit.w / W, fit.h / H) : null;
+};
+export function checkGeometry(items, { W, H, printWidth = PRINT_WIDTH, fit }) {
   const errs = [];
   const name = (i) => (i.kind === 'text' ? `${i.what ? `${i.what} ` : ''}"${i.text}"` : i.id);
   const byId = new Map(items.filter((i) => i.kind === 'shape').map((i) => [i.id, i]));
@@ -617,7 +622,10 @@ export function checkGeometry(items, { W, H, printWidth = PRINT_WIDTH }) {
     const b = it.box || bbox(it.points);
     if (b.x < -0.5 || b.y < -0.5 || b.x + b.w > W + 0.5 || b.y + b.h > H + 0.5) errs.push(`${name(it)} runs outside the figure (${W}x${H}) - shorten it or move it in`);
   }
-  if (texts.length) {
+  if (texts.length && fit) {
+    const pt = fitMinPt(items, W, H, fit);
+    if (pt < MIN_PT - 1e-9) errs.push(`the smallest text prints at ${pt.toFixed(1)} pt in the ${fit.w}x${fit.h} pt frame (the figure is ${W}x${H} px) - give it a larger frame, or use fewer columns, lanes or cells, or split the figure`);
+  } else if (texts.length) {
     const scale = Math.min(1, printWidth / W), small = Math.min(...texts.map((t) => t.size));
     const pt = small * scale * 0.75;
     if (pt < MIN_PT - 1e-9) errs.push(`the smallest text prints at ${pt.toFixed(1)} pt at the ${printWidth} px book width (the figure is ${W} px wide) - use fewer columns, lanes or cells, or split the figure, so it is at most ${Math.floor((small * 0.75 * printWidth) / MIN_PT)} px wide`);
@@ -664,6 +672,10 @@ function title(c, ir, W, stamp) {
   }
   c.text(ir.title, PADX, 26, { bold: true, size: TITLE, owner: 'title', room });
 }
+
+// "lang": "ko" names the edge styles in Korean; an author's ir.legend entry still wins.
+const LEGEND_KO = { sync: '동기', async: '비동기', data: '데이터', fail: '실패' };
+const legendNames = (ir) => (ir.lang === 'ko' ? { ...LEGEND_KO, ...(ir.legend || {}) } : ir.legend);
 
 // One entry per edge style, named by ir.legend[style] when the author renamed it; one style, no legend.
 function legend(c, styles, y, names = {}) {
@@ -761,7 +773,7 @@ function staticGrid(ir, c) {
     all.forEach((l, i) => c.text(l.t, b.x + NW / 2, top + i * LINE_H, { anchor: 'middle', bold: !l.sub, fill: l.sub ? PALETTE.muted : PALETTE.ink, owner: n.id, within: n.id, room: NW - 12 }));
   }
   const H0 = TOP + 16 + rows * CH;
-  return { W, H: H0 + legend(c, styles, H0 + 8, ir.legend) + 8 };
+  return { W, H: H0 + legend(c, styles, H0 + 8, legendNames(ir)) + 8 };
 }
 
 function staticSequence(ir, c) {
@@ -791,7 +803,7 @@ function staticSequence(ir, c) {
       c.text(`${i + 1}. ${m.label}`, (x1 + x2) / 2, y - 7, { anchor: 'middle', owner: id, room: Math.max(Math.abs(x2 - x1), LW) - 8, halo: true });
     }
   });
-  return { W, H: H0 + legend(c, styles, H0 + 14, ir.legend) + 10 };
+  return { W, H: H0 + legend(c, styles, H0 + 14, legendNames(ir)) + 10 };
 }
 
 // ---------- the book types (layout, tree, timeline, er, chart) register here ----------
@@ -878,7 +890,7 @@ BOOK_TYPES.layout = {
   },
   render(ir, c) {
     const W = 640, LBL = 96, x0 = PADX + LBL, CWD = W - PADX - x0, bytes = ir.scale === 'bytes';
-    title(c, ir, W, bytes ? null : '축척 아님 (not to scale)');
+    title(c, ir, W, bytes ? null : ir.lang === 'ko' ? '축척 아님' : '축척 아님 (not to scale)');
     const strips = ir.strips, idx = new Map(), box = new Map(), errs = [];
     strips.forEach((s, i) => s.cells.forEach((cell) => idx.set(cell.id, i)));
     const ptrs = (ir.pointers || []).map((p, i) => ({ ...p, i, a: idx.get(p.from), b: idx.get(p.to) }));
@@ -1597,7 +1609,7 @@ BOOK_TYPES.chart = {
   },
   render(ir, c) {
     const W = 600, H = 380, cats = ir.x.categories || null, series = ir.series;
-    title(c, ir, W, ir.illustrative ? '예시 값 (illustrative)' : null);
+    title(c, ir, W, ir.illustrative ? (ir.lang === 'ko' ? '예시 값' : '예시 값 (illustrative)') : null);
     c.defs.add(`<pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="${PALETTE.fills.paper}"/><path d="M0 0 V6" stroke="${PALETTE.ink}" stroke-width="${SW_LIGHT}"/></pattern><pattern id="dots" width="6" height="6" patternUnits="userSpaceOnUse"><rect width="6" height="6" fill="${PALETTE.fills.paper}"/><circle cx="3" cy="3" r="1.2" fill="${PALETTE.ink}"/></pattern>`);
     // legend
     let lx = PADX;
@@ -1728,6 +1740,7 @@ function build(ir, opts = {}) {
 
 function buildPlain(ir, opts) {
   if (!ir || typeof ir !== 'object' || Array.isArray(ir)) return { errs: ['the IR must be a JSON object'] };
+  if (ir.lang !== undefined && ir.lang !== 'ko') return { errs: [`set "lang" to "ko" or leave it out (got ${JSON.stringify(ir.lang)})`] };
   const book = BOOK_TYPES[ir.type];
   if (!TYPES.includes(ir.type) && !book) return { errs: [`set "type" to one of ${[...TYPES, ...Object.keys(BOOK_TYPES)].join(', ')} (got ${JSON.stringify(ir.type)})`] };
   const errs = book ? book.validate(ir, opts) : validate(ir);
@@ -1742,11 +1755,13 @@ function buildPlain(ir, opts) {
     const miss = missingChars(loadFont('Regular'), t.text);
     if (miss.length) out.push(`"${t.text}" uses ${miss.map((ch) => `${ch} (U+${ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')})`).join(', ')}, which NanumGothic does not have - replace it`);
   }
-  out.push(...checkGeometry(c.items, { W, H }));
-  return { errs: out, c, W, H };
+  out.push(...checkGeometry(c.items, { W, H, fit: opts.fit }));
+  return { errs: out, c, W, H, minPt: opts.fit ? fitMinPt(c.items, W, H, opts.fit) : null };
 }
 
 export const checkFigure = (ir, opts) => build(ir, opts).errs;
+// The smallest text in pt at opts.fit ({w, h} in pt); null without a fit, without text, or for a refused figure.
+export const figureMinPt = (ir, opts) => build(ir, opts).minPt ?? null;
 // What the theme could not give the figure: the same string[] writeFigure returns as `warnings`, [] with no theme, with
 // nothing fallen back or for a figure that is refused. It writes nothing to stdout or stderr; the caller reports.
 export const figureWarnings = (ir, opts) => build(ir, opts).warnings || [];
@@ -1766,7 +1781,7 @@ ${c.parts.join('\n')}
 }
 
 export function renderFigure(ir, opts) {
-  const b = build(ir, opts);
+  const b = build(ir, { ...opts, fit: undefined }); // a frame is a check (writeFigure, checkFigure), not part of the SVG
   if (b.errs.length) throw new Error(`figure does not pass the check:\n- ${b.errs.join('\n- ')}`);
   return { svg: inTheme(b, () => toSvg(ir, b)), W: b.W, H: b.H, paper: inTheme(b, () => PALETTE.paper) };
 }
@@ -1922,6 +1937,6 @@ export function writeFigure(ir, base, opts = {}) {
   const r = rasterize(svgPath, b.W, b.H, pngPath, opts.env || process.env);
   if (r.code) return { code: r.code, msg: `${svgPath} written; ${r.msg}`, warnings };
   const files = noDark ? `${svgPath} ${pngPath}` : `${svgPath} ${pngPath} ${darkPath}`;
-  return { code: 0, msg: `ok ${files} (${b.W}x${b.H}, PNG ${2 * b.W}x${2 * b.H}, light)${noDark ? ` - the theme has no dark half, so ${darkPath} was not written${staleDark ? `; the existing ${darkPath} is from an earlier run, not this theme: it was left in place and is stale` : ''}` : ''} - now Read the PNG`, warnings };
+  return { code: 0, msg: `ok ${files} (${b.W}x${b.H}, PNG ${2 * b.W}x${2 * b.H}, light)${noDark ? ` - the theme has no dark half, so ${darkPath} was not written${staleDark ? `; the existing ${darkPath} is from an earlier run, not this theme: it was left in place and is stale` : ''}` : ''}${opts.fit && b.minPt != null ? `; smallest text ${b.minPt.toFixed(1)} pt in the ${opts.fit.w}x${opts.fit.h} pt frame` : ''} - now Read the PNG`, warnings };
 }
 
