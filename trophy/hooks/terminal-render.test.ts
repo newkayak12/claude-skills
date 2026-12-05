@@ -104,3 +104,22 @@ for (const [lang, ko] of [['English', false], ['Korean', true]] as const) {
     })
   }
 }
+
+// Live at 190x34 the host's overlay shows 11 lines with the band gone: the kind meters share one wrapping row so the first achievement row is among them.
+for (const [lang, ko] of [['English', false], ['Korean', true]] as const) {
+  test(`terminal render: Achievements ${lang} at 190 columns shows the first achievement row within the first 11 lines`, async ($, on) => {
+    memoryStore(on, SEED)
+    sessionAt(on, NOW)
+    language(on, lang)
+    bottom(on)
+    await $.session.start({ cwd: '/work/demo-app', surface: 'terminal', isInteractive: true })
+    const ui = await $.ui.mount({
+      plugin: 'trophy', surface: 'terminal', component: 'Pane', requestId: 'trophy',
+      props: { title: 'Achievements', isFocused: true, bodyColumns: 186, placement: 'dock', scroll: { bodyRows: 40 }, view: {} },
+    } as any)
+    const lines = frame((await ui.drawn()) as any, ko ? '업적' : 'Achievements', 190)
+    const first = lines.findIndex(l => /[✔○]/.test(l))
+    expect(first).toBeGreaterThan(-1)
+    expect(first).toBeLessThan(11)
+  })
+}

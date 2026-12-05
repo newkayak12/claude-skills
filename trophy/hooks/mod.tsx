@@ -784,11 +784,22 @@ export const register: Register = on => {
             <Text dimColor>{t('nextUp')}</Text> {localize(nextAch, lang$).title} {model.next.have}/{model.next.need}
           </Text>
         ) : null}
-        {mine.map(k => (
-          <Text key={`kind-${k.kind}`} wrap="truncate-end">
-            {padTo(k.text, labelW)} <Text color="claude">{bars(k.done, k.total, narrow ? 6 : 10)}</Text> {k.done}/{k.total}
-          </Text>
-        ))}
+        {narrow ? (
+          mine.map(k => (
+            <Text key={`kind-${k.kind}`} wrap="truncate-end">
+              {padTo(k.text, labelW)} <Text color="claude">{bars(k.done, k.total, 6)}</Text> {k.done}/{k.total}
+            </Text>
+          ))
+        ) : (
+          // wide: one wrapping row, so the achievement rows come into the host's short overlay
+          <Box key="kinds" columnGap={3} flexWrap="wrap">
+            {mine.map(k => (
+              <Text key={`kind-${k.kind}`} wrap="truncate-end">
+                {k.text} <Text color="claude">{bars(k.done, k.total, 10)}</Text> {k.done}/{k.total}
+              </Text>
+            ))}
+          </Box>
+        )}
       </Box>
     )
     type Make = (p: Record<string, unknown>) => { type?: string }
