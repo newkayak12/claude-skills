@@ -2166,6 +2166,27 @@ def placing(tmp):
           "a placed picture frame over a filled text frame is an error: %s" % [l for l in out.splitlines() if "covers" in l])
     check("covers" not in over(""), "the template's own frames, apart: no error")
 
+    print("captions: into-picture grows a picture toward the text above it")
+    pkg = deck.Package(tmp / "pl.pptx")
+    pkg.parts[deck.slide_order(pkg)[1]] = _slide([
+        _sp("Body 2", "body", [(0, "가나다")], cx=3000000, cy=2200000, x=500000, y=500000),
+        _sp("Cap", None, [(0, "[ 그림 ]")], cx=3000000, cy=100000, x=1000000, y=2720000),
+        _pic("Picture 4", "rId9", 3000000, 1500000).replace('<a:off x="0" y="0"/>', '<a:off x="1000000" y="3000000"/>'),
+    ]).encode("utf-8")
+    pkg.write(tmp / "pl.pptx")
+
+    def grows(body, captions="captions: into-picture\n"):
+        (tmp / "cg.mdx").write_text("---\ntemplate: pl.pptx\noutput: cg-out.pptx\n%s---\n\n## @s2\n%s" % (captions, body),
+                                    encoding="utf-8")
+        return run_cmd(["check", "--deck", str(tmp / "cg.mdx")])
+    out = grows("text1: 안녕\npic1: fig.png | fit\n")
+    check(re.search(r"warn   @s2 \(line 7\): picture pic1 grows up to \d+pt under text1's frame \(less than 10pt\)", out),
+          "the grown picture ends under 10pt below a text frame that is full: %s" % [l for l in out.splitlines() if "grows" in l])
+    check("grows up" not in grows("text1: 안녕\npic1: fig.png | fit\n", ""),
+          "without `captions: into-picture` the picture does not grow: no warning")
+    check("grows up" not in grows("text1: 안녕\npic1: fig.png | fit\nplace:\n  - pic1: 0 400 w=200 h=100\n"),
+          "a `place:`d picture is where the deck put it: no warning")
+
 
 def workdir():
     """A container renderer's daemon may not see /tmp, so mirror test_render.py there."""
@@ -2217,6 +2238,19 @@ def layout_options(tmp):
     check(py == 120 and ph == 140 and abs(pw - 280) < 1 and abs(px + pw / 2 - 240) < 1,
           "the picture grows down into the caption's room, aspect kept, centred: %s"
           % ((px, py, pw, ph),))
+
+    def above(floors):
+        t = tree([pic("Pic", 140, 300, 200, 100), sp("Cap", 140, 240, 200, 30, "[ 위 캡션 ]")])
+        deck.captions_into_pictures(t, 960 * E, 540 * E, floors=floors)
+        return box(t, "Pic")
+    free = above(None)
+    check(free[1] == 255 and abs(free[3] - 145) < 0.2,
+          "a caption above: the picture grows up to halfway into the caption's room: %s" % (free,))
+    held = above({"Pic": 275 * E})
+    check(held[1] == 275 and abs(held[3] - 125) < 0.2,
+          "a floor (where the measured text above ends + gap) stops the growth there, not above it: %s" % (held,))
+    check(above({"Pic": 390 * E}) == (140, 300, 200, 100),
+          "a floor past the picture's own top leaves it where it was, the caption still removed")
 
     t = tree([sp("Panel", 40, 100, 400, 300, panel=True), sp("Head", 60, 110, 360, 30, "제목"),
               pic("Pic", 100, 200, 100, 50), pic("Out", 600, 100, 100, 50)])

@@ -5165,6 +5165,19 @@ def _cmd_render(args):
             r.to_pdf(work, out.name)
             r.previews(work, pdf.name)
             box = r.bbox(work, pdf.name)
+            # the rebuild itself moves text (glued lines wrap one line longer: clean35 p12, 322 → 335pt), so a
+            # floor measured before it can be short: measure the rebuilt page, and rebuild once more with it
+            again = panel_floors(box, out) if (box and floors) else {}
+            if again:
+                for no, names in again.items():
+                    for name, emu in names.items():
+                        floors.setdefault(no, {})[name] = max(emu, floors.get(no, {}).get(name, 0))
+                args.panel_floors = floors
+                with contextlib.redirect_stdout(io.StringIO()):
+                    rc = cmd_build(args)
+                r.to_pdf(work, out.name)
+                r.previews(work, pdf.name)
+                box = r.bbox(work, pdf.name)
             if floors:
                 print("  %d panel picture(s) sat under %gpt below the text the render measured "
                       "(pages %s): set %gpt below it"
