@@ -41,9 +41,9 @@ and then `font-size="16"` in the art is the same 16pt as the body text beside it
 catalog's Type section lists the sizes and families the template really uses. Matching the
 frame also means nothing is cropped; miss the aspect ratio and `check` warns before you
 see a trimmed diagram in the PDF. A figure whose smallest text is under 7.5pt at its frame fails
-`check`. When it comes from write:diagram, pass the slot's w/h (`--fit 441x248`, pt) so that
-tool refuses it at that size, and set `"lang": "ko"` in the IR for a Korean deck (no English
-stamps or legend words).
+`check`; `check` is the gate. write:diagram will also refuse it at draw time once its `--fit WxH`
+(the slot's w/h in pt, e.g. `--fit 441x248`) and `"lang": "ko"` IR field (no English stamps or legend
+words on a Korean deck) are available; until then draw at the frame's size by hand and let `check` decide.
 
 ```svg
 <svg xmlns="http://www.w3.org/2000/svg" width="441" height="248" viewBox="0 0 441 248">

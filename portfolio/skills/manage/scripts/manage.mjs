@@ -1384,6 +1384,7 @@ export function step(root, input) {
   if (input.verdict === 'pass' && input.step === 3) {
     chaptersClosed(root, input.round)
   }
+  if (input.verdict === 'pass' && input.step === 6) deckReviewed(root, input.round)
   mkdirSync(join(root, ROUNDS_DIR), { recursive: true })
   writeFileSync(path, `${JSON.stringify(list, null, 2)}\n`)
   const last = list.at(-1)
@@ -1455,7 +1456,13 @@ export function wholeReview(root, input) {
   if (findings.length === 0 && input.findings.split('\n').some(l => l.trim() !== '' && l.trim().replace(/[*_\s.!。]/g, '') !== '없음')) {
     throw new Error('no finding IDs found — write R1… or 없음')
   }
-  const entry = { at: new Date().toISOString(), findings, mode: input.mode }
+  // a finding names its pages (`R1 3쪽 …`, `R1 3-5쪽 …`), so a reopen can be tied to the chapter it answers
+  const named = findings.map(f => {
+    const m = f.text.match(/^(\d+)(?:\s*[-~]\s*(\d+))?\s*쪽/)
+    if (!m) throw new Error(`${f.id}: name its pages first (\`${f.id} 3쪽 …\` or \`${f.id} 3-5쪽 …\`)`)
+    return { ...f, pages: [Number(m[1]), Number(m[2] ?? m[1])] }
+  })
+  const entry = { at: new Date().toISOString(), findings: named, mode: input.mode }
   mkdirSync(join(root, ROUNDS_DIR), { recursive: true })
   writeFileSync(path, `${JSON.stringify({ ...rec, [input.target]: entry }, null, 2)}\n`)
   return { round: input.round, target: input.target, findings: findings.length, mode: input.mode, at: entry.at }
@@ -1486,6 +1493,11 @@ export function chapterReview(root, input) {
     if (!whole) throw new Error(`no whole review is recorded for round ${input.round}: record it with whole-review --target skeleton, then reopen`)
     const unknown = answers.filter(id => !whole.findings.some(f => f.id === id))
     if (unknown.length) throw new Error(`--answers ${unknown.join(', ')} is not a finding of round ${input.round}'s whole review (recorded: ${whole.findings.map(f => f.id).join(', ') || 'none'})`)
+    if (whole.mode !== 'subagent') throw new Error(`round ${input.round}'s whole review was recorded as ${whole.mode}: a reopen answers another agent's review (subagent)`)
+    const pagesOf = cur?.pages
+    if (pagesOf && !answers.some(id => { const [a, b] = whole.findings.find(f => f.id === id).pages; return a <= pagesOf[1] && pagesOf[0] <= b })) {
+      throw new Error(`none of --answers ${answers.join(', ')} names a page of chapter ${k} (${pagesOf.join('-')}): answer a finding of this chapter's pages`)
+    }
     if (!cur?.reviews.at(-1).closed) throw new Error(`chapter ${k} is not closed: --reopen is for a closed chapter`)
     if (cur.reviews.some(r => r.reopened)) throw new Error(`chapter ${k} was already reopened this round: one reopen per chapter`)
     if (sha(chapterText(readFileSync(wsFile(root, SKELETON), 'utf8'), cur.pages)) === cur.reviews.at(-1).sha256) throw new Error(`chapter ${k} is unchanged since its last review: edit it, then reopen`)
@@ -1544,6 +1556,14 @@ function chaptersClosed(root, n) {
     const unlisted = last.findings.map(f => f.id).filter(id => !new RegExp(`\\b${id}\\b`).test(left))
     if (unlisted.length) throw new Error(`step 3 cannot pass: chapter ${k}'s reopen review found ${unlisted.join(', ')}: list each ID under its \`## 남은 검수\``)
   }
+  if (!readWhole(root, n).skeleton) throw new Error(`step 3 cannot pass: no whole review recorded for round ${n} (whole-review --target skeleton)`)
+}
+
+// Step 6 passes only with the round's recorded review of the deck source (`whole-review --target deck`),
+// when the workspace has a deck source at all.
+function deckReviewed(root, n) {
+  if (!existsSync(wsFile(root, DECK))) return
+  if (!readWhole(root, n).deck) throw new Error(`step 6 cannot pass: no review of the deck source recorded for round ${n} (whole-review --target deck)`)
 }
 
 export function round(root, input, { skip = [] } = {}) {
@@ -1570,6 +1590,7 @@ export function round(root, input, { skip = [] } = {}) {
     if (input.steps.some(s => s.step === 2 && s.verdict === 'fail')) throw new Error(STEP2_FAILED)
     chaptersClosed(root, input.round)
   }
+  if (!recorded && input.steps.some(s => s.step === 6 && s.verdict === 'pass')) deckReviewed(root, input.round)
   const startedFrom = prev ? { gaps: prev.gate.gaps, feedback: prevIds } : { gaps: [], feedback: [] }
   const steps = input.steps.map((s, i) => ({
     step: s.step, ...(s.id !== undefined && { id: s.id }), criteria: s.criteria.trim(), verdict: s.verdict, by: s.by.trim(),

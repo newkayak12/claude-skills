@@ -83,11 +83,15 @@ def _is_panel(el):
     return el.tag == q("p:sp") and geom is not None and geom.get("prst") == "roundRect"
 
 
-def captions_into_pictures(spTree, slide_w, slide_h):
+def captions_into_pictures(spTree, slide_w, slide_h, floors=None):
     """`captions: into-picture` — a `[ … ]` caption above or below a picture is deleted and
     the picture grows into its room, keeping its aspect, inside its panel, its neighbours and
     the slide: the diagram carries its own title, so the caption said it twice. Top-level
-    shapes only (a group's children live in the group's own coordinates). -> captions removed."""
+    shapes only (a group's children live in the group's own coordinates). `floors` {picture name: EMU}
+    is where the render measured the text above really ends plus the gap: a picture never grows
+    upward past it (clean35 p8, p12: the text ran past its frame into the grown picture).
+    -> captions removed."""
+    floors = floors or {}
     kids = [c for c in spTree if c.tag in (q("p:sp"), q("p:pic"))]
     pics = [(c, shape_box(c)) for c in kids if c.tag == q("p:pic") and shape_box(c)]
     panels = [shape_box(c) for c in kids if _is_panel(c) and shape_box(c)]
@@ -113,7 +117,7 @@ def captions_into_pictures(spTree, slide_w, slide_h):
         bottom = min([r[1] + r[3] - PAD_EMU for r in cont] + [slide_h - PAD_EMU])
         new_h = (py + ph - y) if above else (min(y + cy, bottom) - py)
         if above:   # growing upward stops halfway into the caption's room, clear of the text above
-            new_h = min(new_h, py + ph - (y + cy // 2))
+            new_h = min(new_h, py + ph - (y + cy // 2), py + ph - floors.get(shape_name(p), 0))
         mid = px + pw / 2
         side = [q_ for o, q_ in pics if o is not p and q_[1] < py + ph and py < q_[1] + q_[3]]
         left = max([r[0] + PAD_EMU for r in cont] + [PAD_EMU]
@@ -3758,7 +3762,8 @@ def cmd_build(args):
                 SLOT_MODS.clear()
         if front.get("captions", "").strip() == "into-picture":
             sw, sh = slide_size(pkg)
-            layout_counts["captions"] += captions_into_pictures(spTree, sw, sh)
+            layout_counts["captions"] += captions_into_pictures(
+                spTree, sw, sh, floors=getattr(args, "panel_floors", {}).get(i))
         if layout_counts["margin"] is not None:
             layout_counts["panels"] += pictures_to_panels(spTree, layout_counts["margin"], text_ends(spTree, slots),
                                                           skip={id(el) for el in drop_els if el is not None},
@@ -4765,6 +4770,34 @@ def cmd_check(args):
                     errs.append("%s: picture %s covers %d%% of %s's frame — the text under it is hidden: "
                                 "`place:` one of them elsewhere, or shrink the picture"
                                 % (tag, pic.id, round(100 * got), tx.id))
+        # `captions: into-picture` grows a picture up into its caption's room: where it ends up, less than
+        # TEXT_GAP_PT under a filled text frame above it, the text (which the estimate runs short on:
+        # clean35 p8, p12, 8 lines estimated, 9 and 11 drawn) reaches it. render measures and holds it back.
+        if front.get("captions", "").strip() == "into-picture":
+            probe2 = ET.fromstring(pkg.parts[protos[int(spec.archetype[1:]) - 1]])
+            tree2 = probe2.find(q("p:cSld") + "/" + q("p:spTree"))
+            pic_ids = {shape_name(resolve_path(tree2, s.path)): s.id for s in catalog[spec.archetype]
+                       if s.type == "picture"}
+            was_box = {shape_name(c): shape_box(c) for c in tree2 if c.tag == q("p:pic") and shape_box(c)}
+            captions_into_pictures(tree2, *slide_size(pkg))
+            for c in tree2:
+                nb, ob = shape_box(c) if c.tag == q("p:pic") else None, was_box.get(shape_name(c))
+                sid = pic_ids.get(shape_name(c))
+                if not nb or not ob or nb[1] >= ob[1] or sid not in seen or sid in placed_ids or sid in dropped:
+                    continue
+                for tx in shown:
+                    if tx.path[:-1] != [] or tx.box[1] >= nb[1] or tx.box[0] + tx.box[2] <= nb[0] or nb[0] + nb[2] <= tx.box[0]:
+                        continue
+                    gap = pt(nb[1] - (tx.box[1] + tx.box[3]))
+                    # only a text that fills its frame (as many lines as the template's own) can run past it
+                    items = [t for sid2, kind2, value2, _ in spec.values if sid2 == tx.id and kind2 != "table"
+                             for _, t in seen_items(kind2, value2)]
+                    full = tx.line_h and tx.proto_lines and items and wrapped_lines(tx, items) >= tx.proto_lines
+                    if 0 <= gap < TEXT_GAP_PT and full:
+                        warns.append("%s: picture %s grows up to %.0fpt under %s's frame (less than %gpt), and "
+                                     "the text there often runs past its frame — render holds the picture below "
+                                     "the text it measures; cut a line of %s to avoid it"
+                                     % (tag, sid, gap, tx.id, TEXT_GAP_PT, tx.id))
         if untouched:
             warns.append("%s: keeps template content for %s — fill it, `!drop` it, or write `%s: !keep` "
                          "when the template's own content belongs on this slide"
@@ -5110,7 +5143,8 @@ def _cmd_render(args):
     # than TEXT_GAP_PT to the line above is set below it, and text crossing a critical zone gets
     # its neighbours moved or its panel row shortened (fit_zones) — rebuilt and rendered again.
     if not getattr(args, "zone_notes", None) and not getattr(args, "panel_floors", None):
-        floors = panel_floors(box, out) if front.get("panel_margin", "").strip() else {}
+        floors = panel_floors(box, out) if (front.get("panel_margin", "").strip()
+                                            or front.get("captions", "").strip() == "into-picture") else {}
         fixes = {}
         zone_audit(box, archs, zones, W, fixes=fixes,
                    page_zones=built_page_zones(tpl, tparts, Package(out), specs, zones, slide_size(tpl)[1]))
@@ -5138,15 +5172,16 @@ def _cmd_render(args):
                          ", ".join(str(p) for p in sorted(floors)), TEXT_GAP_PT))
             for line in args.zone_notes:
                 print("  %s" % line if line.startswith("!") or " held " in line else "  zone kept — %s" % line)
-            small = [(p, s, z, f.name) for p, s, z, f, _ in figure_text_sizes(tpl, tparts, Package(out), specs, md_path)
-                     if z < FIGURE_MIN_PT - 0.05]
-            for page, sid, got, name in small:
-                print("  ! page %d %s (%s): figure text %.1fpt at the built frame (under %gpt) — "
-                      "redraw it at the frame's size (write:diagram --fit) until check passes"
-                      % (page, sid, name, got, FIGURE_MIN_PT))
             print("  rebuilt and rendered again with these")
             if box is None:
                 return rc
+    # a figure under the floor at its built frame is told whether or not anything else rebuilt
+    for page, sid, got, name in [(p, s, z, f.name) for p, s, z, f, _ in
+                                 figure_text_sizes(tpl, tparts, Package(out), specs, md_path)
+                                 if z < FIGURE_MIN_PT - 0.05]:
+        print("  ! page %d %s (%s): figure text %.1fpt at the built frame (under %gpt) — "
+              "redraw it at the frame's size (write:diagram --fit) until check passes"
+              % (page, sid, name, got, FIGURE_MIN_PT))
     hits = collisions(box) + wraps(box) + long_bullets(box)
     if rbox is not None:
         tp = work / "template-pages"

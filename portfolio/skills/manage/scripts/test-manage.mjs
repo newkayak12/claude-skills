@@ -261,13 +261,21 @@ const workspace = () => {
   const root = mkdtempSync(join(tmpdir(), 'manage-ws-')); copies.push(root); cpSync(WORKSPACE, root, { recursive: true })
   mkdirSync(join(root, 'snapshot/rounds'), { recursive: true })
   // every round 1-4 has its one chapter (pages 1-9) reviewed and closed, as step 3's gate needs every page in a closed chapter
-  for (let r = 1; r <= 4; r++) chapterReview(root, { round: r, chapter: 1, pages: '1-9', mode: 'subagent', findings: '없음' })
+  for (let r = 1; r <= 4; r++) {
+    chapterReview(root, { round: r, chapter: 1, pages: '1-9', mode: 'subagent', findings: '없음' })
+    for (const target of ['skeleton', 'deck']) wholeReview(root, { round: r, target, mode: 'subagent', findings: '없음' })
+  }
   return root
 }
-const noRounds = root => !existsSync(join(root, 'snapshot/rounds')) || readdirSync(join(root, 'snapshot/rounds')).every(f => /^chapters-\d+\.json$/.test(f))
+// the round's whole review of `target`, 없음, unless one is already recorded (step 3 and step 6 need them)
+const wholeAll = (root, r, target) => {
+  const p = join(root, `snapshot/rounds/whole-${r}.json`)
+  if (!existsSync(p) || !JSON.parse(readFileSync(p, 'utf8'))[target]) wholeReview(root, { round: r, target, mode: 'subagent', findings: '없음' })
+}
+const noRounds = root => !existsSync(join(root, 'snapshot/rounds')) || readdirSync(join(root, 'snapshot/rounds')).every(f => /^(chapters|whole)-\d+\.json$/.test(f))
 const bare = () => {
   const root = workspace()
-  for (const f of readdirSync(join(root, 'snapshot/rounds'))) if (f.startsWith('chapters-')) rmSync(join(root, 'snapshot/rounds', f))
+  for (const f of readdirSync(join(root, 'snapshot/rounds'))) if (/^(chapters|whole)-/.test(f)) rmSync(join(root, 'snapshot/rounds', f))
   return root
 }
 
@@ -1037,11 +1045,12 @@ test('intake refuses a text with no priorities block', () => {
 })
 
 // ── step: the engine records each step as it happens, so the order is read from the record ──
-const reviewAll = (root, r) => chapterReview(root, { round: r, chapter: 1, pages: '1-9', mode: 'subagent', findings: '없음' })
+const reviewAll = (root, r) => { chapterReview(root, { round: r, chapter: 1, pages: '1-9', mode: 'subagent', findings: '없음' }); wholeAll(root, r, 'skeleton') }
 const stepAll = (root, r, verdicts = {}) => {
   for (let k = 1; k <= 7; k++) {
     step(root, { round: r, step: k, id: `c${k}`, criteria: `기준 ${k}` })
     if (k === 3 && (verdicts[3] ?? 'pass') === 'pass') reviewAll(root, r)
+    if (k === 6 && (verdicts[6] ?? 'pass') === 'pass') wholeAll(root, r, 'deck')
     step(root, { round: r, step: k, verdict: verdicts[k] ?? 'pass', by: 'judge', reason: 'r' })
   }
 }
@@ -1128,11 +1137,12 @@ test('chapter-review --reopen: a closed chapter edited after a whole-review find
   writeFileSync(sk, readFileSync(sk, 'utf8').replace('## 4쪽', '## 4쪽 (고침)'))
   assert.throws(() => cr(root, { chapter: 1 }), /already closed .*--reopen/)
   assert.throws(() => reo(root, { chapter: 1, mode: 'single-context', findings: REVIEW }), /needs --mode subagent/)
-  const r = reo(root, { chapter: 1, answers: ['R2'], mode: 'subagent', findings: REVIEW })
+  assert.throws(() => reo(root, { chapter: 1, answers: ['R2'], mode: 'subagent', findings: REVIEW }), /none of --answers R2 names a page of chapter 1 \(1-4\)/)
+  const r = reo(root, { chapter: 1, answers: ['R1'], mode: 'subagent', findings: REVIEW })
   assert.deepEqual([r.review, r.findings, r.closed, r.mode], [2, 2, true, 'subagent'])
   const rec = JSON.parse(readFileSync(join(root, 'snapshot/rounds/chapters-1.json'), 'utf8'))
   assert.equal(rec[1].reviews[1].reopened, true)
-  assert.deepEqual(rec[1].reviews[1].answers, ['R2'])
+  assert.deepEqual(rec[1].reviews[1].answers, ['R1'])
   assert.notEqual(rec[1].reviews[1].sha256, rec[1].reviews[0].sha256)
   writeFileSync(sk, readFileSync(sk, 'utf8').replace('(고침)', '(또 고침)'))
   assert.throws(() => reo(root, { chapter: 1 }), /already reopened/)
@@ -1160,12 +1170,19 @@ test('chapter-review --reopen needs --answers: IDs of the recorded whole review,
 
 test('whole-review: records skeleton and deck reviews apart, one each per round; bad input refused', () => {
   const root = bare()
-  const a = wr(root, 'R1 문제\nR2 문제')
+  assert.throws(() => wr(bare(), 'R1 문제'), /R1: name its pages first/)
+  const a = wr(root, 'R1 3쪽 문제\nR2 5-9쪽 문제')
   assert.deepEqual([a.target, a.findings, a.mode], ['skeleton', 2, 'subagent'])
+  const single = bare()
+  wholeReview(single, { round: 1, target: 'skeleton', mode: 'single-context', findings: 'R1 3쪽 문제' })
+  cr(single, { chapter: 1, pages: '1-4' })
+  writeFileSync(join(single, SK), readFileSync(join(single, SK), 'utf8').replace('## 4쪽', '## 4쪽 (고침)'))
+  assert.throws(() => reo(single, { chapter: 1 }), /recorded as single-context/)
   const d = wr(root, '없음', 'deck')
   assert.deepEqual([d.target, d.findings], ['deck', 0])
   const rec = JSON.parse(readFileSync(join(root, 'snapshot/rounds/whole-1.json'), 'utf8'))
   assert.deepEqual([Object.keys(rec), rec.skeleton.findings.map(f => f.id), rec.deck.findings.length], [['skeleton', 'deck'], ['R1', 'R2'], 0])
+  assert.deepEqual(rec.skeleton.findings.map(f => f.pages), [[3, 3], [5, 9]])
   assert.match(rec.deck.at, /^\d{4}-\d\d-\d\dT/)
   assert.throws(() => wr(root, '없음', 'deck'), /deck review of round 1 is already recorded/)
   assert.throws(() => wr(bare(), '  ', 'deck'), /empty review/)
@@ -1200,6 +1217,8 @@ test('step 3 in a later round needs every page in a closed chapter of that round
   chapterReview(root, { round: 2, chapter: 1, pages: '1-4', mode: 'subagent', findings: '없음' })
   assert.throws(pass, /pages 5, 6, 7, 8, 9 are in no reviewed chapter/)
   chapterReview(root, { round: 2, chapter: 2, pages: '5-9', mode: 'subagent', findings: '없음' })
+  assert.throws(pass, /no whole review recorded for round 2/)
+  wholeAll(root, 2, 'skeleton')
   assert.equal(pass().steps[2].verdict, 'pass')
   const add = bare()
   closeRound1(add)
@@ -1228,6 +1247,7 @@ test('step 3 passes only with every chapter of the skeleton closed: chapter 1 al
   cr(root, { chapter: 1, pages: '1-4', findings: '없음' })
   assert.throws(() => step(root, { round: 1, step: 3, verdict: 'pass', by: 'judge' }), /pages 5, 6, 7, 8, 9 are in no reviewed chapter/)
   cr(root, { chapter: 2, pages: '5-9', findings: '없음' })
+  wholeAll(root, 1, 'skeleton')
   assert.equal(step(root, { round: 1, step: 3, verdict: 'pass', by: 'judge' }).steps[2].verdict, 'pass')
 })
 
@@ -1243,14 +1263,20 @@ test('round --input with steps takes the step 3 gate: a pass with no chapter rev
   assert.equal(roundCli(root, roundIn(1)).status, 1)
   assert.equal(existsSync(join(root, 'snapshot/rounds/round-1.json')), false)
   cr(root, { chapter: 1, pages: '1-9', findings: '없음' })
+  assert.throws(() => round(root, roundIn(1)), /step 3 cannot pass: no whole review recorded/)
+  wholeAll(root, 1, 'skeleton')
+  assert.throws(() => round(root, roundIn(1)), /step 6 cannot pass: no review of the deck source/)
+  wholeAll(root, 1, 'deck')
   assert.equal(round(root, roundIn(1)).round, 1)
   const skipped = bare() // a step 3 that is not a pass is no claim of drafting
+  wholeAll(skipped, 1, 'deck')
   assert.equal(round(skipped, roundIn(1, { steps: [st(3, 'skipped')] })).round, 1)
 })
 
 test('a round whose step 3 is skipped or failed leaves the next round needing its own reviews', () => {
   for (const verdict of ['skipped', 'fail']) {
     const root = bare()
+    wholeAll(root, 1, 'deck')
     round(root, roundIn(1, { n: 9, steps: [st(3, verdict)] }))
     to3(root, 2)
     s3Criteria(root, 2)
@@ -1329,6 +1355,7 @@ test('step 3 cannot pass without every chapter closed, and not when a chapter ch
   cr(root, { chapter: 1, findings: '없음' })
   assert.throws(pass, /pages 5, 6, 7, 8, 9 are in no reviewed chapter/)
   cr(root, { chapter: 2, pages: '5-9' })
+  wholeAll(root, 1, 'skeleton')
   writeFileSync(join(root, 'portfolio-skeleton.md'), readFileSync(join(root, 'portfolio-skeleton.md'), 'utf8').replace('## 4쪽 · `@s4` · 문제', '## 4쪽 · `@s4` · 문제\n검수 뒤에 몰래 고침'))
   assert.throws(pass, /chapter 1 changed after its last review/)
   const fresh = bare()
@@ -1455,6 +1482,7 @@ test('answered_by on steps 2-4 is kept by step and round and listed by the read 
     step(root, { round: 1, step: k, id: `c${k}`, criteria: `기준 ${k}` })
     const answered = { 2: 'proposal', 3: 'noah' }[k]
     if (k === 3) reviewAll(root, 1)
+    if (k === 6) wholeAll(root, 1, 'deck')
     step(root, { round: 1, step: k, verdict: 'pass', by: 'judge', ...(answered && { answered_by: answered }) })
   }
   round(root, { round: 1, n: 2, feedback: [] })
@@ -1674,7 +1702,7 @@ test('rounds counts the round-*.json files and the shared fixture is left alone'
   const root = workspace()
   round(root, roundIn(1)); round(root, roundIn(2))
   assert.equal(round(root, roundIn(3)).rounds, 3)
-  assert.deepEqual(readdirSync(join(root, 'snapshot/rounds')).sort(), ['chapters-1.json', 'chapters-2.json', 'chapters-3.json', 'chapters-4.json', 'end-1.json', 'end-2.json', 'end-3.json', 'round-01', 'round-02', 'round-03', 'round-1.json', 'round-2.json', 'round-3.json'])
+  assert.deepEqual(readdirSync(join(root, 'snapshot/rounds')).sort(), ['chapters-1.json', 'chapters-2.json', 'chapters-3.json', 'chapters-4.json', 'end-1.json', 'end-2.json', 'end-3.json', 'round-01', 'round-02', 'round-03', 'round-1.json', 'round-2.json', 'round-3.json', 'whole-1.json', 'whole-2.json', 'whole-3.json', 'whole-4.json'])
   assert.ok(!existsSync(join(WORKSPACE, 'snapshot/rounds')))
 })
 
