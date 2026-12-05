@@ -20,7 +20,7 @@ import {
   resolveNativeModel,
   route,
 } from '../mcp/broker-routing.mjs';
-import { brokerDir } from '../mcp/broker-vendors.mjs';
+import { brokerDir, probeCache } from '../mcp/broker-vendors.mjs';
 
 async function scratch(fn) {
   const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'broker-routing-')));
@@ -231,3 +231,79 @@ test('route: an explicit vendor order skips a human entry in the candidate list'
   assert.equal(r.vendor, 'fake');
   assert.deepEqual(r.attempts.map((a) => a.vendor), ['fake'], 'human never enters the pool');
 }));
+
+// ---------- card 169: route() uses the sandbox the probe showed works ----------
+// A fake `codex` on PATH (pattern: probeBwrapCodex in test-broker-vendors.mjs). Under a sandbox
+// outside `startsUnder` it prints the bwrap line and exits non-zero; under one inside it answers.
+const BWRAP_LINE = 'bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted';
+
+async function withFakeCodex(startsUnder, fn) {
+  const d = realpathSync(mkdtempSync(join(tmpdir(), 'card169-route-')));
+  const saved = { PATH: process.env.PATH, BROKER_VENDORS: process.env.BROKER_VENDORS, CODEX_THREAD_ID: process.env.CODEX_THREAD_ID };
+  delete process.env.BROKER_VENDORS;
+  delete process.env.CODEX_THREAD_ID;
+  try {
+    const bin = join(d, 'bin');
+    mkdirSync(bin);
+    writeFileSync(join(bin, 'codex'), `#!/usr/bin/env node
+const fs = require('node:fs');
+const a = process.argv.slice(2);
+if (a.includes('--version')) { console.log('codex-cli 0.0.0'); process.exit(0); }
+const sb = a[a.indexOf('-s') + 1];
+if (!${JSON.stringify(startsUnder)}.includes(sb)) { process.stderr.write(${JSON.stringify(BWRAP_LINE + '\n')}); process.exit(1); }
+const m = /cat (\\.codex-read-probe-[\\w-]+)/.exec(a[a.length - 1]);
+if (m) process.stdout.write(fs.readFileSync(a[a.indexOf('-C') + 1] + '/' + m[1], 'utf8'));
+`, { mode: 0o755 });
+    const cwd = join(d, 'proj');
+    mkdirSync(cwd);
+    process.env.PATH = `${bin}:${saved.PATH}`;
+    probeCache.clear();
+    return await fn(cwd);
+  } finally {
+    for (const [k, val] of Object.entries(saved)) { if (val === undefined) delete process.env[k]; else process.env[k] = val; }
+    probeCache.clear();
+    rmSync(d, { recursive: true, force: true });
+  }
+}
+const codexRun = (cwd) => packageRun(cwd, { vendor: 'codex', host_vendor: 'claude' });
+
+test('card169 route: a reasoning stage whose read-only sandbox cannot start runs on codex under danger-full-access, cause in the reasons', () =>
+  withFakeCodex(['danger-full-access'], async (cwd) => {
+    const run = codexRun(cwd);
+    const r = await route(run, plan(run));
+    const note = `sandbox read-only cannot start (${BWRAP_LINE}); using danger-full-access`;
+    assert.equal(r.vendor, 'codex');
+    assert.equal(r.sandbox, 'danger-full-access');
+    assert.deepEqual(r.attempts.find((a) => a.vendor === 'codex'), { vendor: 'codex', ready: true, reason: note });
+    assert.equal(r.reason, `explicit vendor/candidate order; ${note}`);
+  }));
+
+test('card169 route: a writing stage with no opt-in is not routed to codex and keeps the legacy reason', () =>
+  withFakeCodex(['danger-full-access'], async (cwd) => {
+    const run = codexRun(cwd);
+    const r = await route(run, implement(run));
+    assert.notEqual(r.vendor, 'codex');
+    const a = r.attempts.find((x) => x.vendor === 'codex');
+    assert.equal(a.ready, false);
+    assert.ok(a.reason.startsWith('codex unreachable: '), a.reason);
+    assert.ok(!a.reason.includes('(tried:'), a.reason);
+  }));
+
+test('card169 route: every sandbox failing names the cause and the sandboxes tried; the final return has no reason', () =>
+  withFakeCodex([], async (cwd) => {
+    const run = codexRun(cwd);
+    const r = await route(run, plan(run));
+    assert.equal(r.vendor, 'vendor-failure');
+    assert.equal(r.attempts.find((a) => a.vendor === 'codex').reason, `codex unreachable: ${BWRAP_LINE} (tried: read-only, danger-full-access)`);
+    assert.ok(!('reason' in r));
+  }));
+
+test('card169 route: a codex whose own sandbox works leaves the result unchanged', () =>
+  withFakeCodex(['read-only', 'workspace-write', 'danger-full-access'], async (cwd) => {
+    const run = codexRun(cwd);
+    const r = await route(run, plan(run));
+    assert.equal(r.vendor, 'codex');
+    assert.equal(r.sandbox, 'read-only');
+    assert.deepEqual(r.attempts.find((a) => a.vendor === 'codex'), { vendor: 'codex', ready: true, reason: '' });
+    assert.equal(r.reason, 'explicit vendor/candidate order');
+  }));

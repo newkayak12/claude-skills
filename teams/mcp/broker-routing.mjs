@@ -186,15 +186,30 @@ export async function route(run, node) {
       attempts.push({ vendor: name, ready: false, reason: `vendor "${name}" does not support sandbox ${sandbox}` });
       continue;
     }
-    const p = await probe(name, v, run.cwd, sandbox, model);
-    const usable = REASONING_STAGES.has(stage) ? p.reachable : p.ready;
+    // Only a reasoning node may fall back to danger-full-access when its own sandbox cannot
+    // start; a writing node's sandbox is never loosened here (policy.sandbox only picks the first).
+    // Only the codex adapter reads the list (probe() drops it for others), and a list on any
+    // other vendor would only change its probe cache key.
+    const fallbacks = REASONING_STAGES.has(stage) && name === 'codex'
+      ? ['danger-full-access'].filter((s) => s !== sandbox && (v.sandboxes || []).includes(s))
+      : [];
+    const p = await probe(name, v, run.cwd, sandbox, model, fallbacks);
+    const fellBack = REASONING_STAGES.has(stage) && !p.reachable && p.sandbox_ok && p.sandbox_ok !== sandbox;
+    const usable = REASONING_STAGES.has(stage) ? p.reachable || fellBack : p.ready;
     // Spent capacity is recorded on the run so the operator sees why the vendor dropped
     // out, the run stops re-probing it, and team_retry({reset_capacity:true}) is the way back.
     if (!usable && p.quota) {
       run.unavailable_vendors = { ...(run.unavailable_vendors || {}), [name]: p.reason || 'usage capacity exhausted at probe' };
       saveRun(run);
     }
-    attempts.push({ vendor: name, ready: usable, reason: usable ? '' : p.reason });
+    if (fellBack) {
+      const note = `sandbox ${sandbox} cannot start (${p.cause}); using ${p.sandbox_ok}`;
+      attempts.push({ vendor: name, ready: true, reason: note });
+      return { vendor: name, executor: name, sandbox: p.sandbox_ok, model, reason: `${candidate.reason}; ${note}`, attempts };
+    }
+    const tried = (p.sandboxes_tried || []).map((t) => t.sandbox);
+    const failure = !usable && tried.length > 1 && p.cause ? `codex unreachable: ${p.cause} (tried: ${tried.join(', ')})` : p.reason;
+    attempts.push({ vendor: name, ready: usable, reason: usable ? '' : failure });
     if (usable) return { vendor: name, executor: name, sandbox, model, reason: candidate.reason, attempts };
   }
   // "auto" degrades to self; a named vendor does not - silent degradation is what lets
