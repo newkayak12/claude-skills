@@ -337,7 +337,7 @@ async function main(argv) {
     const k = m && m[3] === 'in' ? 72 : 1;
     if (!m || !(+m[1] > 0) || !(+m[2] > 0)) { process.stderr.write(`--fit takes WxH in pt or in, like 400x300 or 5.5x4in (got ${JSON.stringify(fitRaw || '')})\n`); return 2; }
     if (cmd === 'render') { process.stderr.write('--fit applies to check and figure, not render\n'); return 2; }
-    fit = { w: +m[1] * k, h: +m[2] * k };
+    fit = { w: Math.round(+m[1] * k * 100) / 100, h: Math.round(+m[2] * k * 100) / 100 };
   }
   let ir;
   try { ir = JSON.parse(readFileSync(input, 'utf8')); } catch (e) { process.stdout.write(`the IR is not readable JSON: ${e.message}\n`); return 1; }

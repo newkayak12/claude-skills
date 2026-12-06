@@ -613,6 +613,8 @@ const fitMinPt = (items, W, H, fit) => {
   const sizes = items.filter((i) => i.kind === 'text').map((t) => t.size);
   return sizes.length ? Math.min(...sizes) * Math.min(fit.w / W, fit.h / H) : null;
 };
+// A pt under the floor prints floored to 2 decimals (7.46, never a rounded "7.5"); a passing one prints 1.
+const ptStr = (pt) => (pt < MIN_PT - 1e-9 ? (Math.floor(pt * 100 + 1e-9) / 100).toFixed(2) : pt.toFixed(1));
 export function checkGeometry(items, { W, H, printWidth = PRINT_WIDTH, fit }) {
   const errs = [];
   const name = (i) => (i.kind === 'text' ? `${i.what ? `${i.what} ` : ''}"${i.text}"` : i.id);
@@ -624,11 +626,11 @@ export function checkGeometry(items, { W, H, printWidth = PRINT_WIDTH, fit }) {
   }
   if (texts.length && fit) {
     const pt = fitMinPt(items, W, H, fit);
-    if (pt < MIN_PT - 1e-9) errs.push(`the smallest text prints at ${pt.toFixed(1)} pt in the ${fit.w}x${fit.h} pt frame (the figure is ${W}x${H} px) - give it a larger frame, or use fewer columns, lanes or cells, or split the figure`);
+    if (pt < MIN_PT - 1e-9) errs.push(`the smallest text prints at ${ptStr(pt)} pt in the ${fit.w}x${fit.h} pt frame (the figure is ${W}x${H} px) - give it a larger frame, or use fewer columns, lanes or cells, or split the figure`);
   } else if (texts.length) {
     const scale = Math.min(1, printWidth / W), small = Math.min(...texts.map((t) => t.size));
     const pt = small * scale * 0.75;
-    if (pt < MIN_PT - 1e-9) errs.push(`the smallest text prints at ${pt.toFixed(1)} pt at the ${printWidth} px book width (the figure is ${W} px wide) - use fewer columns, lanes or cells, or split the figure, so it is at most ${Math.floor((small * 0.75 * printWidth) / MIN_PT)} px wide`);
+    if (pt < MIN_PT - 1e-9) errs.push(`the smallest text prints at ${ptStr(pt)} pt at the ${printWidth} px book width (the figure is ${W} px wide) - use fewer columns, lanes or cells, or split the figure, so it is at most ${Math.floor((small * 0.75 * printWidth) / MIN_PT)} px wide`);
   }
   for (const t of texts) {
     if (t.room != null && t.box.w > t.room + 0.5) errs.push(`${name(t)} needs ${Math.ceil(t.box.w)} px but has ${Math.floor(t.room)} px - shorten it (it would be cut with …) or give it more room`);
@@ -690,6 +692,8 @@ function legend(c, styles, y, names = {}) {
 }
 
 const GRID = { CW: 210, CH: 104, NW: 158, NH: 56 };
+// Smaller cell, tried only under --fit when the default grid misses the pt floor in a small frame.
+const COMPACT_GRID = { CW: 112, CH: 80, NW: 96, NH: 56 };
 
 const STORE_RY = 8;
 // The cylinder's two visible curves as polylines: the front of the top ellipse and the bottom one.
@@ -738,8 +742,8 @@ function edgeLabel(c, label, s, t, id, sideRoom, gap = 4, boxes = []) {
   return c.text(label, spot.x, spot.y + asc - h / 2, { anchor: 'middle', owner: id, room, halo: true });
 }
 
-function staticGrid(ir, c) {
-  const { CW, CH, NW, NH } = GRID;
+function staticGrid(ir, c, grid = GRID) {
+  const { CW, CH, NW, NH } = grid;
   const rows = Math.max(...ir.nodes.map((n) => n.row)) + 1, cols = Math.max(...ir.nodes.map((n) => n.col)) + 1;
   const W = cols * CW + PADX * 2;
   title(c, ir, W);
@@ -1745,18 +1749,27 @@ function buildPlain(ir, opts) {
   if (!TYPES.includes(ir.type) && !book) return { errs: [`set "type" to one of ${[...TYPES, ...Object.keys(BOOK_TYPES)].join(', ')} (got ${JSON.stringify(ir.type)})`] };
   const errs = book ? book.validate(ir, opts) : validate(ir);
   if (errs.length) return { errs };
-  const c = new Canvas();
-  if (book) c.accent = new Set(ir.claim);
-  const laid = book ? book.render(ir, c, opts) : ir.type === 'sequence' ? staticSequence(ir, c) : staticGrid(ir, c);
-  if (laid.errs && laid.errs.length) return { errs: laid.errs };
-  const W = Math.ceil(laid.W), H = Math.ceil(laid.H);
-  const out = [];
-  for (const t of c.items.filter((i) => i.kind === 'text')) {
-    const miss = missingChars(loadFont('Regular'), t.text);
-    if (miss.length) out.push(`"${t.text}" uses ${miss.map((ch) => `${ch} (U+${ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')})`).join(', ')}, which NanumGothic does not have - replace it`);
+  const lay = (grid) => {
+    const c = new Canvas();
+    if (book) c.accent = new Set(ir.claim);
+    const laid = book ? book.render(ir, c, opts) : ir.type === 'sequence' ? staticSequence(ir, c) : staticGrid(ir, c, grid);
+    if (laid.errs && laid.errs.length) return { errs: laid.errs };
+    const W = Math.ceil(laid.W), H = Math.ceil(laid.H);
+    const out = [];
+    for (const t of c.items.filter((i) => i.kind === 'text')) {
+      const miss = missingChars(loadFont('Regular'), t.text);
+      if (miss.length) out.push(`"${t.text}" uses ${miss.map((ch) => `${ch} (U+${ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')})`).join(', ')}, which NanumGothic does not have - replace it`);
+    }
+    out.push(...checkGeometry(c.items, { W, H, fit: opts.fit }));
+    return { errs: out, c, W, H, minPt: opts.fit ? fitMinPt(c.items, W, H, opts.fit) : null };
+  };
+  const first = lay(GRID);
+  // Under --fit a grid that misses the pt floor gets one compact re-layout, used only if it passes every check.
+  if (opts.fit && !book && ir.type !== 'sequence' && first.minPt < MIN_PT - 1e-9) {
+    const compact = lay(COMPACT_GRID);
+    if (!compact.errs.length) return compact;
   }
-  out.push(...checkGeometry(c.items, { W, H, fit: opts.fit }));
-  return { errs: out, c, W, H, minPt: opts.fit ? fitMinPt(c.items, W, H, opts.fit) : null };
+  return first;
 }
 
 export const checkFigure = (ir, opts) => build(ir, opts).errs;

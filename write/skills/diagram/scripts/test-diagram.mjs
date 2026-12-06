@@ -198,7 +198,7 @@ test('checkGeometry (f) refuses a label that would be cut with an ellipsis', () 
 
 test('checkGeometry (g) refuses text printing below 7.5 pt at the 552 px book width', () => {
   const errs = fig.checkGeometry(CLEAN.map((i) => ({ ...i })), { W: 800, H: 120, printWidth: 552 });
-  assert.ok(errs.some((e) => /prints at 6\.7 pt/.test(e)), errs.join('\n'));
+  assert.ok(errs.some((e) => /prints at 6\.72 pt/.test(e)), errs.join('\n'));
   assert.deepEqual(fig.checkGeometry(CLEAN, { W: 552, H: 120, printWidth: 552 }), []);
 });
 
@@ -2160,8 +2160,8 @@ test('check --fit: a tiny frame fails (exit 1) with the pt it would print at; th
   assert.equal(cli(['check', p]).status, 0, 'passes at book width');
   const r = cli(['check', p, '--fit', '60x40']);
   assert.equal(r.status, 1, r.stdout + r.stderr);
-  assert.match(r.stdout, /smallest text prints at \d+\.\d pt in the 60x40 pt frame \(the figure is \d+x\d+ px\) - give it a larger frame/);
-  assert.ok(Number(r.stdout.match(/prints at (\d+\.\d) pt/)[1]) < 7.5);
+  assert.match(r.stdout, /smallest text prints at \d+\.\d\d pt in the 60x40 pt frame \(the figure is \d+x\d+ px\) - give it a larger frame/);
+  assert.ok(Number(r.stdout.match(/prints at (\d+\.\d\d) pt/)[1]) < 7.5);
 }));
 
 test('--fit maths: minPt = smallest text px x min(w/W, h/H); no fit leaves checkFigure alone; fit never changes the SVG', () => {
@@ -2199,6 +2199,73 @@ test('figure --fit: the ok message carries the min pt before "now Read the PNG";
   assert.ok(!existsSync(join(dir, 'b.svg')) && !existsSync(join(dir, 'b.png')));
   assert.equal(readFileSync(join(dir, 'a.svg'), 'utf8'), fig.renderFigure(FIT_IR).svg);
 }));
+
+// ---------- --fit: compact grid for small frames ----------
+
+const GN = [{ id: 'a', label: '앱', row: 0, col: 0 }, { id: 'b', label: '주문 서비스', row: 0, col: 1 }, { id: 'c', label: '결제', row: 1, col: 0 }, { id: 'd', label: 'DB', kind: 'store', row: 1, col: 1 }];
+const G22 = { type: 'architecture', title: '주문 흐름', nodes: GN, edges: [{ from: 'a', to: 'b' }, { from: 'b', to: 'd' }, { from: 'a', to: 'c' }] };
+const G12 = { type: 'architecture', title: '주문 흐름', nodes: [{ ...GN[0], row: 0, col: 0 }, { ...GN[1], row: 0, col: 1 }], edges: [{ from: 'a', to: 'b' }] };
+const G21 = { type: 'architecture', title: '주문 흐름', nodes: [{ ...GN[0], row: 0, col: 0 }, { ...GN[2], row: 1, col: 0 }], edges: [{ from: 'a', to: 'c' }] };
+const GLONG = {
+  type: 'architecture', title: '주문 흐름',
+  nodes: [{ id: 'a', label: '아주아주아주아주아주 긴 라벨이 들어가는 노드 이름입니다 정말로 길어요', row: 0, col: 0 }, { id: 'b', label: 'B', row: 0, col: 1 }],
+  edges: [{ from: 'a', to: 'b' }],
+};
+const FIT_SMALL = { fit: { w: 162, h: 138 } };
+const nodeA = (items) => items.find((i) => i.kind === 'shape' && i.id === 'a');
+
+test('check --fit 162x138: 2x2, 1x2 and 2x1 grids pass at >= 7.5 pt on the compact cell', () => {
+  for (const [name, ir] of [['G22', G22], ['G12', G12], ['G21', G21]]) withIr(ir, (p) => {
+    const r = cli(['check', p, '--fit', '162x138']);
+    assert.equal(r.status, 0, name + '\n' + r.stdout + r.stderr);
+    assert.match(r.stdout, /^ok - smallest text (\d+\.\d) pt in a 162x138 pt frame\n$/, name);
+    assert.ok(Number(r.stdout.match(/text (\d+\.\d) pt/)[1]) >= 7.5, name);
+  });
+});
+
+test('--fit compact grid: used only under fit and only when the default fails; roomy frame and no fit keep the default layout', () => {
+  assert.deepEqual(fig.checkFigure(G22), []);
+  assert.deepEqual(svgSize(fig.renderFigure(G22).svg), [468, 276]);
+  assert.equal(fig.renderFigure(G22, FIT_SMALL).svg, fig.renderFigure(G22).svg, 'fit never changes the SVG of a passing build');
+  const plain = nodeA(fig.figureItems(G22)), small = nodeA(fig.figureItems(G22, FIT_SMALL));
+  assert.ok(plain && small, 'node a is a shape item');
+  assert.ok(small.box.w < plain.box.w, `${small.box.w} < ${plain.box.w}`);
+  assert.deepEqual(fig.figureItems(G22, { fit: { w: 2000, h: 2000 } }), fig.figureItems(G22), 'roomy frame');
+  assert.deepEqual(fig.checkFigure(G22, FIT_SMALL), []);
+});
+
+test('--fit compact grid: a grid with real errors keeps the default build; a sequence is not re-laid out', () => {
+  const none = fig.checkFigure(GLONG);
+  assert.ok(none.length > 0, 'GLONG has errors without fit');
+  assert.deepEqual(fig.checkFigure(GLONG, { fit: { w: 2000, h: 2000 } }), none);
+  assert.deepEqual(fig.figureItems(GLONG, { fit: { w: 2000, h: 2000 } }), fig.figureItems(GLONG));
+  const seq = fig.checkFigure(SEQ4, FIT_SMALL);
+  assert.ok(seq.some((m) => /prints at \d+\.\d\d pt/.test(m)), seq.join('\n'));
+  assert.deepEqual(fig.figureItems(SEQ4, FIT_SMALL), fig.figureItems(SEQ4), 'sequence items unchanged under fit');
+});
+
+test('check --fit: a frame compact cannot save still exits 1 and reports the default figure size', () => withIr(G22, (p) => {
+  const r = cli(['check', p, '--fit', '60x40']);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /\(the figure is 468x276 px\)/);
+}));
+
+test('check --fit 5.3x4.1in prints the frame rounded to 2 decimals and the pt floored to 2', () => withIr(FIT_IR, (p) => {
+  const r = cli(['check', p, '--fit', '5.3x4.1in']);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.ok(r.stdout.includes('7.45 pt in the 381.6x295.2 pt frame'), r.stdout);
+  assert.ok(!r.stdout.includes('381.59999') && !r.stdout.includes('7.5 pt'), r.stdout);
+}));
+
+test('checkGeometry: a 7.46 pt failure prints 7.46, not 7.5', () => {
+  const errs = fig.checkGeometry([T('t', 10, 10, 60, 15)], { W: 1300, H: 100, fit: { w: 746.3, h: 10000 } });
+  assert.ok(errs.some((e) => /prints at 7\.46 pt/.test(e)), errs.join('\n'));
+});
+
+test('--fit compact grid: the theme contrast refusal still holds under fit', () => {
+  const errs = fig.checkFigure({ ...G22, theme: LOWINK }, FIT_SMALL);
+  assert.ok(errs.some((m) => /ink #8a867f on paper #f4f1ea is 3\.\d\d:1, needs 4\.5:1/.test(m)), errs.join('\n'));
+});
 
 const textsOf = (ir, opts) => fig.figureItems(ir, opts).filter((i) => i.kind === 'text').map((i) => i.text);
 
