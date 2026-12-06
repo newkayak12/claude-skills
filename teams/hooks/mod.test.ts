@@ -4664,6 +4664,44 @@ test('card 125 S floor demo renders', () => {
   for (const [name, lines] of last) console.log(`=== ${name} ===\n${lines.join('\n')}\n=== end ===`)
 })
 
+// ---- the S pages never say "Phase": the FLOOR footer and the Phase page's Decisions header use the step words; L keeps its own ----
+for (const lang of ['en', 'ko'] as const) {
+  const ko = lang === 'ko'
+  for (const cols of [190, 110]) {
+    test(`S FLOOR footer ${lang} at ${cols}: no "Phase", still d ⏎ open, a back, q close`, async ($, on) => {
+      const { lines } = await homeLines($, on, cols, S_FLOOR(), 'terminal', ko ? 'korean' : undefined, { page: FLOOR_PAGE })
+      const foot = lines.at(-1)!
+      expect(foot).not.toMatch(/Phase detail|Phase 상세|Phase/)
+      expect(foot).toContain('d ⏎')
+      expect(foot).toContain(ko ? 'a 뒤로' : 'a back')
+      expect(foot).toContain(ko ? 'q 닫기' : 'q close')
+    })
+  }
+  for (const phase of [1, 2, 5]) {
+    test(`S PHASE page ${lang} phase ${phase}: Decisions header has no "Phase", no Phase n/6`, async ($, on) => {
+      const { lines } = await homeLines($, on, 190, S_FLOOR(), 'terminal', ko ? 'korean' : undefined, { page: S_CRUMB_PHASE(phase) })
+      const text = lines.join('\n')
+      expect(text).toContain(STRINGS[lang].f2PhaseDecisionsS)
+      expect(text).not.toContain(STRINGS[lang].f2PhaseDecisions)
+      expect(text).not.toMatch(/Phase \d\/6|이 Phase/)
+    })
+  }
+  test(`L FLOOR footer keeps its Phase word (${lang})`, async ($, on) => {
+    const floor = await homeLines($, on, 190, P_FIXTURE(), 'terminal', ko ? 'korean' : undefined, { page: FLOOR_PAGE })
+    expect(floor.lines.at(-1)).toContain(STRINGS[lang].f2FootFloor)
+  })
+  test(`L PHASE header keeps its Phase word (${lang})`, async ($, on) => {
+    const phase = await homeLines($, on, 190, PAGES_FIXTURE(), 'terminal', ko ? 'korean' : undefined, { page: PHASE_BUILD })
+    expect(phase.lines.join('\n')).toContain(STRINGS[lang].f2PhaseDecisions)
+  })
+}
+test('STRINGS: the S footer and Decisions header carry no "Phase"', () => {
+  for (const lang of ['en', 'ko'] as const) {
+    expect(STRINGS[lang].f2FootFloorS).not.toContain('Phase')
+    expect(STRINGS[lang].f2PhaseDecisionsS).not.toContain('Phase')
+  }
+})
+
 // ---- card 125 S rail: an entry that carries `steps` draws its five steps on HOME, never the six-phase rail ----
 const SIX_PHASE_WORD = /(^|[^A-Za-z])(Build|Integ|QA|Rep)([^A-Za-z]|$)/
 const stepWords = (ko: boolean) => (ko ? ['계획', '구현', '테스트', '게이트', '보고'] : ['Plan', 'Implement', 'Test', 'Gate', 'Report'])

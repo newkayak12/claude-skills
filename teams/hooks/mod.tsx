@@ -129,7 +129,7 @@ const en = {
   f2HomeDrivers: 'drivers {n}/{max} · load {l}/{max} (machine-wide)',
   f2FoldEnded: 'ended {ago} ago · STORY {done}/{total}', f2FoldHasReport: 'report ready', f2FoldUnfold: 'd unfold', f2FoldRefold: 'a fold',
   f2RowRejected: 'last {score}/{threshold} · {reason}', f2RowRetrying: 'try {n}/{max}', f2RowStalledMinutes: '⏸ {m}m', f2RowAgents: '{n} ag',
-  f2PhaseRunning: 'Running', f2PhaseHandoffs: 'Handed over', f2PhaseDecisions: 'Decisions (this Phase)', f2PhaseAccept: 'accept {score}', f2PhaseReject: 'reject {score}',
+  f2PhaseRunning: 'Running', f2PhaseHandoffs: 'Handed over', f2PhaseDecisions: 'Decisions (this Phase)', f2PhaseDecisionsS: 'Decisions (this step)', f2PhaseAccept: 'accept {score}', f2PhaseReject: 'reject {score}',
   f2StoryFlow: 'FLOW', f2StoryProgress: 'Progress', f2StoryParticipants: 'Participants', f2StoryGrid: 'Attempts', f2StoryNow: 'Now', f2StoryLast: 'Last', f2StoryJudged: 'Judged', storyThreads: 'Messages',
   f2StoryTryLine: 'this try {n}/{m} nodes · total {t}/{u} (based on {k} tries)', f2StoryAgents: 'subagent: {total} total · {live} live',
   f2StoryLogRow: 'Log {n} · last {ago} ago', f2StoryReportRow: 'Report: appears after the gate passes', f2StoryAnswerRow: '⏎ answer',
@@ -144,6 +144,7 @@ const en = {
   f2BtnUp: '▲', f2BtnDown: '▼', f2BtnOpen: 'open', f2BtnBack: 'back', f2BtnFlag: '⚑', f2BtnClose: 'close',
   f2FlagTitle: 'Needs you {n}', f2FlagAge: '{m} waiting', f2FlagDriverSilent: 'no output for {m} (driver stopped?)', wordHeld: 'held',
   f2FootHome: 'w s move/click · d ⏎ open (EPIC → Floor · STORY → detail) · n next ⚑ · q close', f2FootFloor: 'w s move/click · d ⏎ Phase detail · a back (Esc) · n next ⚑ · q close',
+  f2FootFloorS: 'w s move/click · d ⏎ step detail · a back (Esc) · n next ⚑ · q close',
   f2FootStory: 'w s move/click · d ⏎ open · a back (Esc) · n next ⚑ · q close', f2FootScroll: 'w s scroll · a back (Esc) · n next ⚑ · q close',
   f2FootPhase: 'w s move/click · d ⏎ open · a back (Esc) · n next ⚑ · q close', f2FootEntry: 'a back (Esc) · n next ⚑ · q close',
   f2PageEntry: 'Entry', f2EntryTimes: '×{n}', f2EntryDecided: 'Decided', f2EntryWhy: 'Why',
@@ -220,7 +221,7 @@ export const STRINGS: Record<'en' | 'ko', Record<keyof typeof en, string>> = {
     f2HomeDrivers: 'drivers {n}/{max} · load {l}/{max} (머신 전체)',
     f2FoldEnded: '끝남 {ago} 전 · STORY {done}/{total}', f2FoldHasReport: '보고서 있음', f2FoldUnfold: 'd 펼치기', f2FoldRefold: 'a 접기',
     f2RowRejected: '직전 {score}/{threshold} · {reason}', f2RowRetrying: 'try {n}/{max}', f2RowStalledMinutes: '⏸ {m}분', f2RowAgents: '{n} ag',
-    f2PhaseRunning: '돌고 있음', f2PhaseHandoffs: '넘겨준 일', f2PhaseDecisions: '결정 (이 Phase)', f2PhaseAccept: 'accept {score}', f2PhaseReject: 'reject {score}',
+    f2PhaseRunning: '돌고 있음', f2PhaseHandoffs: '넘겨준 일', f2PhaseDecisions: '결정 (이 Phase)', f2PhaseDecisionsS: '결정 (이 단계)', f2PhaseAccept: 'accept {score}', f2PhaseReject: 'reject {score}',
     f2StoryFlow: 'FLOW', f2StoryProgress: '진행', f2StoryParticipants: '참가', f2StoryGrid: '시도', f2StoryNow: '지금', f2StoryLast: '마지막', f2StoryJudged: '판단', storyThreads: '메시지',
     f2StoryTryLine: '이번 시도 {n}/{m} 노드 · 전체 {t}/{u} (시도 {k}회 기준)', f2StoryAgents: 'subagent 누적 {total} · 지금 {live}',
     f2StoryLogRow: 'Log {n}건 · 마지막 {ago} 전', f2StoryReportRow: 'Report: gate 통과 후 생김', f2StoryAnswerRow: '⏎ 답하기',
@@ -235,6 +236,7 @@ export const STRINGS: Record<'en' | 'ko', Record<keyof typeof en, string>> = {
     f2BtnUp: '▲', f2BtnDown: '▼', f2BtnOpen: '열기', f2BtnBack: '뒤로', f2BtnFlag: '⚑', f2BtnClose: '닫기',
     f2FlagTitle: '내 차례 {n}', f2FlagAge: '{m} 대기', f2FlagDriverSilent: '응답 없음 {m} (드라이버 멈춤?)', wordHeld: '보류',
     f2FootHome: 'w s 이동·클릭 · d ⏎ 열기 (EPIC → FLOOR · STORY → 상세) · n 다음 ⚑ · q 닫기', f2FootFloor: 'w s 이동·클릭 · d ⏎ Phase 상세 · a 뒤로 (Esc) · n 다음 ⚑ · q 닫기',
+    f2FootFloorS: 'w s 이동·클릭 · d ⏎ 단계 상세 · a 뒤로 (Esc) · n 다음 ⚑ · q 닫기',
     f2FootStory: 'w s 이동·클릭 · d ⏎ 열기 · a 뒤로 (Esc) · n 다음 ⚑ · q 닫기', f2FootScroll: 'w s 스크롤 · a 뒤로 (Esc) · n 다음 ⚑ · q 닫기',
     f2FootPhase: 'w s 이동·클릭 · d ⏎ 열기 · a 뒤로 (Esc) · n 다음 ⚑ · q 닫기', f2FootEntry: 'a 뒤로 (Esc) · n 다음 ⚑ · q 닫기',
     f2PageEntry: '항목', f2EntryTimes: '×{n}', f2EntryDecided: '결정', f2EntryWhy: '이유',
@@ -1367,7 +1369,7 @@ export const register: Register = on => {
     const selEpic = ref !== null && (ref.type === 'epic' || ref.type === 'story') ? listed.find(t => t.task_id === ref.epic) : undefined
     const foldHint = pg.name !== 'HOME' || selEpic === undefined || !isEnded(selEpic) ? ''
       : nav.unfolded[selEpic.task_id] === true ? s('f2FoldRefold') : ref?.type === 'epic' ? s('f2FoldUnfold') : ''
-    const foot = pg.name === 'HOME' ? 'f2FootHome' : pg.name === 'FLOOR' ? 'f2FootFloor' : pg.name === 'STORY' ? 'f2FootStory' : pg.name === 'PHASE' ? 'f2FootPhase' : pg.name === 'ENTRY' ? 'f2FootEntry' : pg.name === 'ANSWER' ? 'f2FootAnswer' : 'f2FootScroll'
+    const foot = pg.name === 'HOME' ? 'f2FootHome' : pg.name === 'FLOOR' ? (entry?.steps !== undefined ? 'f2FootFloorS' : 'f2FootFloor') : pg.name === 'STORY' ? 'f2FootStory' : pg.name === 'PHASE' ? 'f2FootPhase' : pg.name === 'ENTRY' ? 'f2FootEntry' : pg.name === 'ANSWER' ? 'f2FootAnswer' : 'f2FootScroll'
     const footText = [s(foot), foldHint].filter(Boolean).join(' · ')
     const footHint = footerPlan({ steps: 0, open: '', close: '', hint: footText, marker }, inner, pg.name === 'ANSWER' ? 0 : KEYS_CHROME).hint
     const footer = compact ? (

@@ -815,7 +815,7 @@ export function phaseModel(t: PhaseEntry, phase: (typeof PHASE_KEYS)[number], de
     ...phaseSection(running, sel, inner, [5], [4, 3, 6], 'run'),
     { line: head(say('f2PhaseHandoffs')), section: 'hand' },
     ...phaseSection(feed, sel, inner, [3], [], 'hand'),
-    { line: head(say('f2PhaseDecisions')), section: 'dec' },
+    { line: head(say(t.steps !== undefined ? 'f2PhaseDecisionsS' : 'f2PhaseDecisions')), section: 'dec' },
     ...(thread.length === 0 ? [{ line: none, section: 'dec' as const }] : thread.flatMap((d, i): PhaseItem[] => {
       const row: PageRow = {
         id: `d:${i}`, block: 'dec', cells: [d.time, d.actor, d.label, d.node, d.why], tints: ['dim', undefined, d.tint, 'dim', undefined],

@@ -98,7 +98,7 @@ test('STRINGS: the F2 keys and the F4-gap keys exist in en and ko, 100 + 8, ko i
   const en = STRINGS.en as Record<string, string>
   const ko = STRINGS.ko as Record<string, string>
   const f2 = Object.keys(en).filter((k) => /^f2[A-Z]/.test(k))
-  expect(f2.length).toBe(100) // 84 + f2EntryDecided, f2EntryWhy,f2FloorStepOf, f2FloorStoriesAgents, f2EpicVerdict, f2EpicRunning, f2EpicStories, f2EpicGate, f2FloorReportHintS, f2PageEntry, f2EntryTimes, f2FootPhase, f2FootEntry, f2StoryLast, f2StoryJudged, f2PhaseAbsentS
+  expect(f2.length).toBe(102) // 84 + f2FootFloorS, f2PhaseDecisionsS, f2EntryDecided, f2EntryWhy,f2FloorStepOf, f2FloorStoriesAgents, f2EpicVerdict, f2EpicRunning, f2EpicStories, f2EpicGate, f2FloorReportHintS, f2PageEntry, f2EntryTimes, f2FootPhase, f2FootEntry, f2StoryLast, f2StoryJudged, f2PhaseAbsentS
   for (const k of ['f2PageEntry', 'f2EntryTimes', 'f2FootPhase', 'f2FootEntry']) expect(k in en && k in ko ? k : `missing: ${k}`).toBe(k)
   expect([en.f2EntryTimes, ko.f2EntryTimes]).toEqual(['×{n}', '×{n}'])
   for (const k of [...f2, ...F2_GAP_KEYS]) {
