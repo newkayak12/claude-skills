@@ -32,14 +32,10 @@ order under "teams plugin bugs".
       2x2 grid fits 162x138pt at ≥7.5pt or the catalog marks frames too small for a figure so the
       skeleton never assigns one; test-diagram and test_deck with counts; rerun clean36 figures.
 
-192. **reopen findings listable under `## 남은 검수`; `sync --write` stops overwriting different slots**
-    - Why: same run, verified in code. `chapterSha` (manage.mjs:1416-1424) hashes the whole chapter
-      when `## 남은 검수` is absent at reopen, then the heading step 3 requires changes the hash —
-      step 3 can never pass. `sync --write` (:2061-2125) replaces a `different` slot with the
-      skeleton's plain `/`-split value: tables, `<br>`, runs flattened, markers written into slots.
-      NFD names unreachable by Read/Edit (runner used python and symlinks).
-    - Acceptance: reopen hash excludes the `## 남은 검수` heading and below whether or not it existed;
-      `sync --write` fills `missing` only and reports `different`; test-manage with counts.
+193. **NFD-named workspace files are reachable by Read/Edit**
+    - Why: 2026-12-06 clean36 run: Read/Edit could not open `sources/선정.md`, `docs/확정사실.md`
+      (NFD names); the runner edited with python and made ASCII symlinks. Unverified fix point.
+    - Acceptance: scaffold renames workspace files to NFC (or warns with the command); test-manage.
 
 190. **One end-to-end run with figures drawn to their frames (`--fit`, `lang: ko`)**
     - Why: cards 190/191 shipped 2026-12-05 (figure 7.5pt gate at the frame, no raster upscale,
