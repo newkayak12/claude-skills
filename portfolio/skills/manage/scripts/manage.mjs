@@ -1411,16 +1411,18 @@ function chapterText(skel, [a, b]) {
   return lines.slice(start, end < 0 ? undefined : end).join('\n')
 }
 const sha = t => createHash('sha256').update(t).digest('hex')
-// a reopen review's hash is of the whole chapter minus the finding-ID lines (`- R3 …`) under its last `## 남은 검수`: the
-// findings it just made are listed there afterwards; nothing else may change, and no page may follow that heading
+// a reopen review's hash is of the chapter above its last `## 남은 검수` heading (heading and all after it dropped, trailing
+// blank lines trimmed), the same whether the heading existed at reopen time or was added later; the leftover-findings area
+// under it is free text, and no page heading may follow it
 const chapterSha = (skel, pages, reopened) => {
   const t = chapterText(skel, pages)
   if (!reopened) return sha(t)
   const lines = t.split('\n')
   const at = lines.findLastIndex(l => /^##\s+남은 검수/.test(l))
-  if (at < 0) return sha(t)
-  if (lines.slice(at + 1).some(l => HEADING.test(l))) throw new Error('a page heading follows `## 남은 검수` in the chapter: the list closes the chapter')
-  return sha(lines.filter((l, i) => i <= at || !/^\s*[-*]?\s*R\d+\b/.test(l)).join('\n'))
+  if (at >= 0 && lines.slice(at + 1).some(l => HEADING.test(l))) throw new Error('a page heading follows `## 남은 검수` in the chapter: the list closes the chapter')
+  const body = at < 0 ? lines : lines.slice(0, at)
+  while (body.length && body.at(-1).trim() === '') body.pop()
+  return sha(body.join('\n'))
 }
 
 // Findings in a reviewer's output: one per line starting with an ID (the appendix-line shape intake reads), counted once per ID.
@@ -2086,12 +2088,12 @@ export function sync(root, { write = false } = {}) {
     }
   }
   const out = { skeleton: basename(skelPath), deck: basename(deckPath), missing, different, slide_missing: noSlide, deck_only: deckOnly, written: false }
-  if (write && (missing.length || different.length)) {
+  if (write && missing.length) { // `different` slots are reported only: a deck slot may be a deliberate edit (table, `<br>`)
     assertInside(root, deckPath)
     const lines = deckText.split('\n')
     // walk the deck once, slide by slide; an edit rewrites a slot's lines or appends before the next heading
     const res = []
-    let sid = null; let skip = false
+    let sid = null
     const flush = () => {
       const add = missing.filter(m => m.slide === sid)
       const tail = []
@@ -2101,14 +2103,7 @@ export function sync(root, { write = false } = {}) {
     }
     for (const l of lines) {
       const h = slideKey(l)
-      if (h || /^#{1,2}\s/.test(l)) { if (sid) flush(); sid = h; skip = false; res.push(l); continue }
-      const kv = sid && l.match(/^([a-z][a-z0-9_]*):/)
-      if (kv) {
-        skip = false
-        const diff = different.find(x => x.slide === sid && x.key === kv[1])
-        if (diff) { res.push(...slotLines(kv[1], skel.get(sid).slots.get(kv[1]))); skip = true; continue }
-      } else if (skip && /^[ \t]+\S/.test(l)) continue
-      else skip = false
+      if (h || /^#{1,2}\s/.test(l)) { if (sid) flush(); sid = h; res.push(l); continue }
       res.push(l)
     }
     if (sid) flush()

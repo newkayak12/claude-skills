@@ -115,7 +115,7 @@ source, the snapshot) goes ahead on the proposal, reported under "기본값으�
    pages must keep (spacing, alignment, emphasis — only what the template shows), the safe area (the margins nothing crosses) and the figure colours. Every figure is
    drawn with `write:diagram`, never hand-written SVG, in the `## 그림 색` colours.
 6. **Deck.** Carry portfolio-skeleton into portfolio-deck.mdx: `sync` lists each skeleton slot missing or
-   different and each slot dropped (`deck_only`: `!drop` or delete it), `sync --write` carries them; against `deck.catalog.md` budgets and
+   different and each slot dropped (`deck_only`: `!drop` or delete it), `sync --write` fills the missing; against `deck.catalog.md` budgets and
    `template/analysis.md` (a subagent other than its writer reviews it; record: `whole-review … --target deck`; step 6 needs it), then `deck-builder` `check`
    and `claims --file portfolio-deck.mdx` (each slide cites in its comment: `## @s3 2쪽 · 글감: <id>`). Fine style changes go through the template's run formats, never by hand in the pptx.
    `snapshot --kind deck` only when asked (the note names its skeleton). A deck fix that changes a fact or sentence goes to the skeleton first, then `sync`.

@@ -1318,13 +1318,27 @@ test('a reopen review with findings: step 3 passes only once each ID is listed u
   writeFileSync(p, listed.replace('## 4쪽', '## 4쪽 (몰래 고침)'))
   assert.throws(pass, /changed after its last review/)
   writeFileSync(p, listed)
-  // free text or a sub-heading added under the trailing list is an edit, not a listed finding
+  // text under the heading that is not a finding line is the leftover-findings area: allowed (card 192)
   writeFileSync(p, listed.replace('- R2 남김', '- R2 남김\n새 문장'))
-  assert.throws(pass, /changed after its last review/)
-  writeFileSync(p, listed.replace('- R2 남김', '- R2 남김\n### 덧붙임'))
-  assert.throws(pass, /changed after its last review/)
-  writeFileSync(p, listed)
   pass()   // listing under 남은 검수 after the review is not an unrecorded edit
+})
+
+test('reopen hash ignores the 남은 검수 heading and below: added after the reopen it passes, a body edit above it is refused', () => {
+  const root = bare()
+  to3(root, 1)
+  s3Criteria(root, 1)
+  const p = join(root, 'portfolio-skeleton.md')
+  cr(root, { chapter: 1, pages: '1-9', findings: '없음' })
+  writeFileSync(p, readFileSync(p, 'utf8').replace('## 3쪽', '## 3쪽 (고침)'))
+  wr(root)
+  reo(root, { chapter: 1, mode: 'subagent', findings: 'R1 3쪽 문제' })   // no heading yet
+  const pass = () => step(root, { round: 1, step: 3, verdict: 'pass', by: 'judge' })
+  const base = readFileSync(p, 'utf8')
+  assert.throws(pass, /list each ID/)
+  writeFileSync(p, base.replace('## 4쪽', '## 4쪽 (몰래 고침)').replace('## 맞춰야 할 것', '## 남은 검수\n- R1 남김\n\n## 맞춰야 할 것'))
+  assert.throws(pass, /changed after its last review/)
+  writeFileSync(p, base.replace('## 맞춰야 할 것', '## 남은 검수\n- R1 남김\n\n## 맞춰야 할 것'))
+  pass()
 })
 
 test('--reopen hash: a 남은 검수 heading inserted mid-chapter cannot hide later pages from the hash', () => {
@@ -1833,10 +1847,10 @@ test('sync reports each skeleton slot missing or different, ignoring markup, and
   assert.deepEqual(w.missing.map(m => m.key), ['subtitle'])
   assert.equal(w.written, true)
   const deck = readFileSync(join(root, 'portfolio-deck.mdx'), 'utf8')
-  assert.match(deck, /text1:\n  - 응답 2\.1초\n  - 원인은 인덱스 \[1\]\{sup\}\npic1: assets\/s2\.svg/)
+  assert.match(deck, /text1:\n  - 응답 2\.1초\n  - 원인은 \[옛 문구\]\{sup\}\npic1: assets\/s2\.svg/, 'a different slot is not overwritten')
   assert.match(deck, /title: 응답 \*\*340ms\*\*\nsubtitle: 한 줄/)
   assert.ok(!deck.includes('@s4'), 'a missing slide is never created')
-  assert.deepEqual([sync(root).missing, sync(root).different], [[], []])
+  assert.deepEqual([sync(root).missing, sync(root).different.map(d => d.key)], [[], ['text1']])
 })
 
 test('sync names a deck slot the skeleton dropped and leaves it in place', () => {
@@ -1900,8 +1914,19 @@ test('sync: a table and a nested list inside a slot are carried whole; a line sp
   const deck = readFileSync(join(root, 'portfolio-deck.mdx'), 'utf8')
   assert.match(deck, /table1:\n {2}\| 지표 \| 이전 \| 이후 \|\n {2}\| p95 \| 2\.4초 \| 0\.6초 \|/)
   assert.match(deck, /text1:\n {2}- 강점\n {4}- 근거 한 줄/)
-  assert.match(deck, /text2:\n {2}한 줄\n {2}두 줄/)
-  assert.deepEqual([sync(root).missing, sync(root).different.map(d => d.key)], [[], []])
+  assert.match(deck, /text2: 한 줄 두 줄\n/)   // a different slot is reported, never overwritten (card 192)
+  assert.deepEqual([sync(root).missing, sync(root).different.map(d => d.key)], [[], ['text2']])
+})
+
+test('sync --write leaves a different slot (table, <br>) byte-identical and fills the missing one', () => {
+  const root = mkdtempSync(join(tmpdir(), 'manage-keep-'))
+  writeFileSync(join(root, 'portfolio-skeleton.md'), ['# s', '', '## 2쪽 · `@s2` · 결과', 'text1: 가 / 나', 'text2: 다', ''].join('\n'))
+  const kept = 'text1:\n  | a | b |<br>x\n'
+  const deck = `---\ntemplate: t.pptx\n---\n## @s2 2쪽\n${kept}`
+  writeFileSync(join(root, 'portfolio-deck.mdx'), deck)
+  const r = sync(root, { write: true })
+  assert.deepEqual([r.missing.map(m => m.key), r.different.map(d => d.key)], [['text2'], ['text1']])
+  assert.equal(readFileSync(join(root, 'portfolio-deck.mdx'), 'utf8'), deck + 'text2: 다\n')
 })
 
 test('claims: a range carries its unit to both numbers (30 → 50초, 4~6개)', () => {
