@@ -23,6 +23,24 @@ order under "teams plugin bugs".
 ### portfolio flow — own session (design: `_repo/docs/plans/2026-10-30-portfolio-flow.md`)
 
 
+191. **Small template picture frames get a figure, not an empty slot**
+    - Why: 2026-12-06 run (~/example/clean36, opus judge: figures fail). write:diagram's grid cell is
+      fixed (`figure.mjs:691` CW 210, CH 104; 1 col = 258px), so a 162x138pt frame fits one node only
+      (1x1 8.2pt, 1x2 6.5pt, 2x1 4.5pt); `--fit` checks but never re-lays-out. 10 of 38 drawn, 29 slots
+      `!drop`ped, 12 pages without figures.
+    - Acceptance: under `--fit`, diagram tries a compact grid (smaller CW/CH/NW/NH) before failing; a
+      2x2 grid fits 162x138pt at ≥7.5pt or the catalog marks frames too small for a figure so the
+      skeleton never assigns one; test-diagram and test_deck with counts; rerun clean36 figures.
+
+192. **reopen findings listable under `## 남은 검수`; `sync --write` stops overwriting different slots**
+    - Why: same run, verified in code. `chapterSha` (manage.mjs:1416-1424) hashes the whole chapter
+      when `## 남은 검수` is absent at reopen, then the heading step 3 requires changes the hash —
+      step 3 can never pass. `sync --write` (:2061-2125) replaces a `different` slot with the
+      skeleton's plain `/`-split value: tables, `<br>`, runs flattened, markers written into slots.
+      NFD names unreachable by Read/Edit (runner used python and symlinks).
+    - Acceptance: reopen hash excludes the `## 남은 검수` heading and below whether or not it existed;
+      `sync --write` fills `missing` only and reports `different`; test-manage with counts.
+
 190. **One end-to-end run with figures drawn to their frames (`--fit`, `lang: ko`)**
     - Why: cards 190/191 shipped 2026-12-05 (figure 7.5pt gate at the frame, no raster upscale,
       caption-growth hold-back, `whole-review` + `--reopen --answers`, step 3/6 review gates,
