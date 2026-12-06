@@ -192,6 +192,16 @@ test('chart: teams-182b: Phase names whole in the Raster at 100 and 46 columns, 
   expect(timelineRasterMin(timelineModel(entry(), en, rowTone))).toBe(36)
 })
 
+test('chart: timelineRasterMin is Infinity for a size-S model whose labels hold Hangul, finite in en', () => {
+  const steps = ['plan', 'implement', 'test', 'gate', 'report'].map((key, i) => ({ key, state: 'pending', phase: [1, 2, 2, 5, 6][i], acting: 0, you: 0, stalled: 0 }))
+  const mk = (say: typeof en) => timelineModel(entry({ steps }), say, rowTone)
+  const koModel = mk(ko)
+  expect(koModel.segs.some(s => /[가-힣]/.test(s.label))).toBe(true)
+  expect(timelineRasterMin(koModel)).toBe(Infinity)
+  expect(Number.isFinite(timelineRasterMin(mk(en)))).toBe(true)
+  expect(timelineRasterMin(timelineModel(entry(), en, rowTone))).toBe(36)
+})
+
 test('chart: teams-182b: no carried level under a Phase without cost', () => {
   const m = timelineModel(entry(), en, rowTone)
   const row2 = rasterRows(100)[1]!

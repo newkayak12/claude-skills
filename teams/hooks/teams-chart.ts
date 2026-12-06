@@ -131,8 +131,10 @@ const chars = (s: string) => Array.from(s).length
 const rasterFloor = (s: TimelineSeg) => chars(s.label) + 1
 const svgFloor = (s: TimelineSeg) => chars(s.label) * 7 + 6
 
-// the fewest Raster columns that show every Phase name whole; below it the strip is not drawn
+// the fewest Raster columns that show every Phase name whole; below it the strip is not drawn.
+// A label with a glyph the Raster turns into a space (Hangul, other wide cells) can never show whole: Infinity, so the strip is left out.
 export function timelineRasterMin(model: TimelineModel): number {
+  if (model.segs.some(s => Array.from(s.label).some(c => c !== ' ' && cellCode(c) === 0x20))) return Infinity
   return model.segs.reduce((n, s) => n + rasterFloor(s), 0)
 }
 

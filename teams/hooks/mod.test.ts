@@ -4643,6 +4643,21 @@ for (const lang of [undefined, 'korean'] as const) {
   })
 }
 
+test('S FLOOR step strip at 190 (English): one row names Plan, Implement, Test, Gate, Report in order', async ($, on) => {
+  const { lines } = await homeLines($, on, 190, S_FLOOR(), 'terminal', undefined, { page: FLOOR_PAGE })
+  expect(lines.some(l => /Plan.*Implement.*Test.*Gate.*Report/.test(l))).toBe(true)
+})
+
+test('S FLOOR step strip at 190 (ko): the Hangul strip the Raster cannot draw is left out, no blank row where it was', async ($, on) => {
+  const { lines } = await homeLines($, on, 190, S_FLOOR(), 'terminal', 'korean', { page: FLOOR_PAGE })
+  const text = lines.join('\n')
+  for (const w of ['계획', '구현', '테스트', '게이트', '보고']) expect(text).toContain(w)
+  const card = lines.findIndex(l => l.startsWith('╰'))
+  expect(card).toBeGreaterThan(-1)
+  expect(lines[card + 1]!.startsWith('┌')).toBe(true)
+  expect(lines.filter(l => /^│\s*│$/.test(l))).toEqual([])
+})
+
 test('card 125 S floor demo renders', () => {
   const last = new Map(SFLOOR_SHOTS.map(s => [s.name, s.lines]))
   expect(last.size).toBe(4)
