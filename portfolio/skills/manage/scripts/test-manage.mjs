@@ -1927,6 +1927,10 @@ test('sync --write leaves a different slot (table, <br>) byte-identical and fill
   const r = sync(root, { write: true })
   assert.deepEqual([r.missing.map(m => m.key), r.different.map(d => d.key)], [['text2'], ['text1']])
   assert.equal(readFileSync(join(root, 'portfolio-deck.mdx'), 'utf8'), deck + 'text2: 다\n')
+  assert.match(r.next, /different slots not written/)
+  writeFileSync(join(root, 'portfolio-deck.mdx'), deck + 'text2: 다\n')
+  writeFileSync(join(root, 'portfolio-skeleton.md'), ['# s', '', '## 2쪽 · `@s2` · 결과', 'text2: 다', ''].join('\n'))
+  assert.equal(sync(root).next, undefined)   // nothing different: no hint
 })
 
 test('claims: a range carries its unit to both numbers (30 → 50초, 4~6개)', () => {

@@ -1715,7 +1715,7 @@ export function slotsOf(text) {
 const plain = s => s.trim().replace(/(?:\s+\/\s+|<br\s*\/?>)\s*\d+\)\s+/g, ' ').replace(/\s*\[확인 필요[^\]]*\]/g, '').replace(/\\$/, '').replace(/\s+\/\s+/g, ' ').replace(/^\d+\)\s+/, '').replace(/\\(.)/g, '$1').replace(/\[([^\]]*)\]\{[^}]*\}/g, '$1').replace(/\*\*/g, '').replace(/<br\s*\/?>/g, ' ').replace(/^[-|·•]\s*/, '').replace(/\s+/g, ' ').trim()
 
 // skeleton -> deck source: each skeleton slot absent from, or different in, the deck's same slide.
-// Writes only with `write`: a different slot is replaced, an absent one appended to its slide; a slide
+// Writes only with `write`: an absent slot is appended to its slide, a different one is only reported; a slide
 // the deck lacks is reported and never created (structure is the user's).
 // The first deck source, from the skeleton: deck.catalog.md's front matter (template, template_hash)
 // and one `## @sN N쪽 · title · 글감: ids` heading per skeleton slide, in order; sync then fills the
@@ -2088,6 +2088,7 @@ export function sync(root, { write = false } = {}) {
     }
   }
   const out = { skeleton: basename(skelPath), deck: basename(deckPath), missing, different, slide_missing: noSlide, deck_only: deckOnly, written: false }
+  if (different.length) out.next = 'different slots not written: carry each into the deck by hand or fix the skeleton'
   if (write && missing.length) { // `different` slots are reported only: a deck slot may be a deliberate edit (table, `<br>`)
     assertInside(root, deckPath)
     const lines = deckText.split('\n')
