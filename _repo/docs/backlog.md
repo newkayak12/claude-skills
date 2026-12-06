@@ -23,15 +23,6 @@ order under "teams plugin bugs".
 ### portfolio flow — own session (design: `_repo/docs/plans/2026-10-30-portfolio-flow.md`)
 
 
-191. **Small template picture frames get a figure, not an empty slot**
-    - Why: 2026-12-06 run (~/example/clean36, opus judge: figures fail). write:diagram's grid cell is
-      fixed (`figure.mjs:691` CW 210, CH 104; 1 col = 258px), so a 162x138pt frame fits one node only
-      (1x1 8.2pt, 1x2 6.5pt, 2x1 4.5pt); `--fit` checks but never re-lays-out. 10 of 38 drawn, 29 slots
-      `!drop`ped, 12 pages without figures.
-    - Acceptance: under `--fit`, diagram tries a compact grid (smaller CW/CH/NW/NH) before failing; a
-      2x2 grid fits 162x138pt at ≥7.5pt or the catalog marks frames too small for a figure so the
-      skeleton never assigns one; test-diagram and test_deck with counts; rerun clean36 figures.
-
 193. **NFD-named workspace files are reachable by Read/Edit**
     - Why: 2026-12-06 clean36 run: Read/Edit could not open `sources/선정.md`, `docs/확정사실.md`
       (NFD names); the runner edited with python and made ASCII symlinks. Unverified fix point.
