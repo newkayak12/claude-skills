@@ -1206,6 +1206,52 @@ test('card 179: floorFacts reads each desk\'s tail as an activity and its stream
   } finally { w.cleanup(); }
 });
 
+// card 125 F1-AC-15/17: a size-S task with a legacy s_run and no harness_run takes its steps from the recorded nodes
+function sLegacy(w, { cancelled = false, nodes } = {}) {
+  const id = 'bbbbbbbb-0003';
+  const dir = join(w.tasks, id);
+  const scwd = join(w.root, 'scwd-legacy');
+  write(join(scwd, '.teams_output', 'broker', 'runs', 'legacy-run-2.json'), JSON.stringify({ run_id: 'legacy-run-2', flow: 'develop', nodes }));
+  write(join(dir, 'task.json'), JSON.stringify({
+    run_id: id, kind: 'task', cwd: w.cwd, request: 'small thing', size: 'S', created_at: Date.now() - 5000, store_path: join(dir, 'task.json'), nodes: [],
+    s_run: { cwd: scwd, run_id: 'legacy-run-2', driver: { pid: process.pid, log: join(dir, 'drivers', 'S.stream.jsonl'), restarts: [] } },
+    ...(cancelled ? { cancelled: true } : {}),
+  }));
+  return { id, dir };
+}
+
+test('card 125 F1-AC-15: a size-S task with s_run nodes and no harness_run maps the nodes to steps, not the default first-not-done', () => {
+  const w = world();
+  try {
+    const s = sLegacy(w, { nodes: [node('plan', 'plan', [], { state: 'done' }), node('implement:U1:1', 'implement', [], { state: 'running', subgoal_id: 'U1' })] });
+    const t = summarize(collectTask(w.tasks, s.id));
+    assert.deepEqual(stepStates(t), ['plan:done', 'implement:running', 'test:pending', 'gate:pending', 'report:pending']);
+    assert.deepEqual(t.step_head, { key: 'implement' });
+  } finally { w.cleanup(); }
+  const w2 = world();
+  try {
+    const s = sLegacy(w2, { nodes: [node('plan', 'plan', [], { state: 'done' }), node('implement:U1:1', 'implement', [], { state: 'done', subgoal_id: 'U1' }), node('test:U1:1', 'test', [], { state: 'failed', subgoal_id: 'U1' })] });
+    const t = summarize(collectTask(w2.tasks, s.id));
+    assert.deepEqual(stepStates(t), ['plan:done', 'implement:done', 'test:failed', 'gate:pending', 'report:pending']);
+  } finally { w2.cleanup(); }
+});
+
+test('card 125 F1-AC-17: a cancelled legacy s_run task reads no running step; no s_run and no harness_run keeps the default steps', () => {
+  const w = world();
+  try {
+    const s = sLegacy(w, { cancelled: true, nodes: [node('plan', 'plan', [], { state: 'done' }), node('implement:U1:1', 'implement', [], { state: 'running', subgoal_id: 'U1' })] });
+    const t = summarize(collectTask(w.tasks, s.id));
+    assert.equal(t.state, 'cancelled');
+    assert.deepEqual(stepStates(t), ['plan:done', 'implement:pending', 'test:pending', 'gate:pending', 'report:pending']);
+    assert.ok(t.steps.every((x) => ['running', 'pending', 'done', 'failed'].includes(x.state)));
+  } finally { w.cleanup(); }
+  const w2 = world();
+  try {
+    sBare(w2, { nodes: [node('plan', 'plan', [], { state: 'running' })] });
+    assert.deepEqual(stepStates(summary(w2).tasks[0]), ['plan:running', 'implement:pending', 'test:pending', 'gate:pending', 'report:pending']);
+  } finally { w2.cleanup(); }
+});
+
 test('floor source: no use of metrics.drivers.stalled or taskStalled', () => {
   const src = readFileSync(join(dirname(VIEW), 'lib', 'view-floor.mjs'), 'utf8');
   assert.ok(!/metrics\.drivers\.stalled|taskStalled/.test(src));

@@ -601,11 +601,13 @@ export function floorSummary(t: SummaryTaskEntry, say: Say, inner: number, now?:
 }
 
 // PHASE's card: the Phase's bar, then its wall time, cost and share of the EPIC's cost; a missing number leaves its piece out
-export function phaseSummary(t: SummaryTaskEntry, phase: (typeof PHASE_KEYS)[number], say: Say, inner: number): Line[] {
+// An entry that carries `steps` (size S) is drawn by `stepKey` (stepKeyAt): `<mark> <step word>`, no Phase number or name; a Phase
+// with no step in it has no card.
+export function phaseSummary(t: SummaryTaskEntry, phase: (typeof PHASE_KEYS)[number], say: Say, inner: number, stepKey?: string): Line[] {
   const no = PHASE_KEYS.indexOf(phase) + 1
   const model = timelineModel(t, say, rowTone)
-  const stepKey = t.steps?.find(st => st.phase === no)?.key
-  const seg = model.segs.find(s => s.key === phase) ?? model.segs.find(s => s.key === stepKey)
+  const stepAt = t.steps?.findIndex(st => st.key === stepKey) ?? -1
+  const seg = t.steps !== undefined ? model.segs[stepAt] : model.segs.find(s => s.key === phase)
   if (seg === undefined) return []
   const own = ownWork(t, phase)
   const full = seg.state === 'done'
@@ -613,7 +615,7 @@ export function phaseSummary(t: SummaryTaskEntry, phase: (typeof PHASE_KEYS)[num
   const total = full ? 1 : run ? own[1]! : 0
   const share = seg.usd !== undefined && model.totalUsd !== undefined && model.totalUsd > 0 ? say('chartShare', { pct: Math.round((seg.usd / model.totalUsd) * 100) }) : ''
   const first: Line = [
-    toneSeg(`${MARK_ICON[seg.state]} ${no} ${phaseName(say, phase)}`, seg.tone, true), { t: ' ' },
+    toneSeg(`${MARK_ICON[seg.state]} ${t.steps !== undefined ? say(`sgStage${cap(stepKey!)}`) : `${no} ${phaseName(say, phase)}`}`, seg.tone, true), { t: ' ' },
     ...(run && total <= 0 ? [{ t: TRACK.repeat(10), tint: seg.tone } as Seg] : phaseBar(full ? 1 : run ? own[0]! : 0, total, 10, seg.tone)),
     ...(run && total > 0 ? [{ t: ` ${own[0]}/${total}`, dim: true } as Seg] : []),
   ]

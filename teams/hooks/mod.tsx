@@ -151,7 +151,7 @@ const en = {
   actJudging: 'judging {what}', actTesting: 'testing {suite}', actEditing: 'editing {file}', actReading: 'reading {what}', actSubagent: 'asking a {kind} subagent',
   actEngine: '{verb}', actRunning: 'running a command', actThinking: 'thinking', actStage: '{stage}',
   f2FootAnswer: 'Input mode: letters go in as typed · empty ⏎ cancel',
-  f2FloorPhaseOf: 'Phase {n}/6', f2FloorStepOf: '{stage} · {k}/{n}', f2FloorDecisionsN: 'decisions {n}', f2FloorReportHint: 'EPIC report opens here', f2FloorReportHintS: 'report opens here',
+  f2FloorPhaseOf: 'Phase {n}/6', f2FloorStepOf: '{stage} · {k}/{n}', f2FloorDecisionsN: 'decisions {n}', f2FloorReportHint: 'EPIC report opens here', f2FloorReportHintS: 'report opens here', f2PhaseAbsentS: 'not used in a size-S task',
   f2FloorStoriesAgents: 'STORY {s} / subagent {a}', f2EpicVerdict: 'Verdict', f2EpicRunning: 'running', f2EpicStories: 'STORY {accepted}/{total}', f2EpicGate: 'gate {score}/{threshold}',
   // keys the engine sends beside its English (view-status decisions, docs.mjs unaccepted_packages); the English stays beside each
   actorHuman: 'human', proposalSize: 'size {size}', proposalSizeFlow: 'size {size} · {flow}',
@@ -241,7 +241,7 @@ export const STRINGS: Record<'en' | 'ko', Record<keyof typeof en, string>> = {
     actJudging: '{what} 판정 중', actTesting: '{suite} 테스트 중', actEditing: '{file} 수정 중', actReading: '{what} 읽는 중', actSubagent: '{kind} subagent 호출 중',
     actEngine: '{verb}', actRunning: '명령 실행 중', actThinking: '생각 중', actStage: '{stage}',
     f2FootAnswer: '입력 모드: 글자가 그대로 들어감 · 빈 ⏎ 취소',
-    f2FloorPhaseOf: 'Phase {n}/6', f2FloorStepOf: '{stage} · {k}/{n}', f2FloorDecisionsN: '결정 {n}', f2FloorReportHint: 'EPIC 보고서는 여기서 열림', f2FloorReportHintS: '보고서는 여기서 열림',
+    f2FloorPhaseOf: 'Phase {n}/6', f2FloorStepOf: '{stage} · {k}/{n}', f2FloorDecisionsN: '결정 {n}', f2FloorReportHint: 'EPIC 보고서는 여기서 열림', f2FloorReportHintS: '보고서는 여기서 열림', f2PhaseAbsentS: 'size S 작업에서는 쓰이지 않음',
     f2FloorStoriesAgents: 'STORY {s} / 서브에이전트 {a}', f2EpicVerdict: '판정', f2EpicRunning: '진행 중', f2EpicStories: 'STORY {accepted}/{total}', f2EpicGate: 'gate {score}/{threshold}',
     actorHuman: '사람', proposalSize: '규모 {size}', proposalSizeFlow: '규모 {size} · {flow}',
     resplitAreas: '재분할 → 영역:{n}', resplit: '재분할', replanIds: '재계획 {ids}',
@@ -1137,9 +1137,12 @@ export const register: Register = on => {
     const heldReport = pg.name === 'EPIC_REPORT' ? await read($, report) : null
     const epicP = (heldReport?.task_id === pg.epic ? heldReport : cardHeld?.task_id === pg.epic ? cardHeld : null)?.payload ?? null
     const epicVerdictWord = epicP === null ? '' : s(epicP.verdict === 'finished' ? 'cardFinished' : epicP.verdict === 'blocked' ? 'cardBlocked' : 'f2EpicRunning')
+    // a steps entry sent without step_head: the running step, else the last done one, else the first
+    const stepNow = entry?.steps === undefined ? undefined : (entry.steps.find(st => st.state === 'running') ?? entry.steps.filter(st => st.state === 'done').pop() ?? entry.steps[0])?.key
     const floorParts = entry === undefined || pg.name !== 'FLOOR' ? []
       : [entry.step_head !== undefined
           ? entry.step_head.k === undefined ? say(`sgStage${cap(entry.step_head.key)}`) : s('f2FloorStepOf', { stage: say(`sgStage${cap(entry.step_head.key)}`), k: entry.step_head.k, n: entry.step_head.n ?? 0 })
+          : stepNow !== undefined ? say(`sgStage${cap(stepNow)}`)
           : `${s('f2FloorPhaseOf', { n: phaseAt + 1 })} ${say(`f2PhaseName${cap(PHASE_KEYS[Math.min(phaseAt, 5)]!)}`)}`, since(epicElapsed(entry, now)), entry.cost.usd > 0 ? costText(entry.cost.usd, entry.cost.estimated === true) : '']
     const rightWide = entry === undefined ? ''
       : pg.name === 'FLOOR' ? floorParts.filter(Boolean).join(' · ')
@@ -1249,9 +1252,12 @@ export const register: Register = on => {
           else groups.push({ section: i.section, at: [n] })
         })
         const phaseNo = PHASE_KEYS.indexOf(phaseKey) + 1
-        const own = phaseSummary(entry, phaseKey, say, inner - 4)
-        // a size-S entry has no step for some Phases (Integrate, QA): the card then names the Phase, never blank
-        const cardLines: Line[] = own.length > 0 ? own : [[{ t: `${phaseNo} ${say(`f2PhaseName${cap(phaseKey)}`)}`, dim: true }]]
+        const own = phaseSummary(entry, phaseKey, say, inner - 4, stepKeyAt(entry, phaseNo, floorSel))
+        // a size-S entry has no step for some Phases (Integrate, QA): the card then names the Phase and says it is not used, never blank
+        const cardLines: Line[] = own.length > 0 ? own : [
+          [{ t: `${phaseNo} ${say(`f2PhaseName${cap(phaseKey)}`)}`, dim: true }],
+          ...(entry.steps === undefined ? [] : [[{ t: say('f2PhaseAbsentS'), dim: true }] as Line]),
+        ]
         // the Phase's segment(s): an L timeline has one per Phase; a size-S one has a step per segment (steps[].phase), two for Phase 2
         const segs = timelineModel(entry, say, rowTone).segs
         const own$ = entry.steps !== undefined

@@ -6199,3 +6199,172 @@ test('F5-AC-12: a capacity-parked task held by a person says held plus paused: p
     for (const [name, f] of U4_FRAMES) console.log(`@@ansi182 ${name}\n${f.ansi.join('\n')}\n@@end`)
   })
 }
+
+// ---- card 125 F1: a size-S entry draws only the summary's `steps` (HOME, FLOOR, crumbs, Phase page). Fictional data. ----
+const F1_MARK = { running: '●', pending: '○', done: '✔', failed: '✘' } as const
+const F1_ENTRY = (key: string, states: readonly string[], over: Record<string, unknown> = {}) => epicOf('tA', key, [], {
+  title: 'Demo fix', size: 'S', created_at: ago(14), cost: { usd: 1.2, turns: 12 }, stages: P_STAGES.map(g => stage(g.key, 'pending')),
+  steps: S_STEPS.map((s, i) => ({ ...s, state: states[i], acting: states[i] === 'running' ? 1 : 0 })), ...over,
+})
+const F1_DATA = (e: unknown): Data => P_FIXTURE({ tasks: [e] as never })
+const F1_RUN_IMPL = ['done', 'running', 'pending', 'pending', 'pending']
+const f1Card = (lines: string[]) => lines[lines.findIndex(l => l.includes('╭')) + 1]!
+const F1_PHASE = (phase: number) => ({ name: 'PHASE', epic: 'tA', story: null, phase })
+
+for (const lang of ['en', 'ko'] as const) {
+  const ko = lang === 'ko'
+  const words = stepWords(ko)
+  const language = ko ? 'korean' : undefined
+  test(`F1-AC-1 card 125: HOME at 190 rail reads ${words.map((w, i) => `${['✔', '●', '○', '○', '○'][i]}${w}`).join(' ')} (${lang})`, async ($, on) => {
+    const { lines } = await homeLines($, on, 190, F1_DATA(F1_ENTRY('E-demo0001', F1_RUN_IMPL)), 'terminal', language, { page: HOME_PAGE })
+    const row = lines.find(l => l.includes('E-demo0001'))!
+    expect(row).toContain(words.map((w, i) => `${['✔', '●', '○', '○', '○'][i]}${w}`).join(' '))
+  })
+  for (const [label, states, running] of [['a running step', F1_RUN_IMPL, words[1]!], ['no running step', ['done', 'done', 'done', 'done', 'done'], '']] as const) {
+    test(`F1-AC-2 card 125: HOME compact cell, ${label} (${lang})`, async ($, on) => {
+      const { lines } = await homeLines($, on, 110, F1_DATA(F1_ENTRY('E-demo0001', states)), 'mobile', language, { page: HOME_PAGE })
+      const row = lines.find(l => l.includes('E-demo0001'))!
+      if (running !== '') expect(row).toMatch(new RegExp(`(^|\\s)${running}( |$)`))
+      else for (const w of words) expect(row).not.toMatch(new RegExp(`(^|\\s)${w}( |$)`))
+    })
+  }
+  for (const surface of SURFACES) {
+    for (const cols of [190, 110]) {
+      test(`F1-AC-3 card 125: HOME ${surface} ${lang} at ${cols}: no six-phase word, no n/6`, async ($, on) => {
+        const { lines } = await homeLines($, on, cols, F1_DATA(F1_ENTRY('E-demo0001', F1_RUN_IMPL)), surface, language, { page: HOME_PAGE })
+        const text = lines.join('\n')
+        expect(text).not.toMatch(SIX_PHASE_WORD)
+        expect(text).not.toMatch(/Phase \d\/6|\d\/6/)
+        if (surface === 'terminal' && cols === 190) for (const w of words) expect(text).toContain(w)
+      })
+    }
+  }
+  test(`F1-AC-4 card 125: a cancelled S entry has no running step and no idle (${lang})`, async ($, on) => {
+    const { lines } = await homeLines($, on, 190, F1_DATA(F1_ENTRY('E-demo0001', ['done', 'pending', 'pending', 'pending', 'pending'], { state: 'cancelled', live: false })), 'terminal', language, { page: HOME_PAGE })
+    const row = lines.find(l => l.includes('E-demo0001'))!
+    expect(row).not.toMatch(/●(계획|구현|테스트|게이트|보고|Plan|Implement|Test|Gate|Report)/)
+    expect(row).not.toMatch(/idle/i)
+  })
+  for (const cols of [190, 110]) {
+    test(`F1-AC-5 card 125: S FLOOR at ${cols} heads with ${words[2]} · 3/5 and has the five rows (${lang})`, async ($, on) => {
+      const { lines } = await homeLines($, on, cols, S_FLOOR(), 'terminal', language, { page: FLOOR_PAGE })
+      expect(lines[0]).toContain(`${words[2]} · 3/5`)
+      const body = lines.filter(l => l.includes('│') && /[✔●○✘]/.test(l)).map(l => l.replace(/^[│ ▸]+/, ''))
+      for (const w of words) expect(body.filter(l => new RegExp(`[✔●○✘] +${w}( |$)`).test(l)).length).toBeGreaterThanOrEqual(1)
+      expect(body.some(l => new RegExp(`● +${words[2]} · 3/5`).test(l))).toBe(true)
+    })
+    test(`F1-AC-6 card 125: S FLOOR Report row hint at ${cols} (${lang})`, async ($, on) => {
+      const { lines } = await homeLines($, on, cols, S_FLOOR(), 'terminal', language, { page: FLOOR_PAGE })
+      const report = lines.find(l => l.includes('│') && new RegExp(`[✔●○✘] +${words[4]}( |$)`).test(l.replace(/^[│ ▸]+/, '')))!
+      expect(report).toContain(ko ? (cols === 190 ? '보고서는 여기서 열림' : '보고서') : (cols === 190 ? 'report opens here' : 'report'))
+    })
+  }
+  test(`F1-AC-7 card 125: S FLOOR sent without step_head heads with the running step, never n/6 (${lang})`, async ($, on) => {
+    const { lines } = await homeLines($, on, 190, F1_DATA(F1_ENTRY('E-demo0001', F1_RUN_IMPL)), 'terminal', language, { page: FLOOR_PAGE })
+    expect(lines[0]).toContain(words[1]!)
+    expect(lines[0]).not.toMatch(/Phase|\d\/6/)
+  })
+  for (const [phase, sel, word] of [[1, 'p:1', words[0]!], [2, 'p:2', words[1]!], [2, 'p:2t', words[2]!], [5, 'p:5', words[3]!], [6, 'p:6', words[4]!], [2, undefined, words[1]!]] as const) {
+    test(`F1-AC-8 card 125: S crumb from FLOOR selection ${sel ?? 'none'} on Phase ${phase} ends in ${word}, no number (${lang})`, async ($, on) => {
+      const { lines } = await homeLines($, on, 190, S_FLOOR(), 'terminal', language, { page: F1_PHASE(phase), ...(sel === undefined ? {} : { pageSel: { 'FLOOR:tA::': sel } }) })
+      expect(lines[0]).toMatch(new RegExp(`› ${word}( {2}|$)`))
+      expect(lines[0]).not.toMatch(/› \d |Build|Phase/)
+      if (sel === 'p:2t') expect(lines[0]).not.toContain(words[1]!)
+    })
+  }
+  for (const state of ['running', 'pending', 'done', 'failed'] as const) {
+    for (const [phase, sel, idx] of [[1, 'p:1', 0], [2, 'p:2', 1], [2, 'p:2t', 2], [5, 'p:5', 3], [6, 'p:6', 4]] as const) {
+      test(`F1-AC-9/10/11 card 125: Phase ${phase} card from ${sel} (${state}) says ${F1_MARK[state]} ${words[idx]} (${lang})`, async ($, on) => {
+        const states = ['pending', 'pending', 'pending', 'pending', 'pending']
+        states[idx] = state
+        const { lines } = await homeLines($, on, 190, F1_DATA(F1_ENTRY('E-demo0001', states)), 'terminal', language, { page: F1_PHASE(phase), pageSel: { 'FLOOR:tA::': sel } })
+        expect(f1Card(lines)).toMatch(new RegExp(`│ ${F1_MARK[state]} ${words[idx]}( |$)`))
+        expect(f1Card(lines)).not.toMatch(SIX_PHASE_WORD)
+        expect(lines[0]).toMatch(new RegExp(`› ${words[idx]}( {2}|$)`))
+        const card = lines.slice(lines.findIndex(l => l.includes('╭')), lines.findIndex(l => l.includes('╰')) + 1).join('\n')
+        expect(card).not.toMatch(/\d\/6|Build|Phase/)
+      })
+    }
+  }
+  for (const phase of [3, 4] as const) {
+    const named = `${phase} ${STRINGS[lang][phase === 3 ? 'f2PhaseNameIntegrate' : 'f2PhaseNameQa']}`
+    test(`F1-AC-14/14a card 125: forced Phase ${phase} of an S entry draws the named card and says it is not used (${lang})`, async ($, on) => {
+      const { lines } = await homeLines($, on, 190, F1_DATA(F1_ENTRY('E-demo0001', F1_RUN_IMPL)), 'terminal', language, { page: F1_PHASE(phase) })
+      const open = lines.findIndex(l => l.includes('╭'))
+      const card = lines.slice(open, lines.findIndex(l => l.includes('╰')) + 1)
+      expect(card.length).toBeGreaterThan(2)
+      expect(card.join('\n')).toContain(named)
+      expect(card.join('\n')).toContain(ko ? 'size S 작업에서는 쓰이지 않음' : 'not used in a size-S task')
+      expect(card.join('\n')).not.toMatch(/\d\/6/)
+    })
+    test(`F1-AC-14a card 125: an L entry's Phase ${phase} card has no absent line (${lang})`, async ($, on) => {
+      const { lines } = await homeLines($, on, 190, P_FIXTURE(), 'terminal', language, { page: F1_PHASE(phase) })
+      expect(lines.join('\n')).not.toMatch(/size-S|size S 작업/)
+    })
+  }
+  // one summary (plan done, implement running, as nodes map to steps) drawn on HOME and on FLOOR names the same running step
+  const F1_SAME = () => F1_DATA(F1_ENTRY('E-demo0001', F1_RUN_IMPL, { step_head: { key: 'implement' } }))
+  test(`F1-AC-16 card 125: HOME names ${words[1]} as the running step (${lang})`, async ($, on) => {
+    const { lines } = await homeLines($, on, 190, F1_SAME(), 'terminal', language, { page: HOME_PAGE })
+    expect(lines.find(l => l.includes('E-demo0001'))!).toContain(`●${words[1]}`)
+  })
+  test(`F1-AC-16 card 125: FLOOR names ${words[1]} as the running step (${lang})`, async ($, on) => {
+    const { lines } = await homeLines($, on, 190, F1_SAME(), 'terminal', language, { page: FLOOR_PAGE })
+    expect(lines.some(l => l.includes('│') && new RegExp(`● +${words[1]}( |$)`).test(l.replace(/^[│ ▸]+/, '')))).toBe(true)
+    expect(lines[0]).toContain(words[1]!)
+  })
+}
+
+test('F1-AC-12 card 125: d on the five S FLOOR rows reaches exactly PHASE 1, PHASE 2, PHASE 5 and EPIC_REPORT', async ($, on) => {
+  const { seen } = await seeded($, on, S_FLOOR(), 'terminal', undefined, { epic: 'tA', page: FLOOR_PAGE }, true)
+  const ui = await atCols($, 'terminal', 190)
+  const to = new Set<string>()
+  for (const key of ['p:1', 'p:2', 'p:2t', 'p:5', 'p:6']) to.add(JSON.stringify(await pressTo(seen, ui, key, FLOOR_PAGE)))
+  const at = (name: string, phase: number | null) => JSON.stringify({ name, epic: 'tA', story: null, phase })
+  expect(to).toEqual(new Set([at('PHASE', 1), at('PHASE', 2), at('PHASE', 5), at('EPIC_REPORT', null)]))
+})
+
+test('F1-AC-13 card 125: the report card of an S entry opens FLOOR on p:6 and d on it reaches EPIC_REPORT', async ($, on) => {
+  const entry = F1_ENTRY('E-demo0004', ['done', 'done', 'done', 'done', 'done'], { task_id: 'tee', state: 'complete' })
+  const data = { status: stat(), task: demo(), tasks: [entry], events: [END('tee')], reports: { tee: T_PAYLOAD() } } as unknown as Data
+  const { seen } = await seeded($, on, data, 'terminal')
+  const b = await band($, 'terminal')
+  await b.press({ key: 'report' })
+  expect(seen.store.get('pageSel')).toMatchObject({ 'FLOOR:tee::': 'p:6' })
+  const ui = await atCols($, 'terminal', 190)
+  expect(await pressTo(seen, ui, 'p:6', seen.store.get('page'))).toEqual({ name: 'EPIC_REPORT', epic: 'tee', story: null, phase: null })
+})
+
+// three fictional S entries, one per route: the fallback run, the graph run (nodes mapped to steps), no harness run (default steps)
+const F1_SHOTS: { name: string; lines: string[] }[] = []
+const F1_ENTRIES: [string, () => unknown][] = [
+  ['fallback', () => F1_ENTRY('E-demo0001', ['done', 'done', 'running', 'pending', 'pending'], { harness: { slug: 'demo-fix', moving: true }, progress: { key: 'sg', k: 3, n: 5, stage_key: 'test' }, step_head: { key: 'test', k: 3, n: 5 } })],
+  ['graph', () => F1_ENTRY('E-demo0002', F1_RUN_IMPL, { harness: null, step_head: { key: 'implement' } })],
+  ['noharness', () => F1_ENTRY('E-demo0003', ['running', 'pending', 'pending', 'pending', 'pending'], { harness: null, step_head: { key: 'plan' } })],
+]
+const F1_PAGES: [string, Record<string, unknown>][] = [
+  ['home', { page: HOME_PAGE }], ['floor', { page: FLOOR_PAGE }], ['phase1', { page: F1_PHASE(1), pageSel: { 'FLOOR:tA::': 'p:1' } }],
+  ['phase2impl', { page: F1_PHASE(2), pageSel: { 'FLOOR:tA::': 'p:2' } }], ['phase2test', { page: F1_PHASE(2), pageSel: { 'FLOOR:tA::': 'p:2t' } }],
+  ['phase5', { page: F1_PHASE(5), pageSel: { 'FLOOR:tA::': 'p:5' } }], ['phase6', { page: F1_PHASE(6), pageSel: { 'FLOOR:tA::': 'p:6' } }],
+]
+for (const [entry, make] of F1_ENTRIES) {
+  for (const [pageName, init] of F1_PAGES) {
+    for (const lang of ['en', 'ko'] as const) {
+      for (const cols of [190, 110]) {
+        test(`F1-AC-19 card 125: shot ${entry} ${pageName} ${lang} at ${cols}`, async ($, on) => {
+          const { lines } = await homeLines($, on, cols, F1_DATA(make()), 'terminal', lang === 'ko' ? 'korean' : undefined, init)
+          sound(lines, cols)
+          expect(lines.join('\n')).not.toMatch(SIX_PHASE_WORD)
+          expect(lines.join('\n')).not.toMatch(/\d\/6/)
+          F1_SHOTS.push({ name: `demo-${entry}-${pageName}-${lang}-${cols}`, lines })
+        })
+      }
+    }
+  }
+}
+test('F1-AC-19 card 125 S F1 demo renders: 84 renders printed, one block per file of tmp/card125/renders-S-F1', () => {
+  const last = new Map(F1_SHOTS.map(s => [s.name, s.lines]))
+  expect(last.size).toBe(84)
+  for (const name of last.keys()) expect(name).toMatch(/^demo-(fallback|graph|noharness)-(home|floor|phase\d(impl|test)?)-(en|ko)-\d+$/)
+  for (const [name, lines] of last) console.log(`=== ${name} ===\n${lines.join('\n')}\n=== end ===`)
+})
