@@ -189,7 +189,7 @@
     {
       "name": "teams",
       "description": "Sibling of graph for requests too big for one pass: a TaskManager MCP sizes the request; L is planned, split into worktree packages, integrated, QA'd and gated by a daemon; S goes to the development harness. Entry skills teams:orchestrate/develop/document/plan/qa/sprint; board view tm_board, teams:board. Runs are kept in .teams_output/ and ~/.harness/tasks/.",
-      "version": "0.69.1",
+      "version": "0.70.0",
       "author": {
         "name": "newkayak12"
       },
@@ -203,7 +203,7 @@
     {
       "name": "trophy",
       "description": "Steam-style achievements for using this marketplace's skills: a toast on unlock, an /achievements pane, trophy:list in conversation, and a view of which skills your prompts should have triggered, and a local record of skill failures. Opt-in anonymous daily counts and error codes (off by default).",
-      "version": "0.11.0",
+      "version": "0.11.1",
       "author": {
         "name": "newkayak12"
       },

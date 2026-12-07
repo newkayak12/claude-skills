@@ -2,7 +2,7 @@
   "types": "./types/index.d.ts",
   "name": "teams",
   "description": "Sibling of graph for requests too big for one pass: a TaskManager MCP sizes the request; L is planned, split into worktree packages, integrated, QA'd and gated by a daemon; S goes to the development harness. Entry skills teams:orchestrate/develop/document/plan/qa/sprint; board view tm_board, teams:board. Runs are kept in .teams_output/ and ~/.harness/tasks/.",
-  "version": "0.69.1",
+  "version": "0.70.0",
   "author": {
     "name": "newkayak12"
   },

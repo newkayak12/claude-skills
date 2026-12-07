@@ -13,7 +13,7 @@ Then the plugin you touched:
 
 | Touched | Run |
 |---|---|
-| a mod (`<plugin>/hooks/*.tsx`) | `cd <plugin> && claude plugin test .` |
+| a mod (`<plugin>/hooks/*.tsx`) | `cd <plugin> && command claude plugin test .` (`command` skips a shell alias or function named `claude`) |
 | teams / graph / harness scripts | `node --test <plugin>/scripts/test-*.mjs` |
 | knowledge scripts and hooks | `node --test knowledge/scripts/*.test.mjs knowledge/hooks/*.test.mjs` |
 | teams bench scripts | `node --test teams/scripts/bench/test-*.mjs` |
