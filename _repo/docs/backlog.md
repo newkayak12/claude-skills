@@ -33,21 +33,6 @@ order under "teams plugin bugs".
     - Acceptance: a fresh copy runs skeleton → figures with `--fit`/`lang: ko` → build → render →
       render-review; `check` 0 figure-text errors; separate judge, then the user.
 
-189. **portfolio tests fail on a machine with no soffice / other filesystem**
-    - Why: 2026-12-03 full check (3 runs, tmp/maintain/report.md), fails every run: (a)
-      `python3 portfolio/scripts/test_office_render.py` crashes with AttributeError 'NoneType' object
-      has no attribute 'parent' when no soffice is installed (cause unverified); (b) test-manage.mjs
-      "NFD names: 확정사실 and 선정 are read, layout lists them present, scaffold does not write an NFC
-      twin". Both pass on the main machine (2026-12-03: office_render all passed, manage 182/0), so
-      environment-dependent. (c) deck-builder SKILL.md >200 lines: fixed 2026-12-03 (196).
-    - Acceptance: both pass, or skip with a reason, where soffice is absent; counts reported.
-
-154. **resume `render` lists the short-tail paragraphs to cut for a line saved**
-    - Why: 2026-11-17, resume `render` gave only `over_lines` (36); the 8 lines cut by hand were all
-      paragraphs whose last line held a few characters, found by eye. (The rest of this card shipped
-      in 3.2.2–3.2.12.)
-    - Acceptance: `render` lists short-tail paragraphs ranked by characters to cut for one line saved;
-      `test_resume.py` with counts.
 
 153. **The deck render is checked against PowerPoint, and the 3.2.0 audits catch what they missed**
     - Why: after portfolio 3.2.0 (2026-11-14) the deck renderer is checked only against Word's saved
