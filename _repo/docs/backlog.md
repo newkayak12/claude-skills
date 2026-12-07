@@ -23,15 +23,33 @@ order under "teams plugin bugs".
 ### portfolio flow — own session (design: `_repo/docs/plans/2026-10-30-portfolio-flow.md`)
 
 
+194. **whole-review keeps every page a finding names; verify-build and sync skip prose in `pic` slots**
+    - Why: 2026-12-07 run (~/example/clean37, opus judge). `manage.mjs:1496`
+      `/^(\d+)(?:\s*[-~]\s*(\d+))?\s*쪽/` keeps only the first `N쪽`, so R8 "12쪽 23쪽" stored as 12 and
+      `--reopen --answers R8,R9` on chapter 6 (22–30) was refused (:1533-1535); R8/R9 stayed unfixed.
+      verify-build (:2226-2232) and sync (:2113-2120) look for a `pic` slot's prose (`새로 그림: …`)
+      as pptx text: 11 of verify-build's 28 absent (the other 17 were runner mistakes: deck
+      shortening not carried back).
+    - Acceptance: every leading `N쪽`/`N-M쪽` token stored as ranges, reopen passes when any range
+      overlaps the chapter; `^pic\d+$` slots compared as image present/absent only; test-manage counts.
+
+195. **Figure type follows meaning; figures on one page share a text size; check measures the placed size**
+    - Why: same run. 49 drawn, 0 dropped, 0 figure-text errors (vs clean35 43 under 7.5pt, clean36 29
+      dropped) — but 40/49 are box-and-arrow, including pros/cons (23쪽), an alarm table (25쪽) and a
+      3-option comparison (12쪽) read as a sequence. Text size jumps between figures on one page (24,
+      25, 30). 24쪽 pic3 checks ~7.7pt at its 238x286pt frame but renders ~30% smaller (~5pt): cause
+      unverified (place:/group bounds?).
+    - Acceptance: write:diagram type table says arrows only for order/cause, comparisons and
+      conditions as table/compare types; render-review lens asks "does the arrow mean order?";
+      deck-builder or SKILL step names one min text size per page; `check` uses the placed frame
+      (reproduce 24쪽 pic3 first); tests with counts.
+
 190. **One end-to-end run with figures drawn to their frames (`--fit`, `lang: ko`)**
-    - Why: cards 190/191 shipped 2026-12-05 (figure 7.5pt gate at the frame, no raster upscale,
-      caption-growth hold-back, `whole-review` + `--reopen --answers`, step 3/6 review gates,
-      write:diagram `--fit`/`lang`). Not yet run end to end: clean35's 46 figures fail `check` and were
-      not redrawn; bench3/round2 decks (4.3–4.5pt figures) now fail too. Left from the teams run:
-      `--fit 5.3x4.1in` prints unrounded pt; fail message rounds 7.46 to "7.5". notation.md (keep
-      `[ 내용 ]` captions) vs 확정사실 (captions `!drop`) — unverified conflict.
-    - Acceptance: a fresh copy runs skeleton → figures with `--fit`/`lang: ko` → build → render →
-      render-review; `check` 0 figure-text errors; separate judge, then the user.
+    - Why: 2026-12-07 clean37 run, partly met: figures fixed (49 drawn, 0 dropped, 0 under 7.5pt),
+      but cards 194/195 left; NFD→NFC rename (card 193 fix) landed after the run started. notation.md
+      (keep `[ 내용 ]` captions) vs 표기규칙.md (caption `!drop`) contradict — unverified.
+    - Acceptance: after 194/195, a fresh copy runs through render-review with `verify-build` ok,
+      step 3/6 pass; separate judge, then the user.
 
 
 153. **The deck render is checked against PowerPoint, and the 3.2.0 audits catch what they missed**
