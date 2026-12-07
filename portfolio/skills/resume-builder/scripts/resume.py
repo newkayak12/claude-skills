@@ -629,6 +629,10 @@ def render(docx, pages=None, template=None):
             out["over_lines"] = over
             out["warnings"].append("%d text lines past page %s: shorten the text by that much, never the type size"
                                    % (over, pages))
+        tails = tails_of(box) if box else []
+        if tails:
+            # one line saved per paragraph: cut this many characters from it (fewest first)
+            out["short_tails"] = tails
     if not out["warnings"]:
         del out["warnings"]
     return out
@@ -641,6 +645,29 @@ def overflow_lines(r, pdf, budget):
     if text is None:
         return None
     return sum(1 for page in text.split("\f")[budget:] for line in page.split("\n") if line.strip())
+
+
+def tails_of(xml_text, limit=10):
+    """Short last lines of paragraphs, from the line boxes of the render (office_render.bbox_pages). A tail is
+    the last line of a block of 2+ lines whose previous line reaches the page's text-column right edge (within
+    5% of the column) and whose own width is at most 30% of the column; a heading has no previous line in its
+    block, so it is out. Ranked by width, narrowest first: cutting that much from the paragraph saves a line.
+    Each entry: page, chars, width_pt, text, after (the previous line's opening words)."""
+    found = []
+    for n, (pw, ph, blocks) in enumerate(office_render.bbox_pages(xml_text), 1):
+        boxes = [b for lines in blocks for b, _ in lines]
+        if not boxes:
+            continue
+        left, right = min(b[0] for b in boxes), max(b[2] for b in boxes)
+        col = right - left
+        for lines in blocks:
+            if len(lines) < 2:
+                continue
+            (pb, prev), (b, text) = lines[-2], lines[-1]
+            if right - pb[2] <= 0.05 * col and b[2] - b[0] <= 0.3 * col:
+                found.append({"page": n, "chars": len(text.strip()), "width_pt": round(b[2] - b[0], 1),
+                              "text": text.strip(), "after": " ".join(prev.split()[:4])})
+    return sorted(found, key=lambda f: (f["width_pt"], f["page"]))[:limit]
 
 
 def default_source():

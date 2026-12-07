@@ -64,6 +64,9 @@ each removal word for word. Work annotations are never removed. The same functio
 
 - `render` only when the user says. Past the page budget it warns, and where `pdftotext` or PyMuPDF
   exists it reports `over_lines`: the text lines past the last allowed page.
+- `short_tails` (over budget): last lines of paragraphs that are under 30% of the column wide after a line
+  reaching the right edge (page, chars, width_pt, text, `after` = the line before it), narrowest first;
+  cutting that much from the paragraph saves one line. Headings are not listed.
 - `wraps`: the same `orphan` / `split` / `marks` lines deck-builder's render prints, read from the PDF
   (a word alone on a line, a number torn from its unit, footnote marks typed two ways); fix the words.
 - `word_check`: a template saved by Word carries `w:lastRenderedPageBreak` marks where Word last broke

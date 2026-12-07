@@ -106,6 +106,39 @@ def workspace(root):
 
 
 def main():
+    print("short tails")
+    sys.path.insert(0, str(HERE))
+    import resume as rs
+    def bbox(*pages):
+        # a page is a list of blocks; a block a list of (x0, x1, text) lines, 14pt apart; text column 50..550
+        out = ['<html xmlns="http://www.w3.org/1999/xhtml"><body>']
+        for blocks in pages:
+            out.append('<page width="600" height="800">')
+            y = 50
+            for lines in blocks:
+                out.append("<block>")
+                for x0, x1, text in lines:
+                    out.append('<line>' + "".join(
+                        '<word xMin="%s" yMin="%d" xMax="%s" yMax="%d">%s</word>' % (x0, y, x1, y + 12, w)
+                        for w in text.split()) + "</line>")
+                    y += 14
+                out.append("</block>")
+                y += 10
+            out.append("</page>")
+        return "".join(out) + "</body></html>"
+    page1 = [
+        [(50, 550, "Built a Kafka pipeline for order events and"), (50, 130, "cut latency")],   # longest line is Latin
+        [(50, 548, "가상 프로젝트에서 주문 처리 속도를 개선했고"), (50, 90, "마무리")],            # narrowest tail
+        [(50, 120, "경력")],                                                                   # heading: one line, out
+        [(50, 400, "줄이 끝까지 가지 않는 문단"), (50, 100, "짧은 끝")],                          # previous line short of the edge
+        [(50, 550, "꼬리가 넓은 문단의 첫 줄"), (50, 260, "넓은 꼬리")],                           # tail 42% of the column
+    ]
+    got = rs.tails_of(bbox(page1, [[(50, 549, "둘째 쪽 문단의 첫 줄입니다"), (50, 110, "끝")]]))
+    check([(g["page"], g["text"], g["after"]) for g in got] ==
+          [(1, "마무리", "가상 프로젝트에서 주문 처리"), (2, "끝", "둘째 쪽 문단의 첫"), (1, "cut latency", "Built a Kafka pipeline")],
+          "tails by width, narrowest first: a Latin longest line sets no limit, a heading, a ragged line and a wide tail are out — %s" % got)
+    check(rs.tails_of(bbox([[(50, 550, "full line"), (50, 540, "another full line")]])) == [], "no short tail, nothing listed")
+
     with tempfile.TemporaryDirectory() as t:
         root = Path(t) / "ws"
         workspace(root)
@@ -362,6 +395,8 @@ def main():
             rc, r = run(root, "render")
             check(rc == 0 and r["pages"] > 1 and r.get("over_lines", 0) > 0,
                   "over budget, the lines past the last page are counted (poppler or PyMuPDF) — %s" % r.get("over_lines"))
+            check(all(set(x) == {"page", "chars", "width_pt", "text", "after"} for x in r.get("short_tails", [])),
+                  "over budget, short_tails (if any) carry page, chars, text — %s" % r.get("short_tails"))
         else:
             print("  skip render: no soffice and no DECK_RENDER_DOCKER")
 
