@@ -24,16 +24,6 @@ order under "teams plugin bugs".
 
 
 
-199. **A figure earns its frame: title's promise on the figure, frame mostly filled, else a different archetype**
-    - Why: same run. Readable (0 under 7.5pt, box-and-arrow 16/41 vs clean37 40/49) but about a third
-      too thin to earn a frame: p-07 right titled "롤백 가능 여부와 순서" shows two nodes, no
-      rollback; p-12 "3안 비교" shows two name boxes; p-19 one bar with an "축척 아님" stamp. p-27 empty
-      below a top-band picture frame; p-30 a flat tree in a square frame fills ~1/3. `--fit` never checks
-      fill; nothing suggests another archetype.
-    - Acceptance: diagram `check --fit` warns when the figure fills under ~60% of the frame's area;
-      write:diagram or deck check warns on a ≤3-node figure whose title names an axis (여부/비교/순서)
-      absent from its nodes — or the skill says such a slot goes `no_figure`; render-review proposes
-      another archetype for an empty page; one rerun on clean38 figures. (write/ part is teams-gated.)
 
 
 153. **The deck render is checked against PowerPoint, and the 3.2.0 audits catch what they missed**
