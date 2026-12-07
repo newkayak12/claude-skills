@@ -1493,9 +1493,15 @@ export function wholeReview(root, input) {
   }
   // a finding names its pages (`R1 3쪽 …`, `R1 3-5쪽 …`), so a reopen can be tied to the chapter it answers
   const named = findings.map(f => {
-    const m = f.text.match(/^(\d+)(?:\s*[-~]\s*(\d+))?\s*쪽/)
-    if (!m) throw new Error(`${f.id}: name its pages first (\`${f.id} 3쪽 …\` or \`${f.id} 3-5쪽 …\`)`)
-    return { ...f, pages: [Number(m[1]), Number(m[2] ?? m[1])] }
+    // every leading page token counts: `R8 12쪽 23쪽 …`, `R1 3-5쪽, 9쪽 …`
+    const ranges = []
+    let rest = f.text
+    for (let m; (m = rest.match(/^[\s,·、]*(\d+)(?:\s*[-~]\s*(\d+))?\s*쪽/));) {
+      ranges.push([Number(m[1]), Number(m[2] ?? m[1])])
+      rest = rest.slice(m[0].length)
+    }
+    if (!ranges.length) throw new Error(`${f.id}: name its pages first (\`${f.id} 3쪽 …\` or \`${f.id} 3-5쪽 …\`)`)
+    return { ...f, pages: ranges.length === 1 ? ranges[0] : ranges }
   })
   const entry = { at: new Date().toISOString(), findings: named, mode: input.mode }
   mkdirSync(join(root, ROUNDS_DIR), { recursive: true })
@@ -1530,7 +1536,10 @@ export function chapterReview(root, input) {
     if (unknown.length) throw new Error(`--answers ${unknown.join(', ')} is not a finding of round ${input.round}'s whole review (recorded: ${whole.findings.map(f => f.id).join(', ') || 'none'})`)
     if (whole.mode !== 'subagent') throw new Error(`round ${input.round}'s whole review was recorded as ${whole.mode}: a reopen answers another agent's review (subagent)`)
     const pagesOf = cur?.pages
-    if (pagesOf && !answers.some(id => { const [a, b] = whole.findings.find(f => f.id === id).pages; return a <= pagesOf[1] && pagesOf[0] <= b })) {
+    if (pagesOf && !answers.some(id => {
+      const p = whole.findings.find(f => f.id === id).pages
+      return (Array.isArray(p[0]) ? p : [p]).some(([a, b]) => a <= pagesOf[1] && pagesOf[0] <= b) // old records hold one [a, b]
+    })) {
       throw new Error(`none of --answers ${answers.join(', ')} names a page of chapter ${k} (${pagesOf.join('-')}): answer a finding of this chapter's pages`)
     }
     if (!cur?.reviews.at(-1).closed) throw new Error(`chapter ${k} is not closed: --reopen is for a closed chapter`)
@@ -1702,6 +1711,19 @@ const slideKey = l => {
   if (!h) return null
   const p = l.match(/(\d+)\s*쪽/)
   return p ? `${h[1]} ${p[1]}쪽` : h[1]
+}
+// every `key:` line of a deck, picture paths and `!drop` included (slotsOf leaves those out): `slide|key`
+const deckLineKeys = text => {
+  const out = new Set()
+  let cur = null
+  for (const l of text.replace(/^---\n[\s\S]*?\n---\n/, '').split('\n')) {
+    const h = slideKey(l)
+    if (h) { cur = h; continue }
+    if (/^#{1,2}\s/.test(l)) { cur = null; continue }
+    const m = cur && l.match(/^([a-z][a-z0-9_]*):/)
+    if (m) out.add(`${cur}|${m[1]}`)
+  }
+  return out
 }
 export function slotsOf(text) {
   const out = new Map()
@@ -2105,6 +2127,7 @@ export function sync(root, { write = false } = {}) {
   const skel = slotsOf(readFileSync(skelPath, 'utf8'))
   const deckText = readFileSync(deckPath, 'utf8')
   const deck = slotsOf(deckText)
+  const deckLines = deckLineKeys(deckText)
   const missing = []; const different = []; const noSlide = []; const deckOnly = []
   for (const [sid, s] of skel) {
     const d = deck.get(sid)
@@ -2113,9 +2136,12 @@ export function sync(root, { write = false } = {}) {
     for (const key of d.order) if (!s.slots.has(key)) deckOnly.push({ slide: sid, key, deck: d.slots.get(key).join(' / ') })
     for (const key of s.order) {
       const want = s.slots.get(key)
-      if (!d.slots.has(key)) missing.push({ slide: sid, key, skeleton: want.join(' / ') })
+      // a `pic` slot is there when the deck has any line for it (an image path, `!drop`), never judged by its prose
+      if (/^pic\d+$/.test(key)) { if (!deckLines.has(`${sid}|${key}`)) missing.push({ slide: sid, key, skeleton: want.join(' / ') }) }
+      else if (!d.slots.has(key)) missing.push({ slide: sid, key, skeleton: want.join(' / ') })
       // line by line: a line split in two, or two joined, is a different slot (it lays out differently)
-      else if (JSON.stringify(slotLinesOf(d.slots.get(key))) !== JSON.stringify(slotLinesOf(want))) {
+      // a `pic` slot's prose is the figure's brief, not text on the slide: never compared
+      else if (!/^pic\d+$/.test(key) && JSON.stringify(slotLinesOf(d.slots.get(key))) !== JSON.stringify(slotLinesOf(want))) {
         different.push({ slide: sid, key, skeleton: want.join(' / '), deck: d.slots.get(key).join(' / ') })
       }
     }
@@ -2192,6 +2218,7 @@ export function verifyBuild(root) {
   // a slot the deck keeps as the template's (`!keep`) or drops, or a caption `captions: into-picture`
   // moved into the figure, has no text of its own to find (bench17: 75, then 20 false absents)
   const deckSlots = slotsOf(deckText)
+  const deckLines = deckLineKeys(deckText)
   // slotsOf leaves `!drop` slots out: read them from the deck text, slide by slide
   const dropped = new Set()
   const deckSlides = new Set()
@@ -2221,6 +2248,11 @@ export function verifyBuild(root) {
   for (const [sid, s] of slotsOf(readFileSync(wsFile(root, SKELETON), 'utf8'))) {
     for (const key of s.order) {
       if (/^pic\d+$/.test(key) && dropped.has(`${sid}|${key}`) && s.slots.get(key).some(v => /그림 필요(?!\s*없)/.test(v))) figures_dropped.push({ slide: sid, key })
+      // a `pic` slot holds a figure, not text: the deck must give it a line (an image, or `!drop`)
+      if (/^pic\d+$/.test(key)) {
+        if (!deckLines.has(`${sid}|${key}`)) absent.push({ slide: sid, key, text: s.slots.get(key).join(' / ') })
+        continue
+      }
       for (const v of s.slots.get(key)) {
         if (skip(sid, key, v)) continue
         // a footnote mark is checked on its own: the text matches with the mark or without it

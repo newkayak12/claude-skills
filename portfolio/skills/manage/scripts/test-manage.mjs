@@ -1211,6 +1211,20 @@ test('chapter-review --reopen: a closed chapter edited after a whole-review find
   assert.throws(() => reo(root, { chapter: 1 }), /already reopened/)
 })
 
+test('whole-review keeps every leading page token: a two-page finding reopens either chapter; one naming no page of it is refused', () => {
+  const root = bare()
+  cr(root, { chapter: 1, pages: '1-4' })
+  cr(root, { chapter: 2, pages: '5-9' })
+  wholeReview(root, { round: 1, target: 'skeleton', mode: 'subagent', findings: 'R1 3쪽 7-8쪽 두 곳\nR2 3쪽, 4쪽 앞쪽뿐' })
+  const rec = JSON.parse(readFileSync(join(root, 'snapshot/rounds/whole-1.json'), 'utf8')).skeleton
+  assert.deepEqual(rec.findings.map(f => f.pages), [[[3, 3], [7, 8]], [[3, 3], [4, 4]]])
+  const sk = join(root, 'portfolio-skeleton.md')
+  writeFileSync(sk, readFileSync(sk, 'utf8').replace('## 4쪽', '## 4쪽 (고침)').replace('## 9쪽', '## 9쪽 (고침)'))
+  assert.throws(() => reo(root, { chapter: 2, answers: ['R2'] }), /none of --answers R2 names a page of chapter 2/)
+  assert.equal(reo(root, { chapter: 2, answers: ['R1'] }).review, 2)
+  assert.equal(reo(root, { chapter: 1, answers: ['R1'] }).review, 2)
+})
+
 test('chapter-review --reopen needs --answers: IDs of the recorded whole review, empty or unknown refused', () => {
   const root = bare()
   cr(root, { chapter: 1, pages: '1-4' })
@@ -2020,6 +2034,22 @@ test('verify-build: skeleton slot text, footnote marks and picture files against
   const bad = verifyBuild(root)
   assert.deepEqual(bad.absent.map(a => `${a.slide}.${a.key}`), ['s2 2쪽.text1', 's2 2쪽.text1', 's3 3쪽.title', 's4 4쪽.title'])
   assert.equal(bad.ok, false)
+})
+
+test('a pic slot is never compared as text: skeleton prose, deck image path -> no absent, missing or different', () => {
+  const root = mkdtempSync(join(tmpdir(), 'manage-pic-')); copies.push(root)
+  writeFileSync(join(root, 'portfolio-skeleton.md'), 'version: v1.0.0\n\n## 1쪽 · 표지 @s1\ntext1: 이름\npic1: 새로 그림: 구조도\n')
+  writeFileSync(join(root, 'portfolio-deck.mdx'), '---\ntemplate: t.pptx\n---\n\n## @s1 1쪽\ntext1: 이름\npic1: assets/x.svg\n')
+  mkdirSync(join(root, 'assets')); writeFileSync(join(root, 'assets', 'x.svg'), '<svg/>')
+  mkdirSync(join(root, 'build'))
+  writeFileSync(join(root, 'build', 'deck.pptx'), zipOf({ 'ppt/slides/slide1.xml': slideXml('이름') }))
+  const v = verifyBuild(root)
+  assert.deepEqual([v.checked, v.absent], [1, []])
+  const s = sync(root)
+  assert.deepEqual([s.missing, s.different], [[], []])
+  writeFileSync(join(root, 'portfolio-deck.mdx'), '---\ntemplate: t.pptx\n---\n\n## @s1 1쪽\ntext1: 이름\n')
+  assert.deepEqual(verifyBuild(root).absent.map(a => a.key), ['pic1'])
+  assert.deepEqual(sync(root).missing.map(m => m.key), ['pic1'])
 })
 
 test('verify-build: a slot the deck keeps or drops, and a caption moved into the picture, are not absent', () => {
