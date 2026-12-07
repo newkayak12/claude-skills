@@ -212,7 +212,18 @@ test('layout, before the deck source exists, takes the one pptx under template/'
   rmSync(root, { recursive: true, force: true })
 })
 
-test('layout finds a Korean file name stored decomposed (NFD, as macOS zips write it)', () => {
+// A filesystem that normalizes names (APFS, ZFS formD) cannot hold an NFD-only fixture: the NFD tests skip there.
+const keepsNfd = (() => {
+  const d = mkdtempSync(join(tmpdir(), 'manage-nfdprobe-'))
+  try {
+    const nfd = '선정'.normalize('NFD'), nfc = '선정'.normalize('NFC')
+    writeFileSync(join(d, nfd), '')
+    return readdirSync(d)[0] === nfd && !existsSync(join(d, nfc))
+  } finally { rmSync(d, { recursive: true, force: true }) }
+})()
+const NFD_SKIP = { skip: keepsNfd ? false : 'this filesystem normalizes file names, so an NFD-only fixture cannot exist' }
+
+test('layout finds a Korean file name stored decomposed (NFD, as macOS zips write it)', NFD_SKIP, () => {
   const root = mkdtempSync(join(tmpdir(), 'manage-'))
   mkdirSync(join(root, 'docs'))
   writeFileSync(join(root, 'docs', '확정사실.md'.normalize('NFD')), '')
@@ -401,7 +412,7 @@ test('scaffold creates the selection table, template analysis and render/feedbac
   assert.equal(readFileSync(join(root, 'sources/선정.md'), 'utf8'), '내 표')
 })
 
-test('files under their old names (NFC or NFD) are read, reported by layout and renamed by scaffold, content kept', () => {
+test('files under their old names (NFC or NFD) are read, reported by layout and renamed by scaffold, content kept', NFD_SKIP, () => {
   const root = mkdtempSync(join(tmpdir(), 'manage-legacy-'))
   mkdirSync(join(root, 'template'))
   writeFileSync(join(root, 'README.md'), '# 작업 안내\n')
@@ -883,7 +894,7 @@ test('settle CLI: no docs/확정사실.md keeps every finding and says the file 
 })
 
 // A workspace synced from macOS keeps Korean names decomposed (NFD); Linux matches bytes (card 140).
-test('NFD names: 확정사실 and 선정 are read and layout lists them present', () => {
+test('NFD names: 확정사실 and 선정 are read and layout lists them present', NFD_SKIP, () => {
   const root = mkdtempSync(join(tmpdir(), 'manage-nfd-'))
   mkdirSync(join(root, 'docs')); mkdirSync(join(root, 'sources'))
   writeFileSync(join(root, 'docs', '확정사실.md'.normalize('NFD')), SETTLE_DOC + '\n- 응답 시간 2.7초\n')
@@ -897,7 +908,7 @@ test('NFD names: 확정사실 and 선정 are read and layout lists them present'
   assert.equal(settledNote(root), undefined)
 })
 
-test('scaffold renames NFD names (files and dirs) to NFC, keeps content, creates no twin, is idempotent', () => {
+test('scaffold renames NFD names (files and dirs) to NFC, keeps content, creates no twin, is idempotent', NFD_SKIP, () => {
   const root = mkdtempSync(join(tmpdir(), 'manage-nfc-'))
   const d = '글감'.normalize('NFD')
   mkdirSync(join(root, 'sources')); mkdirSync(join(root, d))
@@ -927,7 +938,7 @@ test('nfcNames: an unreadable folder is listed in failed, the walk goes on; .hg 
   } finally { chmodSync(join(root, 'locked'), 0o755) }
 })
 
-test('scaffold never overwrites: an NFD name whose NFC form exists is left and reported', () => {
+test('scaffold never overwrites: an NFD name whose NFC form exists is left and reported', NFD_SKIP, () => {
   const root = mkdtempSync(join(tmpdir(), 'manage-nfc-conflict-'))
   mkdirSync(join(root, 'sources'))
   writeFileSync(join(root, 'sources', '선정.md'.normalize('NFD')), 'NFD본')

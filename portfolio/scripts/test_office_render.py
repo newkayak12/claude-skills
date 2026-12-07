@@ -368,7 +368,19 @@ def install_tests(t):
             rc, msg = o.install_renderer(yes=True, url=url, sha256=sha(tgz), log=msgs.append)
             check(rc == 0 and "installed" in msg, "a matching SHA-256 installs (fake deb, unpacked without root) — %s" % msg[-50:])
             so = o.cached_soffice()
-            check(so is not None and so.name == "soffice" and so.parent.name == "program" and os.access(so, os.X_OK), "the cached soffice is found and executable")
+            if so is None:
+                probe = d / "probe"
+                probe.write_text("#!/bin/sh\n")
+                probe.chmod(0o755)
+                if os.access(probe, os.X_OK):   # executable here, so the install itself is what failed
+                    check(False, "the cached soffice is found and executable — install said %r" % msg)
+                else:
+                    print("  skip: cache dir is noexec — not run: cached soffice found/executable, only /opt unpacked, "
+                          "cache used when no soffice on PATH, program dir first on PATH, script finds soffice, "
+                          "soffice on PATH beats cache and docker, DECK_RENDER_DOCKER beats cache, docker alone")
+                shutil.rmtree(str(d), ignore_errors=True)
+                return
+            check(so.name == "soffice" and so.parent.name == "program" and os.access(so, os.X_OK), "the cached soffice is found and executable")
             check(not (d / "root" / "usr").exists() and not (d / "download.tar.gz").exists() and not (d / "debs").exists(),
                   "only /opt is unpacked and the download and debs are removed")
             rc, msg = o.install_renderer(url=url, sha256="0" * 64)
