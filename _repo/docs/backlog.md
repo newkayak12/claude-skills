@@ -31,12 +31,26 @@ order under "teams plugin bugs".
     - Acceptance: table-row pic slots get the same presence check; the page separator class takes
       `과|와|및`; test-manage counts.
 
-190. **One end-to-end run with figures drawn to their frames (`--fit`, `lang: ko`)**
-    - Why: 2026-12-07 clean37 run, partly met: figures fixed (49 drawn, 0 dropped, 0 under 7.5pt),
-      but cards 194/195 left; NFD→NFC rename (card 193 fix) landed after the run started. notation.md
-      (keep `[ 내용 ]` captions) vs 표기규칙.md (caption `!drop`) contradict — unverified.
-    - Acceptance: after 194/195, a fresh copy runs through render-review with `verify-build` ok,
-      step 3/6 pass; separate judge, then the user.
+198. **An open `[확인 필요]` that reaches the deck as fact is listed; keep-render counts deck pages only**
+    - Why: 2026-12-07 clean38 run (opus judge). skeleton:214 has `[확인 필요: 결함 2건 중 둘째…]`,
+      deck.mdx:204 states it as fact; claims strips the marker first (`plain()`, manage.mjs:1770), so
+      nothing caught it. keep-render (manage.mjs:602, `/\.png$/`) counts `resume-p-*.png` as deck
+      pages: 검토.md got rows for pages 32/33 of a 31-page deck. principles.md:110-113 (one-person
+      project: no team/contribution) contradicts 확정사실 2026-11-04 (`BE N%` in every block).
+    - Acceptance: claims or verify-build lists a slot whose skeleton text holds an open `[확인 필요]`
+      while the deck carries its content (warning, not gate); keep-render filter `/^p-\d+\.png$/`;
+      principles.md Covers says a 확정사실 value wins; test-manage counts.
+
+199. **A figure earns its frame: title's promise on the figure, frame mostly filled, else a different archetype**
+    - Why: same run. Readable (0 under 7.5pt, box-and-arrow 16/41 vs clean37 40/49) but about a third
+      too thin to earn a frame: p-07 right titled "롤백 가능 여부와 순서" shows two nodes, no
+      rollback; p-12 "3안 비교" shows two name boxes; p-19 one bar with an "축척 아님" stamp. p-27 empty
+      below a top-band picture frame; p-30 a flat tree in a square frame fills ~1/3. `--fit` never checks
+      fill; nothing suggests another archetype.
+    - Acceptance: diagram `check --fit` warns when the figure fills under ~60% of the frame's area;
+      write:diagram or deck check warns on a ≤3-node figure whose title names an axis (여부/비교/순서)
+      absent from its nodes — or the skill says such a slot goes `no_figure`; render-review proposes
+      another archetype for an empty page; one rerun on clean38 figures. (write/ part is teams-gated.)
 
 
 153. **The deck render is checked against PowerPoint, and the 3.2.0 audits catch what they missed**
