@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
-import { chapterReview, wholeReview, reviewFindings, svgLines, bannedFigs, heldFigs, frameSlots, addQuestion, readQuestions, roundCheck, freezeStable, enginePathWarnings, safeArea, bump, claims, compare, confirmedFacts, deckPages, figs, headings, intake, resumePages, keepRender, layout, parseMap, readMaterial, readRounds, renumber, round, nfcNames, scaffold, selection, settle, settled, settledNote, snapshot, step, sync, slotsOf, verify, verifyBuild } from './manage.mjs'
+import { chapterReview, wholeReview, reviewFindings, svgLines, bannedFigs, heldFigs, frameSlots, addQuestion, readQuestions, roundCheck, freezeStable, enginePathWarnings, safeArea, bump, claims, compare, confirmedFacts, deckPages, figs, headings, intake, resumePages, keepRender, layout, parseMap, readMaterial, readRounds, renumber, round, nfcNames, scaffold, selection, settle, settled, settledNote, snapshot, step, sync, slotsOf, openUnconfirmed, verify, verifyBuild } from './manage.mjs'
 import { deflateRawSync } from 'node:zlib'
 
 const SKEL = `# 가상 포트폴리오
@@ -2074,6 +2074,31 @@ test('card 196: whole-review reads 12쪽과 23쪽 / 와 / 및 as two pages; a wo
   wholeReview(root, { round: 1, target: 'skeleton', mode: 'subagent', findings: 'R1 12쪽과 23쪽 겹침\nR2 3쪽 및 5쪽\nR3 7쪽와 9쪽 반복\nR4 4쪽 과도한 설명' })
   const f = JSON.parse(readFileSync(join(root, 'snapshot/rounds/whole-1.json'), 'utf8')).skeleton.findings
   assert.deepEqual(f.map(x => x.pages), [[[12, 12], [23, 23]], [[3, 3], [5, 5]], [[7, 7], [9, 9]], [4, 4]])
+})
+
+test('card 198: an open [확인 필요] in the skeleton slot the deck fills is listed by claims and verify-build, not a gate', () => {
+  const sk = '## 9쪽 · 성과 @s9\n\n| 슬롯 | 내용 |\n|---|---|\n| 결과 `text3` | 대조했습니다. [확인 필요: 둘째 결함] |\n| 요약 `text2` | 확인했습니다. |\n'
+  const dk = '---\ntemplate: t.pptx\n---\n\n## @s9 9쪽\ntext3: 대조했습니다. 둘째 결함도 고쳤습니다.\ntext2: 확인했습니다.\n'
+  const r = openUnconfirmed(sk, dk)
+  assert.deepEqual(r.map(x => [x.slide, x.key, x.marker]), [['s9 9쪽', 'text3', '[확인 필요: 둘째 결함]']])
+  assert.deepEqual(openUnconfirmed(sk, '---\ntemplate: t.pptx\n---\n\n## @s9 9쪽\ntext2: 확인했습니다.\n'), [])
+  const root = mkdtempSync(join(tmpdir(), 'manage-open-')); copies.push(root)
+  writeFileSync(join(root, 'portfolio-skeleton.md'), `version: v1.0.0\n\n${sk}`)
+  writeFileSync(join(root, 'portfolio-deck.mdx'), dk)
+  mkdirSync(join(root, 'build'))
+  writeFileSync(join(root, 'build', 'deck.pptx'), zipOf({ 'ppt/slides/slide1.xml': slideXml('대조했습니다. 둘째 결함도 고쳤습니다.', '확인했습니다.') }))
+  const v = verifyBuild(root)
+  assert.equal(v.open_unconfirmed.length, 1)
+  assert.equal(v.ok, true)
+})
+
+test('card 198: keep-render counts deck pages p-N.png only, not resume-p-N.png', () => {
+  const root = mkdtempSync(join(tmpdir(), 'manage-render2-'))
+  mkdirSync(join(root, 'build/pages'), { recursive: true })
+  for (const f of ['p-01.png', 'p-02.png', 'resume-p-01.png', 'resume-p-02.png', 'p-01.txt']) writeFileSync(join(root, 'build/pages', f), 'x')
+  const r = keepRender(root, 'v1.0.0')
+  assert.equal(r.kept, 2)
+  assert.ok(!existsSync(join(root, 'snapshot/render/deck-v1.0.0/pages/resume-p-01.png')))
 })
 
 test('verify-build: a slot the deck keeps or drops, and a caption moved into the picture, are not absent', () => {

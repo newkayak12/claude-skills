@@ -599,7 +599,7 @@ export function keepRender(root, version) {
   if (!/^v\d+\.\d+\.\d+$/.test(String(version))) throw new Error('--version vX.Y.Z (the deck version rendered) is required')
   const src = join(root, 'build', 'pages')
   let pages = []
-  try { pages = readdirSync(src).filter(f => /\.png$/.test(f)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })) } catch { /* none */ }
+  try { pages = readdirSync(src).filter(f => /^p-\d+\.png$/.test(f)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })) } catch { /* none */ }
   if (!pages.length) throw new Error('build/pages has no previews: run deck-builder render first')
   const dir = join(root, 'snapshot', 'render', `deck-${version}`)
   mkdirSync(join(dir, 'pages'), { recursive: true })
@@ -1776,6 +1776,22 @@ export function slotsOf(text) {
 // a footnote's later lines (` / 2) …`, `<br>2) …`) lose their number too: the pptx numbers them itself
 const plain = s => s.trim().replace(/(?:\s+\/\s+|<br\s*\/?>)\s*\d+\)\s+/g, ' ').replace(/\s*\[확인 필요[^\]]*\]/g, '').replace(/\\$/, '').replace(/\s+\/\s+/g, ' ').replace(/^\d+\)\s+/, '').replace(/\\(.)/g, '$1').replace(/\[([^\]]*)\]\{[^}]*\}/g, '$1').replace(/\*\*/g, '').replace(/<br\s*\/?>/g, ' ').replace(/^[-|·•]\s*/, '').replace(/\s+/g, ' ').trim()
 
+// A skeleton slot holding an open `[확인 필요…]` while the deck's same slot carries content: the deck
+// states what the skeleton still marks unconfirmed (`plain()` strips the marker, so no check sees it).
+// A warning, not a gate (card 198).
+export function openUnconfirmed(skelText, deckText) {
+  const deck = slotsOf(deckText)
+  const out = []
+  for (const [sid, s] of slotsOf(skelText)) {
+    for (const key of s.order) {
+      const marker = s.slots.get(key).join(' ').match(/\[확인 필요[^\]]*\]/)
+      const d = deck.get(sid)?.slots.get(key)
+      if (marker && d && d.join('').trim()) out.push({ slide: sid, key, marker: marker[0], deck: d.join(' / ') })
+    }
+  }
+  return out
+}
+
 // skeleton -> deck source: each skeleton slot absent from, or different in, the deck's same slide.
 // Writes only with `write`: an absent slot is appended to its slide, a different one is only reported; a slide
 // the deck lacks is reported and never created (structure is the user's).
@@ -2290,7 +2306,8 @@ export function verifyBuild(root) {
   // checking nothing proves nothing: a skeleton whose headings carry no `@sN` matched 0 slots and
   // still reported ok (bench29a, 2026-11-26)
   const none = checked ? undefined : 'no skeleton slot was checked: page headings carry no `@sN` (write `## N쪽 · @sK · 제목`)'
-  return { checked, absent, footnotes: footnotes.length, footnotes_absent, assets_absent, figures_dropped, figure_led_empty, ...(none ? { problem: none } : {}),
+  const open_unconfirmed = openUnconfirmed(readFileSync(wsFile(root, SKELETON), 'utf8'), deckText)
+  return { checked, absent, open_unconfirmed, footnotes: footnotes.length, footnotes_absent, assets_absent, figures_dropped, figure_led_empty, ...(none ? { problem: none } : {}),
     ok: !!checked && !absent.length && !footnotes_absent.length && !assets_absent.length && !figures_dropped.length && !figure_led_empty.length }
 }
 
@@ -2515,6 +2532,7 @@ function main() {
     let skel = ''
     try { skel = readFileSync(wsFile(root, SKELETON), 'utf8') } catch { /* no skeleton yet */ }
     out = claims(pages, readMaterial(root), settled(root), selection(root), confirmedFacts(root), frameSlots(skel))
+    if (/^##\s+@s\d+/m.test(text)) out.open_unconfirmed = openUnconfirmed(skel, text)
     const note = settledNote(root)
     if (note) out.settled_note = note
   } else if (cmd === 'settle') {

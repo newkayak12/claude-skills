@@ -110,7 +110,7 @@ one result (the user's deck split one OMS project into a rate-limit chapter and 
 - **Covers.** Every project cover uses the same cover archetype and carries period, role and team,
   and a contribution only as `확정사실` states it, never asserted. Its subtitle names the concrete
   problem (`502 응답`, not `일부 요청이 실패`). A one-person side project leaves team and contribution
-  out (user: "개인이 뭐해요");
+  out (user: "개인이 뭐해요"), unless a value settled in 확정사실 says otherwise: it wins over this default;
   a bench lost the side project's cover for dropping them (2026-11-22). A cover cites its chapter's
   items, and its tech-stack table names only technologies those items name (bench17 listed AWS ECS
   and Datadog on an uncited cover).
