@@ -101,6 +101,21 @@ toasts).
 
 ### session plugin
 
+### travel plugin (new)
+
+197. **travel:trip-research — a skill that researches a trip into checked, sourced itinerary data**
+    - Why: 2026-12-07, a peer session distilled a draft (plugin.json, SKILL.md, research-brief.md,
+      checklist.md) from a real 6-day trip-planning session; user to that session: "다 하고 [this
+      session]한테 전달하고 정제하라고 해줘". Draft kept in gitignored `tmp/travel-draft.md`. Open
+      for the user: (a) new plugin vs a skill in an existing one; (b) the private kit is mentioned
+      (`_kit/AGENTS.md` if present, else trip.json + trip.md) — keep or drop; (c) phone-width layout
+      sweep here or in a develop/QA skill; (d) a script with tests (validate trip.json: coordinates +
+      source per stop, none closed on its date; privacy grep).
+    - Acceptance: user approves (a)–(d); skill follows skill.md (Use when, 2–3 EN + KR scenarios,
+      Process → Output Template → What Claude Does / What You Do → Related Skills, names exist);
+      README + KOR, .codex-plugin, hooks/ensure-trophy, marketplace entry, trophy dependency;
+      validate_plugins, check-copies, check-skeleton; one real run; no personal data.
+
 ### Repo and rules
 
 ### Subagents and parallel runs — use and clean up (user, 2026-10-17)
