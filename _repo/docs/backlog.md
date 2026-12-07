@@ -88,25 +88,6 @@ toasts).
 
 ### session plugin
 
-### lifestyle plugin
-
-201. **trip.mjs privacy catches dotted phone numbers and lowercase booking codes**
-    - Why: 2026-12-07 opus verify of lifestyle:trip-research: `010.1234.5678`, `+81.3.1234.5678`,
-      `abc123xyz`, `ab12-cd34` pass the scan (dotted phones excluded so decimals and coordinates do not
-      match; codes upper-case only). Also: a bare 3-3-4 digit run is flagged as a phone; personal
-      names are not a scan kind though the checklist lists them.
-    - Acceptance: dotted phones only as 3-4-4 or with a leading +cc; a case-insensitive code only
-      right after a booking keyword; coordinates, prices and `booking needed` stay clean; tests in
-      test-trip.mjs with counts.
-
-200. **A phone-width layout sweep for app QA (hscroll, offscreen, spill)**
-    - Why: 2026-12-07, cut from the trip-research draft (user: phone check goes elsewhere). At ≈390px and
-      1280px, every view: `scrollWidth − clientWidth = 0`; no leaf past the right edge without a
-      scrolling ancestor; no button/link content leaving its box; no column under ~48px; then look at
-      the screenshots. Long data in one field is a data bug.
-    - Acceptance: placed in an existing develop/QA skill (user picks which), as a script with tests if
-      it measures anything.
-
 ### Repo and rules
 
 ### Subagents and parallel runs — use and clean up (user, 2026-10-17)
