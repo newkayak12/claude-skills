@@ -33,10 +33,18 @@ The minimal shape `scripts/trip.mjs check` reads. Other fields are kept and igno
   "lat": 0.0, "lng": 0.0,
   "closed_days": ["Mon"], "closed_dates": ["2030-01-02"],
   "facts": [ { "src": "https://example.com/museum", "checked": "2029-12-01" } ]
-} ] } ] }
+} ] } ],
+  "facilities": [ {
+    "id": "sample-clinic", "kind": "clinic",
+    "lat": 0.0, "lng": 0.0,
+    "hours": "09:00-21:00", "closed_days": ["Sun"],
+    "facts": [ { "src": "https://example.com/clinic", "checked": "2029-12-01" } ]
+  } ]
+}
 ```
 - Merging a brief result into a stop adds `date` (the visit date) and `name`.
 - `lat`, `lng`: numbers, not strings.
 - `closed_days`: array of `Mon` `Tue` `Wed` `Thu` `Fri` `Sat` `Sun` (any case; full names are rejected). Convert at merge.
 - `closed_dates`: array of `YYYY-MM-DD`. Both closure arrays may be omitted.
 - `facts`: at least one with a non-empty `src` and a `checked` date, on every stop.
+- `facilities` is optional; `check` ignores it (kept, not checked).

@@ -1,6 +1,6 @@
 ---
 name: trip-research
-description: 'Use when a trip itinerary needs research into checked data. Triggers: "여행 일정 조사해줘", "동선 확인", "휴무 겹치는지 봐줘", "plan this trip", "research my itinerary". Not for booking or buying, or building the trip app.'
+description: 'Use when a trip itinerary needs research into checked data. Triggers: "여행 일정 조사해줘", "이 링크들로 일정 짜줘", "동선 확인", "휴무 겹치는지 봐줘", "plan this trip", "research my itinerary". Not for booking or buying, or building the trip app.'
 scenarios:
   - "지도 링크랑 예약 시간 줄게, 4박 5일 일정 데이터 만들어줘"
   - "출발 3일 전인데 날씨, 휴무, 막차 다시 확인해줘"
@@ -26,7 +26,7 @@ Throughout: no fact without a source and check date (unconfirmed is written as u
 ### 1. Skeleton from the person's input
 - Resolve map links to name + coordinates; ask about any you cannot.
 - Their stated times override researched ones; booked times are fixed anchors.
-- Start and end at the front door: home ↔ airport/station legs (from the stop nearest home), first departure, return.
+- Start and end at the front door: home ↔ airport/station legs (from the stop nearest home), first departure, return; map and facility coverage include the home area.
 - If research contradicts a booking, ask for place, time and course; never replace it with a guess.
 - Collect data first, render after.
 
@@ -39,7 +39,7 @@ Run `references/checklist.md` unasked, sightseeing spots like restaurants: open 
 - Conflict → an issue on the stop (move / remove / keep with care / check) with alternatives and a recommendation. Order stays until they pick.
 
 ### 4. Trip-wide
-The checklist's trip-wide list: scams, hazards, medical, emergency numbers, money and tax, off-plan sweep.
+The checklist's trip-wide list: scams, hazards, medical (night clinics, language hotline), emergency numbers, money and tax, off-plan sweep.
 
 ### 5. Privacy
 Booking numbers, seats, guest names, passport data and e-tickets live only in the private trip data, never in research notes, kit files, a repo or anything public. Sample data is fake.

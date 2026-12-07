@@ -17,7 +17,7 @@
 ## Trip-wide
 - [ ] Home ↔ airport/station legs at both ends, from the stop nearest home
 - [ ] Emergency numbers checked against official pages; consulate/embassy if abroad
-- [ ] Scams, natural hazards (official status links), lost property, medical, insurance
+- [ ] Scams, natural hazards (official status links), lost property, medical (night clinics, language hotline), insurance
 - [ ] Tax refund / departure tax rules with effective date; cash vs card
 - [ ] Off-plan sweep: emergency facilities, ATMs, cafés on long walks
 - [ ] Privacy grep clean (emails, phones, booking codes, names, private hosts) on anything shared
