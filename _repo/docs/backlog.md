@@ -98,20 +98,16 @@ toasts).
 
 ### session plugin
 
-### travel plugin (new)
+### lifestyle plugin
 
-197. **travel:trip-research — a skill that researches a trip into checked, sourced itinerary data**
-    - Why: 2026-12-07, a peer session distilled a draft (plugin.json, SKILL.md, research-brief.md,
-      checklist.md) from a real 6-day trip-planning session; user to that session: "다 하고 [this
-      session]한테 전달하고 정제하라고 해줘". Draft kept in gitignored `tmp/travel-draft.md`. Open
-      for the user: (a) new plugin vs a skill in an existing one; (b) the private kit is mentioned
-      (`_kit/AGENTS.md` if present, else trip.json + trip.md) — keep or drop; (c) phone-width layout
-      sweep here or in a develop/QA skill; (d) a script with tests (validate trip.json: coordinates +
-      source per stop, none closed on its date; privacy grep).
-    - Acceptance: user approves (a)–(d); skill follows skill.md (Use when, 2–3 EN + KR scenarios,
-      Process → Output Template → What Claude Does / What You Do → Related Skills, names exist);
-      README + KOR, .codex-plugin, hooks/ensure-trophy, marketplace entry, trophy dependency;
-      validate_plugins, check-copies, check-skeleton; one real run; no personal data.
+201. **trip.mjs privacy catches dotted phone numbers and lowercase booking codes**
+    - Why: 2026-12-07 opus verify of lifestyle:trip-research: `010.1234.5678`, `+81.3.1234.5678`,
+      `abc123xyz`, `ab12-cd34` pass the scan (dotted phones excluded so decimals and coordinates do not
+      match; codes upper-case only). Also: a bare 3-3-4 digit run is flagged as a phone; personal
+      names are not a scan kind though the checklist lists them.
+    - Acceptance: dotted phones only as 3-4-4 or with a leading +cc; a case-insensitive code only
+      right after a booking keyword; coordinates, prices and `booking needed` stay clean; tests in
+      test-trip.mjs with counts.
 
 200. **A phone-width layout sweep for app QA (hscroll, offscreen, spill)**
     - Why: 2026-12-07, cut from the trip-research draft (user: phone check goes elsewhere). At ≈390px and
