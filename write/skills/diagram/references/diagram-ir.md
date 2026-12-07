@@ -39,6 +39,9 @@ drawn is the author's. The grid types and
 | `lifecycle` | states, retries, terminal outcomes | states |
 | `sequence` | one request over time | participants + ordered messages |
 
+An arrow means order or cause. A comparison of options or conditions is not a grid figure: use a table,
+or `layout` in a picture slot (SKILL.md step 1; `figures.md` § layout).
+
 ## Grid types (everything but `sequence`)
 
 ```json

@@ -129,6 +129,16 @@ version chain. Strips stack top to bottom; each is a row of cells.
 - Refused: a `bytes` cell without `size`; sizes not summing to `total` (names the gap); a `bytes`
   cell narrower than its label (use `schematic`); marks out of offset order; a pointer to an unknown
   cell or without a label; more than 4 strips or 24 cells.
+- Comparison (options, pros/cons, conditions), only in a picture slot where a table cannot go:
+  `schematic`, one strip per option, cells are attributes, no `pointers`/`marks`. A partial fit:
+  - no header row, so each cell repeats its attribute; columns do not line up across strips.
+  - the unclaimed strips are shaded as a gradient, first strongest, which reads as a rank; the
+    mandatory `claim` strip is darkest, so claim the chosen or deciding option.
+  - the `축척 아님` stamp cannot be removed and means nothing here.
+  - at most 4 strips and 24 cells. An option name is about 6 Korean syllables with no space, or has
+    a space so it can wrap; put the long name in `note`.
+  - needs a frame at least about 384 pt wide and tall enough for the strips (`--fit WxH` with the
+    real frame). Otherwise there is no comparison figure; do not split the options across figures.
 
 ## tree - B-tree pages or a plan tree
 

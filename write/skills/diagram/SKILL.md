@@ -24,7 +24,8 @@ compatibility:
 
 ## Standing Mandates
 
-- ALWAYS decide figure or table first. A figure only when the point is spatial (where bytes sit, what points to what), hierarchical, temporal across two or more actors, or a quantitative comparison; parallel attributes go in a markdown table.
+- ALWAYS decide figure or table first. A figure only when the point is spatial (where bytes sit, what points to what), hierarchical, temporal across two or more actors, or a quantitative comparison; parallel attributes (options, pros/cons, conditions) go in a markdown table; the one exception is a picture slot (e.g. a deck's) where a table cannot go.
+- NEVER join options, pros/cons or a set of conditions/attributes with arrows: an arrow means order or cause.
 - ALWAYS place everything yourself: the IR names every cell, row and column. Layout is the argument - entry at the left or top, the thing to notice where the eye lands. The checker refuses; it never moves anything.
 - ALWAYS run `check`, apply every repair line it prints, then `figure`. A refused figure writes nothing and leaves the last good pair as it was.
 - ALWAYS Read the PNG that `figure` wrote and judge it: overlap, legibility, does it show the one thing the caption claims. At most 3 rounds, then report what is still wrong.
@@ -39,12 +40,13 @@ Turns a typed JSON IR into a checked, self-contained SVG (NanumGothic subset emb
 no external reference) plus a 2x PNG, sized for a 146 mm book page.
 
 **Not for** system design or ADRs (`develop:architecture-designer` decides; this skill draws);
-parallel attributes (a markdown table); join pictures (a table of rows, not a Venn diagram).
+parallel attributes (a markdown table, unless it must fill a picture slot where a table cannot go); join
+pictures (a table of rows, not a Venn diagram).
 
 ## Process
 
 1. **Figure or table** - per the first mandate. Write the one sentence the figure must show; it becomes the caption.
-   **Gate:** if the point is parallel attributes (the same fields compared across items), stop here. End the run by recommending a markdown table and name its columns; write no IR and no figure, and skip the remaining steps. Use the `Table:` line of the Output Template.
+   **Gate:** if the point is parallel attributes (the same fields compared across items), stop here. End the run by recommending a markdown table and name its columns; write no IR and no figure, and skip the remaining steps. Use the `Table:` line of the Output Template. One exception: the figure must fill a picture slot (e.g. a deck's) where a table cannot go - then go on to step 2, comparison row.
 2. **Pick the type** and write the reason it fits the one sentence from step 1 (`Type: <type> because <reason>`)
 
    | The point | type | IR reference |
@@ -56,6 +58,19 @@ parallel attributes (a markdown table); join pictures (a table of rows, not a Ve
    | two or more sessions: locks, waits, deadlock | `timeline` | `references/figures.md` |
    | tables and their relations | `er` | `references/figures.md` |
    | measured numbers: repeated runs, before/after | `chart` | `references/figures.md` |
+   | comparison in a picture slot only (step 1): 2-4 options, pros/cons, conditions | `layout` (`schematic`, one strip per option, cells are attributes, no `pointers`/`marks`) | `references/figures.md` |
+
+   There is no table or comparison type, and `layout` is a partial fit: no header row, columns do not line up, and the unclaimed strips take a gradient that reads as a rank, so `claim` the chosen option and make it the caption. Over the strip limit, or in a frame narrower than about 384 pt or too short for the strips (`--fit` with the real frame), there is no comparison figure: `check`'s "use fewer cells / split the figure" lines are not repairs to apply. Do not split the options; end with the `Table:` line and say why no figure was drawn (also when the host cannot take a table). Other limits: `references/figures.md` § layout.
+
+   ```json
+   {"type": "layout", "title": "캐시 쓰기 방식 비교", "scale": "schematic", "lang": "ko", "claim": ["wb"],
+    "strips": [
+     {"id": "wt", "label": "라이트스루", "cells": [{"id": "wt1", "label": "쓰기 지연 높음"}, {"id": "wt2", "label": "일관성 강함"}, {"id": "wt3", "label": "유실 없음"}]},
+     {"id": "wb", "label": "라이트백", "cells": [{"id": "wb1", "label": "쓰기 지연 낮음"}, {"id": "wb2", "label": "일관성 약함"}, {"id": "wb3", "label": "장애 시 유실"}]},
+     {"id": "wa", "label": "어라운드", "cells": [{"id": "wa1", "label": "쓰기 지연 높음"}, {"id": "wa2", "label": "일관성 강함"}, {"id": "wa3", "label": "첫 읽기 미스"}]}
+    ],
+    "note": "caption: 쓰기 지연이 낮은 쪽은 라이트백뿐이다 - illustrative [확인 필요]"}
+   ```
 
    **Colour - the document's tone first.** Before any colour, read the stylesheet or theme of the book, deck or page the figure goes into and name its tone (paper, ink, accent); with no values to read, ask for them or mark them `[확인 필요]` in `note` and point `--theme` at the document's file or CSS; never write a stand-in hex of your own, for a token or a role. Pass the document's values as a theme by one route; the meaning roles (lanes, cause, wait, release, ramp, claim) are then mapped onto it:
    - the IR's `"theme"` field: an inline object `{"light": {ink, paper, muted, accent, hues: [...]}, "dark": {...}}`, `dark` optional
