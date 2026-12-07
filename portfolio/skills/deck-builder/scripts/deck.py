@@ -4216,6 +4216,191 @@ def svg_tight_labels(data):
     return out
 
 
+FIGURE_FILL_MIN = 0.6     # a figure's drawn content under this share of its frame's area is a warning
+FIGURE_THIN_NODES = 3     # a figure with this many nodes or fewer ...
+FIGURE_AXIS_WORDS = ("여부", "비교", "순서", "대비", "장단점")   # ... whose title promises one of these
+
+
+def _svg_viewbox(root):
+    vb = re.split(r"[,\s]+", (root.get("viewBox") or "").strip())
+    try:
+        return float(vb[2]), float(vb[3])
+    except (IndexError, ValueError):
+        pass
+    try:
+        return tuple(float(re.match(r"[\d.]+", root.get(k) or "x").group()) for k in ("width", "height"))
+    except (AttributeError, ValueError):
+        return None
+
+
+def _svg_path_points(d):
+    """Points a path's commands (absolute or relative; an arc by its end) pass through."""
+    n_args = dict(M=2, L=2, H=1, V=1, C=6, S=4, Q=4, T=2, A=7)
+    toks = re.findall(r"[MmLlHhVvCcSsQqTtAaZz]|-?(?:\d+\.?\d*|\.\d+)(?:e-?\d+)?", d or "")
+    pts, cx, cy, sx, sy, i, cmd = [], 0.0, 0.0, 0.0, 0.0, 0, None
+    while i < len(toks):
+        if toks[i].isalpha():
+            cmd = toks[i]
+            i += 1
+            if cmd in "Zz":
+                cx, cy = sx, sy
+                continue
+        if cmd is None or cmd in "Zz":
+            return pts
+        k = n_args[cmd.upper()]
+        try:
+            a = [float(t) for t in toks[i:i + k]]
+        except ValueError:
+            return pts
+        if len(a) < k:
+            return pts
+        i += k
+        rel = cmd.islower()
+        c = cmd.upper()
+        if c == "H":
+            cx = a[0] + (cx if rel else 0)
+            pts.append((cx, cy))
+        elif c == "V":
+            cy = a[0] + (cy if rel else 0)
+            pts.append((cx, cy))
+        else:
+            ox, oy = (cx, cy) if rel else (0.0, 0.0)
+            if c != "A":
+                for j in range(0, len(a), 2):
+                    pts.append((a[j] + ox, a[j + 1] + oy))
+            cx, cy = a[-2] + ox, a[-1] + oy
+            pts.append((cx, cy))
+            if c == "M":
+                sx, sy = cx, cy
+                cmd = "l" if rel else "L"
+    return pts
+
+
+def svg_content_box(data):
+    """(x0, y0, x1, y1) of what an SVG draws — its shapes and text, not the background rect that
+    paints the whole canvas — in viewBox units; None when it draws nothing or has no usable size.
+    A group's translate(x y) applies; an element under another transform is left out."""
+    try:
+        root = ET.fromstring(data)
+    except ET.ParseError:
+        return None
+    size = _svg_viewbox(root)
+    if not size or size[0] <= 0 or size[1] <= 0:
+        return None
+    ns = "{http://www.w3.org/2000/svg}"
+    pts = []
+
+    def num(el, k):
+        try:
+            return float(re.sub(r"[a-z%]+$", "", el.get(k) or "0"))
+        except ValueError:
+            return 0.0
+
+    def walk(el, dx, dy):
+        name = el.tag.replace(ns, "")
+        if name in ("defs", "style", "marker", "clipPath", "mask", "title", "desc", "text"):
+            return
+        tr = el.get("transform")
+        if tr:
+            m = re.fullmatch(r"\s*translate\(\s*([-\d.]+)[\s,]*([-\d.]*)\s*\)\s*", tr)
+            if not m:
+                return
+            dx, dy = dx + float(m.group(1)), dy + float(m.group(2) or 0)
+        found = []
+        if name == "rect":
+            x, y, w, h = num(el, "x"), num(el, "y"), num(el, "width"), num(el, "height")
+            if not (w >= 0.95 * size[0] and h >= 0.95 * size[1]):
+                found = [(x, y), (x + w, y + h)]
+        elif name in ("circle", "ellipse"):
+            rx = num(el, "r") if name == "circle" else num(el, "rx")
+            ry = rx if name == "circle" else num(el, "ry")
+            x, y = num(el, "cx"), num(el, "cy")
+            found = [(x - rx, y - ry), (x + rx, y + ry)]
+        elif name == "line":
+            found = [(num(el, "x1"), num(el, "y1")), (num(el, "x2"), num(el, "y2"))]
+        elif name in ("polyline", "polygon"):
+            v = [float(t) for t in re.findall(r"-?(?:\d+\.?\d*|\.\d+)", el.get("points") or "")]
+            found = list(zip(v[0::2], v[1::2]))
+        elif name == "path":
+            found = _svg_path_points(el.get("d"))
+        pts.extend((x + dx, y + dy) for x, y in found)
+        for ch in el:
+            walk(ch, dx, dy)
+    walk(root, 0.0, 0.0)
+    for _, b in _svg_labels(root):
+        pts.extend([(b[0], b[1]), (b[2], b[3])])
+    if not pts:
+        return None
+    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def svg_fill_share(path, frame_w_pt, frame_h_pt, mode="fill"):
+    """Share (0..1) of the frame's area the figure's drawn content covers, placed the way the engine
+    places it (`fit`/`stretch` = min scale, `fill` = max). None when it cannot be measured."""
+    try:
+        data = Path(path).read_bytes()
+        root = ET.fromstring(data)
+    except (ET.ParseError, OSError):
+        return None
+    size = _svg_viewbox(root)
+    box = svg_content_box(data)
+    if not size or not box or size[0] <= 0 or size[1] <= 0 or frame_w_pt <= 0 or frame_h_pt <= 0:
+        return None
+    rx, ry = frame_w_pt / size[0], frame_h_pt / size[1]
+    scale = max(rx, ry) if mode == "fill" else min(rx, ry)
+    return min(1.0, (box[2] - box[0]) * (box[3] - box[1]) * scale * scale / (frame_w_pt * frame_h_pt))
+
+
+def svg_title_and_nodes(data):
+    """(title, node count) of a figure drawn the write:diagram way: the title is the first <text>
+    when its font-size is the largest of all; every other <text> is a node. (None, count) when no
+    text stands out as the title."""
+    try:
+        root = ET.fromstring(data)
+    except ET.ParseError:
+        return None, 0
+    texts = []
+    for el in root.iter():
+        if el.tag.rsplit("}", 1)[-1] == "text":
+            body = " ".join("".join(el.itertext()).split())
+            if body:
+                m = re.search(r"font-size\s*:\s*([\d.]+)", el.get("style") or "")
+                try:
+                    size = float(re.sub(r"[a-z%]+$", "", el.get("font-size") or (m.group(1) if m else "0")))
+                except ValueError:
+                    size = 0.0
+                texts.append((body, size))
+    if not texts:
+        return None, 0
+    if len(texts) > 1 and texts[0][1] > max(t[1] for t in texts[1:]):
+        return texts[0][0], len(texts) - 1
+    return None, len(texts)
+
+
+def _figure_earns_frame(path, slot, tag, slot_id, line, mode):
+    """Warnings for an SVG too thin for its frame: drawing under FIGURE_FILL_MIN of the frame's area,
+    or at most FIGURE_THIN_NODES nodes under a title that promises an axis (comparison, order ...)."""
+    if path.suffix.lower() != ".svg" or not slot.frame_pt:
+        return []
+    out = []
+    share = svg_fill_share(path, slot.frame_pt[0], slot.frame_pt[1], mode)
+    if share is not None and share < FIGURE_FILL_MIN:
+        out.append("line %d: %s.%s — %s: the figure fills %.0f%% of its %dx%dpt frame (under %.0f%%) — "
+                   "the frame reads empty; draw it larger or fuller, or use an archetype whose "
+                   "picture frame is the figure's shape"
+                   % (line, tag, slot_id, path.name, share * 100, slot.frame_pt[0], slot.frame_pt[1],
+                      FIGURE_FILL_MIN * 100))
+    title, nodes = svg_title_and_nodes(path.read_bytes())
+    promised = [w for w in FIGURE_AXIS_WORDS if title and w in title]
+    if promised and nodes <= FIGURE_THIN_NODES:
+        out.append("line %d: %s.%s — %s: the title promises %s (%r); the figure shows %d node%s — draw "
+                   "the %s it names, or retitle the figure"
+                   % (line, tag, slot_id, path.name, "·".join(promised), title, nodes,
+                      "" if nodes == 1 else "s", "·".join(promised)))
+    return out
+
+
 def _check_figure_text(path, slot, tag, slot_id, line, warns, mode="fill", errs=None):
     """An SVG's smallest text, at the size the frame shows it, under SVG_MIN_PT is an error.
     Returns that size (pt), or None."""
@@ -4244,6 +4429,7 @@ def _check_figure_text(path, slot, tag, slot_id, line, warns, mode="fill", errs=
         warns.append("line %d: %s.%s — %s: a drawn line runs through %d label(s) (%s) — route the line "
                      "around the label, or move the label off it"
                      % (line, tag, slot_id, path.name, len(crossed), "; ".join(repr(t) for t in crossed[:3])))
+    warns.extend(_figure_earns_frame(path, slot, tag, slot_id, line, mode))
     return small
 
 

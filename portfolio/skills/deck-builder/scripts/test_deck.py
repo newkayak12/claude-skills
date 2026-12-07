@@ -2171,6 +2171,47 @@ def placing(tmp):
     check("differs" not in two("30", "36"), "9pt and 10.8pt (under 2pt apart): no warning")
     check("differs" not in two("30", "36.7"), "9pt and 11.01pt (2.01pt, printed 2.0): no warning")
 
+    print("a figure earns its frame: fill share, and a title's promise")
+
+    def drawn(name, title, nodes, w=300, h=150, span=1.0):
+        # a write:diagram-shaped figure: background rect, bold 15 title, 13-size nodes in boxes
+        body = ['<rect width="%d" height="%d" fill="#ffffff"/>' % (w, h),
+                '<text x="10" y="20" font-size="15" font-weight="700">%s</text>' % title]
+        for i in range(nodes):
+            x = 10 + i * (w * span - 20) / max(nodes, 1)
+            body.append('<rect x="%.0f" y="40" width="%.0f" height="%.0f"/>'
+                        % (x, (w * span - 20) / max(nodes, 1) - 6, (h - 50) * span))
+            body.append('<text x="%.0f" y="60" font-size="13">n%d</text>' % (x + 4, i))
+        (tmp / name).write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d %d">%s</svg>'
+                                % (w, h, "".join(body)), encoding="utf-8")
+
+    def pair(a, b):
+        (tmp / "earn.mdx").write_text(
+            "---\ntemplate: pl.pptx\noutput: earn-out.pptx\n---\n\n## @s2\npic1: %s | fit\n"
+            "pic2: %s | fit\nplace:\n  - pic1: 0 0 w=300 h=150\n  - pic2: 0 200 w=300 h=150\n" % (a, b),
+            encoding="utf-8")
+        return run_cmd(["check", "--deck", str(tmp / "earn.mdx")])
+    drawn("full.svg", "개요", 4)
+    drawn("small.svg", "개요", 4, span=0.5)
+    check(abs(deck.FIGURE_FILL_MIN - 0.6) < 1e-9, "the fill floor is 60%")
+    check(deck.svg_fill_share(tmp / "full.svg", 300, 150, "fit") > 0.6
+          and deck.svg_fill_share(tmp / "small.svg", 300, 150, "fit") < 0.6,
+          "fill share: the background rect is not content; a figure drawn in a corner is under 60%%: %s"
+          % deck.svg_fill_share(tmp / "small.svg", 300, 150, "fit"))
+    out = pair("full.svg", "small.svg")
+    check("pic2 — small.svg: the figure fills" in out and "pic1 — full.svg: the figure fills" not in out,
+          "only the thin figure warns on fill: %s" % [l for l in out.splitlines() if "fills" in l])
+    drawn("axis2.svg", "롤백 가능 여부와 순서", 2)
+    drawn("axis5.svg", "롤백 가능 여부와 순서", 5)
+    drawn("plain2.svg", "배포 구조", 2)
+    out = pair("axis2.svg", "axis5.svg")
+    check("pic1 — axis2.svg: the title promises 여부·순서 ('롤백 가능 여부와 순서'); the figure shows 2 nodes"
+          in out, "a 2-node figure titled with 여부 and 순서 warns: %s"
+          % [l for l in out.splitlines() if "promises" in l])
+    check("axis5.svg: the title promises" not in out, "5 nodes under the same title: no warning")
+    check("the title promises" not in pair("plain2.svg", "full.svg"),
+          "2 nodes under a title with no axis word: no warning")
+
     print("a picture frame over a filled text frame")
     pkg = deck.Package(tmp / "pl.pptx")
     pkg.parts[deck.slide_order(pkg)[1]] = _slide([
