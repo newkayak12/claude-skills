@@ -1493,10 +1493,10 @@ export function wholeReview(root, input) {
   }
   // a finding names its pages (`R1 3쪽 …`, `R1 3-5쪽 …`), so a reopen can be tied to the chapter it answers
   const named = findings.map(f => {
-    // every leading page token counts: `R8 12쪽 23쪽 …`, `R1 3-5쪽, 9쪽 …`
+    // every leading page token counts: `R8 12쪽 23쪽 …`, `R1 3-5쪽, 9쪽 …`, `R8 12쪽과 23쪽 …`
     const ranges = []
     let rest = f.text
-    for (let m; (m = rest.match(/^[\s,·、]*(\d+)(?:\s*[-~]\s*(\d+))?\s*쪽/));) {
+    for (let m; (m = rest.match(/^(?:[\s,·、]|과|와|및)*(\d+)(?:\s*[-~]\s*(\d+))?\s*쪽/));) {
       ranges.push([Number(m[1]), Number(m[2] ?? m[1])])
       rest = rest.slice(m[0].length)
     }
@@ -1742,12 +1742,19 @@ export function slotsOf(text) {
       key = null
       const cells = row[1].split('|').map(c => c.trim())
       const ids = [...(cells[0] || '').matchAll(/`([a-z][a-z0-9_]*)`/g)].map(m => m[1]).filter(k => !SKIP_KEYS.has(k))
+      // a picture range (`pic1`~`pic3`) names the slots between too
+      for (const m of (cells[0] || '').matchAll(/`pic(\d+)`\s*~\s*`pic(\d+)`/g)) {
+        for (let n = Number(m[1]) + 1; n < Number(m[2]); n++) if (!ids.includes(`pic${n}`)) ids.push(`pic${n}`)
+      }
       if (!ids.length) continue
       let vals = cells.slice(1)
       if (ids.length > 1 && vals.length === 1) vals = vals[0].split(/\s+·\s+/)
-      if (vals.length !== ids.length) continue
+      const paired = vals.length === ids.length
       ids.forEach((k, i) => {
-        const v = vals[i].replace(/<!--[\s\S]*?-->/g, '').trim()
+        const v = (paired ? vals[i] : '').replace(/<!--[\s\S]*?-->/g, '').trim()
+        // a picture slot is there whatever its cell holds (a path, `!drop`, nothing): the deck must give it a line (card 196)
+        if (/^pic\d+$/.test(k)) { if (!cur.slots.has(k)) { cur.order.push(k); cur.slots.set(k, v ? [v.replace(/`/g, '')] : []) } return }
+        if (!paired) return
         // not slot text: a drop, a picture path, an empty-slot note (`없음 …`)
         if (!v || /^`?!drop/.test(v) || /^`?[^\s`]+\.(png|jpe?g|svg|gif)\b/i.test(v) || /^없음(\s|\.|$)/.test(v)) return
         cur.order.push(k); cur.slots.set(k, v.split(/<br\s*\/?>|\s+\/\s+/).map(s => s.trim()).filter(Boolean))

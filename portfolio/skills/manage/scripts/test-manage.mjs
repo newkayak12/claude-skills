@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
-import { chapterReview, wholeReview, reviewFindings, svgLines, bannedFigs, heldFigs, frameSlots, addQuestion, readQuestions, roundCheck, freezeStable, enginePathWarnings, safeArea, bump, claims, compare, confirmedFacts, deckPages, figs, headings, intake, resumePages, keepRender, layout, parseMap, readMaterial, readRounds, renumber, round, nfcNames, scaffold, selection, settle, settled, settledNote, snapshot, step, sync, verify, verifyBuild } from './manage.mjs'
+import { chapterReview, wholeReview, reviewFindings, svgLines, bannedFigs, heldFigs, frameSlots, addQuestion, readQuestions, roundCheck, freezeStable, enginePathWarnings, safeArea, bump, claims, compare, confirmedFacts, deckPages, figs, headings, intake, resumePages, keepRender, layout, parseMap, readMaterial, readRounds, renumber, round, nfcNames, scaffold, selection, settle, settled, settledNote, snapshot, step, sync, slotsOf, verify, verifyBuild } from './manage.mjs'
 import { deflateRawSync } from 'node:zlib'
 
 const SKEL = `# 가상 포트폴리오
@@ -1946,7 +1946,7 @@ test('sync reads a table skeleton: slots named in backticks, several slots per r
     '## 7쪽 · `@s12` · 문제와 해결(2/2)', '', '| `text4` | 문제와 해결(2/2) 캐시 |', '',
     '## 2쪽 · `@s2` · 목차', '', '| 칸 | 번호 | 쪽 |', '|---|---|---|', '| `text3`·`text2` | 01. 검색 | 3 |', ''].join('\n')
   const deck = ['---', 'template: t.pptx', '---', '## @s12 6쪽', 'text4: 문제와 해결(1/2) 느린 검색', 'text9:', '  - 응답이 느렸다.',
-    '  - 원인은 인덱스였다.', 'text12: \\[ 후 \\]', '', '## @s12 7쪽', 'text4: 옛 제목', '', '## @s2 2쪽', 'text3: 01. 검색', 'text2: 3', ''].join('\n')
+    '  - 원인은 인덱스였다.', 'text12: \\[ 후 \\]', 'pic1: assets/a.svg', '', '## @s12 7쪽', 'text4: 옛 제목', '', '## @s2 2쪽', 'text3: 01. 검색', 'text2: 3', ''].join('\n')
   writeFileSync(join(root, 'portfolio-skeleton.md'), skel)
   writeFileSync(join(root, 'portfolio-deck.mdx'), deck)
   const r = sync(root)
@@ -2050,6 +2050,30 @@ test('a pic slot is never compared as text: skeleton prose, deck image path -> n
   writeFileSync(join(root, 'portfolio-deck.mdx'), '---\ntemplate: t.pptx\n---\n\n## @s1 1쪽\ntext1: 이름\n')
   assert.deepEqual(verifyBuild(root).absent.map(a => a.key), ['pic1'])
   assert.deepEqual(sync(root).missing.map(m => m.key), ['pic1'])
+})
+
+test('card 196: pic slots written as a table row (and a `pic1`~`pic3` range) are checked for presence', () => {
+  const root = mkdtempSync(join(tmpdir(), 'manage-picrow-')); copies.push(root)
+  writeFileSync(join(root, 'portfolio-skeleton.md'), 'version: v1.0.0\n\n## 1쪽 · 문제 @s1\n\n| 슬롯 | 내용 |\n|---|---|\n| 제목 `text1` | 이름 |\n| 그림 `pic1`·`pic2` | `assets/a.svg` · `assets/b.svg` |\n| 그림 `pic3`~`pic5` | `assets/c.svg` |\n')
+  assert.deepEqual(slotsOf(readFileSync(join(root, 'portfolio-skeleton.md'), 'utf8')).get('s1 1쪽').order, ['text1', 'pic1', 'pic2', 'pic3', 'pic5', 'pic4'])
+  const deck = k => writeFileSync(join(root, 'portfolio-deck.mdx'), `---\ntemplate: t.pptx\n---\n\n## @s1 1쪽\ntext1: 이름\n${k}`)
+  deck('pic1: assets/a.svg\npic2: !drop\npic3: assets/c.svg\npic4: assets/c.svg\npic5: assets/c.svg\n')
+  mkdirSync(join(root, 'assets'))
+  for (const f of ['a', 'c']) writeFileSync(join(root, 'assets', `${f}.svg`), '<svg/>')
+  mkdirSync(join(root, 'build'))
+  writeFileSync(join(root, 'build', 'deck.pptx'), zipOf({ 'ppt/slides/slide1.xml': slideXml('이름') }))
+  assert.deepEqual(verifyBuild(root).absent, [])
+  assert.deepEqual(sync(root).missing, [])
+  deck('pic1: assets/a.svg\npic3: assets/c.svg\npic4: assets/c.svg\npic5: assets/c.svg\n')
+  assert.deepEqual(verifyBuild(root).absent.map(a => a.key), ['pic2'])
+  assert.deepEqual(sync(root).missing.map(m => m.key), ['pic2'])
+})
+
+test('card 196: whole-review reads 12쪽과 23쪽 / 와 / 및 as two pages; a word starting with 과 is not a page', () => {
+  const root = bare()
+  wholeReview(root, { round: 1, target: 'skeleton', mode: 'subagent', findings: 'R1 12쪽과 23쪽 겹침\nR2 3쪽 및 5쪽\nR3 7쪽와 9쪽 반복\nR4 4쪽 과도한 설명' })
+  const f = JSON.parse(readFileSync(join(root, 'snapshot/rounds/whole-1.json'), 'utf8')).skeleton.findings
+  assert.deepEqual(f.map(x => x.pages), [[[12, 12], [23, 23]], [[3, 3], [5, 5]], [[7, 7], [9, 9]], [4, 4]])
 })
 
 test('verify-build: a slot the deck keeps or drops, and a caption moved into the picture, are not absent', () => {
