@@ -2069,6 +2069,15 @@ test('card 196: pic slots written as a table row (and a `pic1`~`pic3` range) are
   assert.deepEqual(sync(root).missing.map(m => m.key), ['pic2'])
 })
 
+test('card 196: verify-build does not judge pic slots of a slide the deck keys differently (heading without 쪽)', () => {
+  const root = mkdtempSync(join(tmpdir(), 'manage-picnokey-')); copies.push(root)
+  writeFileSync(join(root, 'portfolio-skeleton.md'), 'version: v1.0.0\n\n## 6쪽 · 문제 @s1\n\n| 슬롯 | 내용 |\n|---|---|\n| 제목 `text1` | 이름 |\n| 그림 `pic1`·`pic2` | `assets/a.svg` · `assets/b.svg` |\n')
+  writeFileSync(join(root, 'portfolio-deck.mdx'), '---\ntemplate: t.pptx\n---\n\n## @s1\ntext1: 이름\n')
+  mkdirSync(join(root, 'build'))
+  writeFileSync(join(root, 'build', 'deck.pptx'), zipOf({ 'ppt/slides/slide1.xml': slideXml('이름') }))
+  assert.deepEqual(verifyBuild(root).absent, [])
+})
+
 test('card 196: whole-review reads 12쪽과 23쪽 / 와 / 및 as two pages; a word starting with 과 is not a page', () => {
   const root = bare()
   wholeReview(root, { round: 1, target: 'skeleton', mode: 'subagent', findings: 'R1 12쪽과 23쪽 겹침\nR2 3쪽 및 5쪽\nR3 7쪽와 9쪽 반복\nR4 4쪽 과도한 설명' })

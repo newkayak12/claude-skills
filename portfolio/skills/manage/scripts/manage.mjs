@@ -2273,7 +2273,8 @@ export function verifyBuild(root) {
       if (/^pic\d+$/.test(key) && dropped.has(`${sid}|${key}`) && s.slots.get(key).some(v => /그림 필요(?!\s*없)/.test(v))) figures_dropped.push({ slide: sid, key })
       // a `pic` slot holds a figure, not text: the deck must give it a line (an image, or `!drop`)
       if (/^pic\d+$/.test(key)) {
-        if (!deckLines.has(`${sid}|${key}`)) absent.push({ slide: sid, key, text: s.slots.get(key).join(' / ') })
+        // a slide the deck does not have by this key (its heading carries no `쪽`) is not judged here, as in sync
+        if (deckSlides.has(sid) && !deckLines.has(`${sid}|${key}`)) absent.push({ slide: sid, key, text: s.slots.get(key).join(' / ') })
         continue
       }
       for (const v of s.slots.get(key)) {
