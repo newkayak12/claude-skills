@@ -19,6 +19,7 @@ Then the plugin you touched:
 | teams bench scripts | `node --test teams/scripts/bench/test-*.mjs` |
 | session scripts (`session/scripts/`) | `node --test session/scripts/test-*.mjs` |
 | agents scripts (`agents/scripts/`, `use-codex` / `use-claude`) | `node --test agents/scripts/test-*.mjs` |
+| lifestyle scripts (`lifestyle/skills/trip-research/scripts/`) | `node --test lifestyle/skills/trip-research/scripts/test-trip.mjs` |
 | harness plugin hooks | `node harness/scripts/test-goal-gate.mjs` (own runner, prints `all passed`) |
 | `write:diagram` | `node write/skills/diagram/scripts/test-diagram.mjs` (teams vendors its `diagram.mjs`) |
 | `write:tech-book` | `node --test write/skills/tech-book/scripts/test-*.mjs` |

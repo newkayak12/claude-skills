@@ -19,6 +19,7 @@ A Claude Code plugin marketplace with skills for engineering, product, thinking,
 /plugin install graph@newkayak12-claude-skills
 /plugin install harness@newkayak12-claude-skills
 /plugin install knowledge@newkayak12-claude-skills
+/plugin install lifestyle@newkayak12-claude-skills
 /plugin install planning@newkayak12-claude-skills
 /plugin install portfolio@newkayak12-claude-skills
 /plugin install session@newkayak12-claude-skills
@@ -46,6 +47,7 @@ Opt out beforehand: `mkdir -p ~/.claude/plugins/.newkayak12-trophy-ride.done`.
 | [graph](./graph/README.md) | Graph-owned harness orchestration, MCP installation, routing, and adjudication |
 | [harness](./harness/README.md) · [한국어](./harness/KOR.md) | Six-stage planning, implementation, verification, quality gate, and reporting |
 | [knowledge](./knowledge/README.md) · [한국어](./knowledge/KOR.md) | Knowledge bases, ontologies, graphs, RAG corpora, and querying |
+| [lifestyle](./lifestyle/README.md) · [한국어](./lifestyle/KOR.md) | Everyday life: trip research into checked itinerary data |
 | [planning](./planning/README.md) · [한국어](./planning/KOR.md) | Executing plans and roadmap planning |
 | [portfolio](./portfolio/README.md) · [한국어](./portfolio/KOR.md) | Portfolio and career: feedback, JD analysis, interview prep |
 | [skill](./skill/README.md) · [한국어](./skill/KOR.md) | Skill creation, improvement, and validation |
