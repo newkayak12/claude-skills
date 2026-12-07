@@ -4216,8 +4216,8 @@ def svg_tight_labels(data):
     return out
 
 
-FIGURE_FILL_MIN = 0.6     # a figure's drawn content under this share of its frame's area is a warning
-FIGURE_THIN_NODES = 3     # a figure with this many nodes or fewer ...
+FIGURE_FILL_MIN = 0.5     # a figure's drawn content under this share (rounded to %) of its frame's area is a warning
+FIGURE_THIN_NODES = 3     # a figure with this many nodes or fewer (one fewer for 순서: 3 steps are a sequence) ...
 FIGURE_AXIS_WORDS = ("여부", "비교", "순서", "대비", "장단점")   # ... whose title promises one of these
 
 
@@ -4384,16 +4384,20 @@ def _figure_earns_frame(path, slot, tag, slot_id, line, mode):
     if path.suffix.lower() != ".svg" or not slot.frame_pt:
         return []
     out = []
-    share = svg_fill_share(path, slot.frame_pt[0], slot.frame_pt[1], mode)
-    if share is not None and share < FIGURE_FILL_MIN:
-        out.append("line %d: %s.%s — %s: the figure fills %.0f%% of its %dx%dpt frame (under %.0f%%) — "
+    # a `place:` frame can be smaller than the one the template drew: measure the larger
+    frame = max([slot.frame_pt, getattr(slot, "template_frame_pt", None) or slot.frame_pt],
+                key=lambda f: f[0] * f[1])
+    share = svg_fill_share(path, frame[0], frame[1], mode)
+    if share is not None and round(share * 100) < FIGURE_FILL_MIN * 100:
+        out.append("line %d: %s.%s — %s: the figure fills %d%% of its %dx%dpt frame (under %.0f%%) — "
                    "the frame reads empty; draw it larger or fuller, or use an archetype whose "
                    "picture frame is the figure's shape"
-                   % (line, tag, slot_id, path.name, share * 100, slot.frame_pt[0], slot.frame_pt[1],
+                   % (line, tag, slot_id, path.name, round(share * 100), frame[0], frame[1],
                       FIGURE_FILL_MIN * 100))
     title, nodes = svg_title_and_nodes(path.read_bytes())
-    promised = [w for w in FIGURE_AXIS_WORDS if title and w in title]
-    if promised and nodes <= FIGURE_THIN_NODES:
+    promised = [w for w in FIGURE_AXIS_WORDS
+                if title and w in title and nodes <= FIGURE_THIN_NODES - (w == "순서")]
+    if promised:
         out.append("line %d: %s.%s — %s: the title promises %s (%r); the figure shows %d node%s — draw "
                    "the %s it names, or retitle the figure"
                    % (line, tag, slot_id, path.name, "·".join(promised), title, nodes,
@@ -4656,8 +4660,11 @@ def cmd_check(args):
             tree = probe.find(q("p:cSld") + "/" + q("p:spTree"))
             for sid, x, y, w, h in placed:
                 place_frame(resolve_path(tree, by_id[sid].path), x, y, w, h)
+            template_fp = {s.id: s.frame_pt for s in slots}
             slots = analyze_slide(probe, slide_cy)
             by_id = {s.id: s for s in slots}
+            for s in slots:
+                s.template_frame_pt = template_fp.get(s.id)
             # a frame given `h=` is measured against its own height, not the template's lines:
             # it holds h / line height lines (a fraction kept — floored, a 54pt frame for 15.5pt
             # lines gained nothing over the template's 39pt and a fitting list read as a spill)

@@ -2193,10 +2193,10 @@ def placing(tmp):
         return run_cmd(["check", "--deck", str(tmp / "earn.mdx")])
     drawn("full.svg", "개요", 4)
     drawn("small.svg", "개요", 4, span=0.5)
-    check(abs(deck.FIGURE_FILL_MIN - 0.6) < 1e-9, "the fill floor is 60%")
-    check(deck.svg_fill_share(tmp / "full.svg", 300, 150, "fit") > 0.6
-          and deck.svg_fill_share(tmp / "small.svg", 300, 150, "fit") < 0.6,
-          "fill share: the background rect is not content; a figure drawn in a corner is under 60%%: %s"
+    check(abs(deck.FIGURE_FILL_MIN - 0.5) < 1e-9, "the fill floor is 50%")
+    check(deck.svg_fill_share(tmp / "full.svg", 300, 150, "fit") > 0.5
+          and deck.svg_fill_share(tmp / "small.svg", 300, 150, "fit") < 0.5,
+          "fill share: the background rect is not content; a figure drawn in a corner is under 50%%: %s"
           % deck.svg_fill_share(tmp / "small.svg", 300, 150, "fit"))
     out = pair("full.svg", "small.svg")
     check("pic2 — small.svg: the figure fills" in out and "pic1 — full.svg: the figure fills" not in out,
@@ -2209,6 +2209,34 @@ def placing(tmp):
           in out, "a 2-node figure titled with 여부 and 순서 warns: %s"
           % [l for l in out.splitlines() if "promises" in l])
     check("axis5.svg: the title promises" not in out, "5 nodes under the same title: no warning")
+    drawn("seq3.svg", "이관 순서", 3)
+    drawn("seq2.svg", "이관 순서", 2)
+    drawn("cmp3.svg", "인증 3안 비교", 3)
+    drawn("cmp4.svg", "인증 3안 비교", 4)
+    out = pair("seq3.svg", "seq2.svg")
+    check("seq3.svg: the title promises" not in out and "seq2.svg: the title promises 순서" in out,
+          "순서 warns at 2 nodes, not 3: %s" % [l for l in out.splitlines() if "promises" in l])
+    out = pair("cmp3.svg", "cmp4.svg")
+    check("cmp3.svg: the title promises 비교" in out and "cmp4.svg: the title promises" not in out,
+          "비교 warns at 3 nodes, not 4")
+    # the floor compares the rounded share: 49.6% prints and judges as 50%
+    drawn("edge.svg", "개요", 4, span=0.8)
+    share = deck.svg_fill_share(tmp / "edge.svg", 300, 150, "fit")
+    out = pair("edge.svg", "full.svg")
+    check(round(share * 100) >= 50 and "edge.svg: the figure fills" not in out,
+          "a share that rounds to the floor does not warn (%.3f)" % share)
+    check(not any(re.search(r"fills (\d+)% .*\(under (\d+)%", l) and
+                  int(re.search(r"fills (\d+)%", l).group(1)) >= int(re.search(r"under (\d+)%", l).group(1))
+                  for l in out.splitlines()), "no 'N% (under N%)' line")
+    # `place:` shrinks the frame: the template's larger frame is the one measured
+    (tmp / "earn.mdx").write_text(
+        "---\ntemplate: pl.pptx\noutput: earn-out.pptx\n---\n\n## @s2\npic1: edge.svg | fit\n"
+        "pic2: full.svg | fit\nplace:\n  - pic1: 0 0 w=100 h=50\n  - pic2: 0 200 w=300 h=150\n",
+        encoding="utf-8")
+    out = run_cmd(["check", "--deck", str(tmp / "earn.mdx")])
+    check("pic1 — edge.svg: the figure fills" in out,
+          "a 100x50 placed frame keeps the template's larger frame for the fill measure: %s"
+          % [l for l in out.splitlines() if "edge.svg" in l])
     check("the title promises" not in pair("plain2.svg", "full.svg"),
           "2 nodes under a title with no axis word: no warning")
 
