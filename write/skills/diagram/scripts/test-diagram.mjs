@@ -2147,11 +2147,11 @@ const withIr = (ir, fn) => {
 test('check --fit: a roomy frame passes and prints the smallest text in pt; pt, in and --fit= agree on the unit', () => withIr(FIT_IR, (p) => {
   const big = cli(['check', p, '--fit', '400x300']);
   assert.equal(big.status, 0, big.stdout + big.stderr);
-  assert.match(big.stdout, /^ok - smallest text \d+\.\d pt in a 400x300 pt frame\n$/);
+  assert.match(big.stdout, /^ok - smallest text \d+\.\d pt in a 400x300 pt frame; the figure fills \d+% of it\n$/);
   assert.ok(Number(big.stdout.match(/text (\d+\.\d) pt/)[1]) >= 7.5);
   const inch = cli(['check', p, '--fit=5.5x4in']);
   assert.equal(inch.status, 0, inch.stdout + inch.stderr);
-  assert.match(inch.stdout, /^ok - smallest text \d+\.\d pt in a 396x288 pt frame\n$/);
+  assert.match(inch.stdout, /^ok - smallest text \d+\.\d pt in a 396x288 pt frame; the figure fills \d+% of it\n$/);
   assert.equal(cli(['check', p, '--fit', '396x288pt']).stdout, inch.stdout);
   assert.equal(cli(['check', p]).stdout, 'ok\n', 'without --fit the output is unchanged');
 }));
@@ -2218,9 +2218,39 @@ test('check --fit 162x138: 2x2, 1x2 and 2x1 grids pass at >= 7.5 pt on the compa
   for (const [name, ir] of [['G22', G22], ['G12', G12], ['G21', G21]]) withIr(ir, (p) => {
     const r = cli(['check', p, '--fit', '162x138']);
     assert.equal(r.status, 0, name + '\n' + r.stdout + r.stderr);
-    assert.match(r.stdout, /^ok - smallest text (\d+\.\d) pt in a 162x138 pt frame\n$/, name);
+    assert.match(r.stdout, /^ok - smallest text (\d+\.\d) pt in a 162x138 pt frame; the figure fills \d+% of it\n$/, name);
     assert.ok(Number(r.stdout.match(/text (\d+\.\d) pt/)[1]) >= 7.5, name);
   });
+});
+
+test('check --fit: a figure filling under half its frame warns and still exits 0; one that fills does not; no fit, no fill', () => {
+  withIr(G12, (p) => {
+    const r = cli(['check', p, '--fit', '720x405']);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.ok(Number(r.stdout.match(/the figure fills (\d+)% of it\n$/)[1]) < 50, r.stdout);
+    assert.match(r.stderr, /fills \d+% of its 720x405 pt frame \(under 50%\)/);
+    const plain = cli(['check', p]);
+    assert.deepEqual([plain.stdout, plain.stderr], ['ok\n', '']);
+  });
+  withIr(G22, (p) => {
+    const r = cli(['check', p, '--fit', '400x240']);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.ok(Number(r.stdout.match(/the figure fills (\d+)% of it\n$/)[1]) >= 50, r.stdout);
+    assert.equal(r.stderr, '');
+  });
+});
+
+test('figureFill: the drawn bbox as a share of the frame, sequence lifelines counted; null without a fit', () => {
+  const grid = fig.figureFill(G12, { fit: { w: 720, h: 405 } });
+  assert.ok(grid >= 0.35 && grid < 0.5, `${grid}`);
+  const seq = {
+    type: 'sequence', title: '주문 흐름',
+    participants: [{ id: 'a', label: '앱' }, { id: 'b', label: '주문 API' }, { id: 'c', label: 'DB', kind: 'store' }],
+    messages: [{ from: 'a', to: 'b', label: '요청' }, { from: 'b', to: 'c', label: '쿼리' }],
+  };
+  const share = fig.figureFill(seq, { fit: { w: 400, h: 300 } });
+  assert.ok(share >= 0.4 && share <= 0.44, `${share}`);
+  assert.equal(fig.figureFill(G22), null);
 });
 
 test('--fit compact grid: used only under fit and only when the default fails; roomy frame and no fit keep the default layout', () => {

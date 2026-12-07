@@ -553,7 +553,8 @@ class Canvas {
   width(str, o = {}) { return measure(loadFont(o.bold ? 'Bold' : 'Regular'), String(str), o.size || SIZE); }
   shape(svg, box, o = {}) { this.parts.push(svg); this.items.push({ id: o.id || `shape${this.n++}`, kind: 'shape', box, owner: o.owner, container: o.container, mark: o.mark }); }
   edge(svg, points, o = {}) { this.parts.push(svg); this.items.push({ id: o.id || `edge${this.n++}`, kind: 'edge', points, from: o.from, to: o.to, owner: o.owner, hint: o.hint, exclusive: o.exclusive }); }
-  guide(svg) { this.parts.push(svg); }
+  // pts: ends of a drawn guide no item reaches; only the frame fill reads them, never the geometry check.
+  guide(svg, pts = []) { this.parts.push(svg); (this.extents ||= []).push(...pts); }
   // Lines of at most `room` px, broken at spaces or slashes; past `max` lines the rest stays on the
   // last line, so it overflows and the checker names it instead of the renderer cutting it.
   wrap(str, room, max = 2, o = {}) {
@@ -612,6 +613,20 @@ const segments = (pts) => pts.slice(1).map((q, i) => [pts[i], q]);
 const fitMinPt = (items, W, H, fit) => {
   const sizes = items.filter((i) => i.kind === 'text').map((t) => t.size);
   return sizes.length ? Math.min(...sizes) * Math.min(fit.w / W, fit.h / H) : null;
+};
+// The share of the frame's area the drawn bbox covers once scaled to fit, at most 1; null with nothing drawn.
+// A shape the size of the canvas is background, not content (deck.py svg_content_box does the same).
+export const FIGURE_FILL_MIN = 0.5;
+const fitFill = (items, extents, W, H, fit) => {
+  const pts = [...extents];
+  for (const it of items) {
+    if (it.kind === 'shape' && it.box.w >= 0.95 * W && it.box.h >= 0.95 * H) continue;
+    if (it.box) pts.push([it.box.x, it.box.y], [it.box.x + it.box.w, it.box.y + it.box.h]);
+    else pts.push(...it.points);
+  }
+  if (!pts.length || !W || !H) return null;
+  const b = bbox(pts), s = Math.min(fit.w / W, fit.h / H);
+  return Math.min(1, (b.w * b.h * s * s) / (fit.w * fit.h));
 };
 // A pt under the floor prints floored to 2 decimals (7.46, never a rounded "7.5"); a passing one prints 1.
 const ptStr = (pt) => (pt < MIN_PT - 1e-9 ? (Math.floor(pt * 100 + 1e-9) / 100).toFixed(2) : pt.toFixed(1));
@@ -791,7 +806,7 @@ function staticSequence(ir, c) {
     const x = xOf.get(p.id), b = { x: x - (LW - 12) / 2, y: y0, w: LW - 12, h: PH };
     c.shape(nodeShape(p.kind === 'store' || p.kind === 'queue' || p.kind === 'decision' ? 'service' : p.kind || 'service', b.x, b.y, b.w, b.h), b, { id: p.id });
     c.text(p.label, x, y0 + PH / 2 + 5, { anchor: 'middle', bold: true, owner: p.id, within: p.id, room: b.w - 12 });
-    c.guide(`<line x1="${x}" y1="${y0 + PH}" x2="${x}" y2="${H0}" stroke="${PALETTE.muted}" stroke-dasharray="3 5"/>`);
+    c.guide(`<line x1="${x}" y1="${y0 + PH}" x2="${x}" y2="${H0}" stroke="${PALETTE.muted}" stroke-dasharray="3 5"/>`, [[x, y0 + PH], [x, H0]]);
   }
   const styles = [];
   ms.forEach((m, i) => {
@@ -1761,7 +1776,7 @@ function buildPlain(ir, opts) {
       if (miss.length) out.push(`"${t.text}" uses ${miss.map((ch) => `${ch} (U+${ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')})`).join(', ')}, which NanumGothic does not have - replace it`);
     }
     out.push(...checkGeometry(c.items, { W, H, fit: opts.fit }));
-    return { errs: out, c, W, H, minPt: opts.fit ? fitMinPt(c.items, W, H, opts.fit) : null };
+    return { errs: out, c, W, H, minPt: opts.fit ? fitMinPt(c.items, W, H, opts.fit) : null, fill: opts.fit ? fitFill(c.items, c.extents || [], W, H, opts.fit) : null };
   };
   const first = lay(GRID);
   // Under --fit a grid that misses the pt floor gets one compact re-layout, used only if it passes every check.
@@ -1775,6 +1790,8 @@ function buildPlain(ir, opts) {
 export const checkFigure = (ir, opts) => build(ir, opts).errs;
 // The smallest text in pt at opts.fit ({w, h} in pt); null without a fit, without text, or for a refused figure.
 export const figureMinPt = (ir, opts) => build(ir, opts).minPt ?? null;
+// The share (0..1) of the opts.fit frame the figure's drawn content covers; null as figureMinPt.
+export const figureFill = (ir, opts) => build(ir, opts).fill ?? null;
 // What the theme could not give the figure: the same string[] writeFigure returns as `warnings`, [] with no theme, with
 // nothing fallen back or for a figure that is refused. It writes nothing to stdout or stderr; the caller reports.
 export const figureWarnings = (ir, opts) => build(ir, opts).warnings || [];

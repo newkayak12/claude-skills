@@ -7,7 +7,7 @@
 //   node diagram.mjs figure <ir.json> <out-base>   -> checks first; writes out-base.svg (font embedded) + out-base.png (2x)
 //   ... --theme <file.json|file.css>               -> the document's colours (figure, render, check); wins over the IR's "theme" object.
 //                                                     A theme is read by ./figure.mjs, which the teams copy of this file does not carry.
-//   ... --fit WxH[pt|in]                           -> the frame the figure is placed in (default pt); check and figure fail when its smallest text prints under 7.5 pt there.
+//   ... --fit WxH[pt|in]                           -> the frame the figure is placed in (default pt); check and figure fail when its smallest text prints under 7.5 pt there; check also prints how much of the frame the figure fills and warns under 50%.
 //
 // check and figure, and every type beyond the five below, go through ./figure.mjs, loaded with a
 // dynamic import() only on that path - so this file alone still validates and renders the five
@@ -379,7 +379,9 @@ async function main(argv) {
   if (theme) warn(fig.figureWarnings(ir, opts));
   if (cmd === 'check') {
     const mp = fit && fig.figureMinPt(ir, opts);
-    process.stdout.write(mp == null ? 'ok\n' : `ok - smallest text ${mp.toFixed(1)} pt in a ${fit.w}x${fit.h} pt frame\n`);
+    const pct = mp == null ? null : Math.round(fig.figureFill(ir, opts) * 100);
+    process.stdout.write(mp == null ? 'ok\n' : `ok - smallest text ${mp.toFixed(1)} pt in a ${fit.w}x${fit.h} pt frame; the figure fills ${pct}% of it\n`);
+    if (pct != null && pct < fig.FIGURE_FILL_MIN * 100) warn([`the figure fills ${pct}% of its ${fit.w}x${fit.h} pt frame (under ${fig.FIGURE_FILL_MIN * 100}%) - the frame reads empty: draw a wider or taller type, or put the page on another archetype`]);
     return 0;
   }
   fig.renderFigureHtmlToFile(ir, out, opts);
