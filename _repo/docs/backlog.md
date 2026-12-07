@@ -130,6 +130,14 @@ toasts).
       README + KOR, .codex-plugin, hooks/ensure-trophy, marketplace entry, trophy dependency;
       validate_plugins, check-copies, check-skeleton; one real run; no personal data.
 
+200. **A phone-width layout sweep for app QA (hscroll, offscreen, spill)**
+    - Why: 2026-12-07, cut from the trip-research draft (user: phone check goes elsewhere). At ≈390px and
+      1280px, every view: `scrollWidth − clientWidth = 0`; no leaf past the right edge without a
+      scrolling ancestor; no button/link content leaving its box; no column under ~48px; then look at
+      the screenshots. Long data in one field is a data bug.
+    - Acceptance: placed in an existing develop/QA skill (user picks which), as a script with tests if
+      it measures anything.
+
 ### Repo and rules
 
 ### Subagents and parallel runs — use and clean up (user, 2026-10-17)
