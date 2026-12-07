@@ -446,25 +446,27 @@ deck(portfolio-*, resume-*)과 이 파일만 둔다.
 // Every decomposed (NFD) file or directory name under the workspace becomes composed (NFC): Claude's
 // Read/Edit tools normalize paths to NFC and cannot open the NFD name. Children go before their
 // directory; a name whose NFC form already exists is left as it is and reported, never overwritten.
+// A directory or entry that cannot be read or renamed is listed in `failed` ({path, code}) and the walk goes on.
 export function nfcNames(root) {
-  const renamed = [], conflicts = []
+  const renamed = [], conflicts = [], failed = []
+  const SKIP = new Set(['.git', '.hg', '.svn', '.jj', 'node_modules'])
   const walk = (dir) => {
     let ents
-    try { ents = readdirSync(dir, { withFileTypes: true }) } catch { return }
+    try { ents = readdirSync(dir, { withFileTypes: true }) } catch (err) { failed.push({ path: relative(root, dir).normalize('NFC'), code: err.code }); return }
+    const names = new Set(ents.map(e => e.name))
     for (const e of ents) {
-      if (e.name === '.git' || e.name === 'node_modules') continue
+      if (SKIP.has(e.name)) continue
       const p = join(dir, e.name)
       if (e.isDirectory()) walk(p)
       const nfc = e.name.normalize('NFC')
       if (nfc === e.name) continue
-      const rel = relative(root, p)
-      if (readdirSync(dir).includes(nfc)) { conflicts.push(rel.normalize('NFC')); continue }
-      renameSync(p, join(dir, nfc))
-      renamed.push(rel.normalize('NFC'))
+      const rel = relative(root, p).normalize('NFC')
+      if (names.has(nfc)) { conflicts.push(rel); continue }
+      try { renameSync(p, join(dir, nfc)); renamed.push(rel) } catch (err) { failed.push({ path: rel, code: err.code }) }
     }
   }
   walk(root)
-  return { renamed, conflicts }
+  return { renamed, conflicts, failed }
 }
 
 export function scaffold(root) {
@@ -516,6 +518,7 @@ export function scaffold(root) {
   make(QUESTIONS, QUESTIONS_HEAD)
   const stale = staleRefs(root)
   return { created, ...(nfc.renamed.length && { nfc_renamed: nfc.renamed }), ...(nfc.conflicts.length && { nfc_conflicts: nfc.conflicts }),
+    ...(nfc.failed.length && { nfc_failed: nfc.failed }),
     ...(renamed.length && { renamed }), ...(appended.length && { appended }), ...(filled.length && { filled }),
     ...(stale.length && { stale_refs: stale }) }
 }
@@ -1305,7 +1308,7 @@ function manifest(root, skip) {
       const r = rel ? `${rel}/${e.name}` : e.name
       if (r === ROUNDS_DIR || skip.has(r) || e.isSymbolicLink()) continue
       if (e.isDirectory()) walk(r)
-      else if (e.isFile()) out[r] = createHash('sha256').update(readFileSync(join(root, r))).digest('hex')
+      else if (e.isFile()) out[r.normalize('NFC')] = createHash('sha256').update(readFileSync(join(root, r))).digest('hex')
     }
   }
   walk('')
@@ -1314,6 +1317,8 @@ function manifest(root, skip) {
 
 // Files added, removed or with other bytes than in `before` (a touch is not a change).
 function changedFrom(before, now, skip) {
+  const nfc = m => Object.fromEntries(Object.entries(m).map(([k, v]) => [k.normalize('NFC'), v]))
+  before = nfc(before); now = nfc(now)
   const paths = new Set([...Object.keys(before), ...Object.keys(now)])
   return [...paths].filter(p => !skip.has(p) && before[p] !== now[p]).sort()
 }

@@ -1,11 +1,11 @@
 import { after, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { cpSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, unlinkSync, utimesSync, writeFileSync, existsSync } from 'node:fs'
+import { chmodSync, cpSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, unlinkSync, utimesSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
-import { chapterReview, wholeReview, reviewFindings, svgLines, bannedFigs, heldFigs, frameSlots, addQuestion, readQuestions, roundCheck, freezeStable, enginePathWarnings, safeArea, bump, claims, compare, confirmedFacts, deckPages, figs, headings, intake, resumePages, keepRender, layout, parseMap, readMaterial, readRounds, renumber, round, scaffold, selection, settle, settled, settledNote, snapshot, step, sync, verify, verifyBuild } from './manage.mjs'
+import { chapterReview, wholeReview, reviewFindings, svgLines, bannedFigs, heldFigs, frameSlots, addQuestion, readQuestions, roundCheck, freezeStable, enginePathWarnings, safeArea, bump, claims, compare, confirmedFacts, deckPages, figs, headings, intake, resumePages, keepRender, layout, parseMap, readMaterial, readRounds, renumber, round, nfcNames, scaffold, selection, settle, settled, settledNote, snapshot, step, sync, verify, verifyBuild } from './manage.mjs'
 import { deflateRawSync } from 'node:zlib'
 
 const SKEL = `# 가상 포트폴리오
@@ -913,6 +913,20 @@ test('scaffold renames NFD names (files and dirs) to NFC, keeps content, creates
   assert.equal(scaffold(root).nfc_renamed, undefined)
 })
 
+test('nfcNames: an unreadable folder is listed in failed, the walk goes on; .hg .svn .jj are skipped', { skip: process.getuid?.() === 0 }, () => {
+  const root = mkdtempSync(join(tmpdir(), 'manage-nfc-fail-'))
+  mkdirSync(join(root, 'locked')); mkdirSync(join(root, '.hg'))
+  writeFileSync(join(root, '.hg', '선정.md'.normalize('NFD')), 'x')
+  writeFileSync(join(root, '선정.md'.normalize('NFD')), 'y')
+  chmodSync(join(root, 'locked'), 0o000)
+  try {
+    const r = nfcNames(root)
+    assert.deepEqual(r.failed, [{ path: 'locked', code: 'EACCES' }])
+    assert.deepEqual(r.renamed, ['선정.md'])
+    assert.ok(existsSync(join(root, '.hg', '선정.md'.normalize('NFD'))), '.hg is left alone')
+  } finally { chmodSync(join(root, 'locked'), 0o755) }
+})
+
 test('scaffold never overwrites: an NFD name whose NFC form exists is left and reported', () => {
   const root = mkdtempSync(join(tmpdir(), 'manage-nfc-conflict-'))
   mkdirSync(join(root, 'sources'))
@@ -991,6 +1005,18 @@ test('round 1, no previous file: empty started_from, no clauses, diff.new is eve
   assert.deepEqual(rec.feedback, { mode: 'panel', ids: ['f1'] })
   assert.deepEqual(rec.steps[1], { step: 4, criteria: '표 정렬', verdict: 'fail', by: 'judge', reason: 'r' })
   assert.deepEqual([rec.round, rec.stop_reason, rec.continue], [1, null, true])
+})
+
+test('round 2: an end-1.json written with NFD keys against an NFC tree reports changed []', () => {
+  const root = workspace()
+  writeFileSync(join(root, '메모.md'), '메모')
+  round(root, roundIn(1))
+  const p = join(root, 'snapshot/rounds/end-1.json')
+  const m = JSON.parse(readFileSync(p, 'utf8'))
+  assert.ok('메모.md' in m, 'the manifest holds the NFC key')
+  writeFileSync(p, JSON.stringify(Object.fromEntries(Object.entries(m).map(([k, v]) => [k.normalize('NFD'), v]))))
+  round(root, roundIn(2))
+  assert.deepEqual(recOf(root, 2).changed, [])
 })
 
 test('round 2: started_from comes from round 1, and the diff names resolved, carried and new', () => {
