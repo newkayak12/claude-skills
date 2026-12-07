@@ -387,7 +387,8 @@ def safe_bottom_pt(md_path, slide_h_emu):
     return slide_h_emu / EMU_PER_PT - (area["bottom"] if area else 28.0)
 
 
-SVG_MIN_PT = 7.5          # write:diagram's floor; a figure under it at its frame is a check error
+FIGURE_SPREAD_PT = 2.0   # figures on one slide: smallest text apart by more than this is a warning
+SVG_MIN_PT = 7.5         # write:diagram's floor; a figure under it at its frame is a check error
 FIGURE_OVER_TEXT = 0.15   # a picture covering more of a filled text frame than this is reported
 
 
@@ -4216,9 +4217,10 @@ def svg_tight_labels(data):
 
 
 def _check_figure_text(path, slot, tag, slot_id, line, warns, mode="fill", errs=None):
-    """An SVG's smallest text, at the size the frame shows it, under SVG_MIN_PT is an error."""
+    """An SVG's smallest text, at the size the frame shows it, under SVG_MIN_PT is an error.
+    Returns that size (pt), or None."""
     if path.suffix.lower() != ".svg" or not slot.frame_pt:
-        return
+        return None
     small = svg_min_text_pt(path, slot.frame_pt[0], slot.frame_pt[1], mode)
     if small is not None and small < SVG_MIN_PT:
         (errs if errs is not None else warns).append(
@@ -4242,6 +4244,7 @@ def _check_figure_text(path, slot, tag, slot_id, line, warns, mode="fill", errs=
         warns.append("line %d: %s.%s — %s: a drawn line runs through %d label(s) (%s) — route the line "
                      "around the label, or move the label off it"
                      % (line, tag, slot_id, path.name, len(crossed), "; ".join(repr(t) for t in crossed[:3])))
+    return small
 
 
 def _check_picture_size(path, slot, tag, slot_id, line, warns, mode="fill"):
@@ -4487,7 +4490,7 @@ def cmd_check(args):
         dropped = {sid for sid, kind, value, _ in spec.values
                    if kind == "scalar" and isinstance(value, str) and value.strip() == "!drop"}
         live = [s for s in slots if s.id not in dropped]
-        seen = set()
+        seen, fig_pts = set(), []
         for slot_id, kind, value, line in spec.values:
             if slot_id == "distribute":
                 if parse_distribute(value) is None:
@@ -4560,7 +4563,9 @@ def cmd_check(args):
                                      "nothing for it. PNG or JPEG is the safe choice."
                                      % (line, tag, slot_id, ext))
                     _check_picture_size(p, slot, tag, slot_id, line, warns, mode)
-                    _check_figure_text(p, slot, tag, slot_id, line, warns, mode, errs)
+                    got = _check_figure_text(p, slot, tag, slot_id, line, warns, mode, errs)
+                    if got is not None:
+                        fig_pts.append((line, slot_id, got))
                     _check_picture_color(p, tag, slot_id, line, warns, palette,
                                          backgrounds.get(spec.archetype), flags,
                                          full_bleed=covers_slide(slot, slide_size(pkg)),
@@ -4713,6 +4718,15 @@ def cmd_check(args):
                 warns.append("line %d: %s.%s — %d items vs %d in the template; extra items "
                              "are cloned and may run past the frame"
                              % (line, tag, slot_id, len(value), slot.max_items))
+        # figures side by side read as one set: smallest text more than FIGURE_SPREAD_PT apart
+        # between them (clean37 pp. 24, 25, 30) is a figure drawn for another size
+        if len(fig_pts) > 1:
+            lo, hi = min(fig_pts, key=lambda f: f[2]), max(fig_pts, key=lambda f: f[2])
+            if hi[2] - lo[2] > FIGURE_SPREAD_PT:
+                warns.append("line %d: %s — figure text differs by %.1fpt on one slide (%s ~%.1fpt, "
+                             "%s ~%.1fpt; over %gpt) — redraw the smaller one for its frame so the "
+                             "figures read at one size"
+                             % (lo[0], tag, hi[2] - lo[2], lo[1], lo[2], hi[1], hi[2], FIGURE_SPREAD_PT))
         # Text the template itself leaves empty is not content a deck forgot to set.
         # A short label the template prints (문제, 해결, 참여 인원) is its design, kept on purpose; a
         # sentence, a number or a date left behind is sample content (2026-11-20: 22 warnings on a

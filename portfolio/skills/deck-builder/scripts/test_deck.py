@@ -2148,6 +2148,28 @@ def placing(tmp):
           and abs(deck.svg_min_text_pt(tmp / "fig.svg", 300, 300, "fill") - 12.0) < 1e-6,
           "`fit` scales by min(frame/viewBox), `fill` by max")
 
+    print("figures on one slide: smallest text more than 2pt apart")
+    pkg = deck.Package(tmp / "pl.pptx")
+    pkg.parts[deck.slide_order(pkg)[1]] = _slide([
+        _pic("Picture 4", "rId9", 3000000, 2000000),
+        _pic("Picture 5", "rId9", 3000000, 2000000),
+    ]).encode("utf-8")
+    pkg.write(tmp / "pl.pptx")
+
+    def two(a, b):
+        svg("fa.svg", a)
+        svg("fb.svg", b)
+        (tmp / "two.mdx").write_text(
+            "---\ntemplate: pl.pptx\noutput: two-out.pptx\n---\n\n## @s2\npic1: fa.svg | fit\n"
+            "pic2: fb.svg | fit\nplace:\n  - pic1: 0 0 w=300 h=150\n  - pic2: 0 200 w=300 h=150\n",
+            encoding="utf-8")
+        return run_cmd(["check", "--deck", str(tmp / "two.mdx")])
+    out = two("30", "40")   # 9pt and 12pt
+    check("figure text differs by 3.0pt on one slide" in out and "pic1 ~9.0pt" in out,
+          "9pt and 12pt figures on one slide: a warning naming both: %s"
+          % [l for l in out.splitlines() if "differs" in l])
+    check("differs" not in two("30", "36"), "9pt and 10.8pt (under 2pt apart): no warning")
+
     print("a picture frame over a filled text frame")
     pkg = deck.Package(tmp / "pl.pptx")
     pkg.parts[deck.slide_order(pkg)[1]] = _slide([

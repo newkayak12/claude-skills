@@ -24,7 +24,7 @@ writes only its own `lens-<name>.md` (SKILL.md step 3b).
 
 | Lens | Reads for | Not its job |
 |---|---|---|
-| 가독성 | a line holding two ideas; a bullet over two lines on a deck; a number with no unit or baseline in reach; figure text the render measured under 7.5pt; a page with no line a 6-second reader can take away | wording taste |
+| 가독성 | a line holding two ideas; a bullet over two lines on a deck; a number with no unit or baseline in reach; figure text the render measured under 7.5pt; an arrow means order or cause, so a comparison, pros/cons or list of conditions drawn as a chain of arrows is a finding; a page with no line a 6-second reader can take away | wording taste |
 | 문체 | one register per document (합니다체 vs 음슴체 vs 명사형 mixed within a block); the same sentence ending three or more times in a row; passive or subject-less claims of the candidate's own work (`portfolio:pattern` agency rules) | word choice |
 | 단어 선정 | vague verbs (진행·담당·참여·기여 with no object of what was decided); one thing named two ways across pages; jargon a recruiter cannot place without its gloss; English and Korean terms mixed for one concept | sentence order |
 | AI티 | the tells in `write:writer-verification` `references/passes.md` pass 5: parallel triplets, "~를 통해 ~를 달성", evaluative adjectives the evidence does not carry, summary lines that restate the headline, symmetric bullet lengths | facts |
