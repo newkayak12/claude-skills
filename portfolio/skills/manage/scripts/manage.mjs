@@ -5,7 +5,9 @@
 //   scaffold                       creates what the eight-step flow needs and the workspace lacks:
 //       sources/선정.md, template/analysis.md (catalog's Palette/Type/Voice), template/next-render.md,
 //       snapshot/render/, feedback/; first renames template/분석.md → analysis.md and
-//       template/다음렌더-지침.md → next-render.md (NFC or NFD), printed as `renamed`
+//       template/다음렌더-지침.md → next-render.md (NFC or NFD), printed as `renamed`;
+//       before that, every decomposed (NFD) name in the workspace is renamed to NFC (`nfc_renamed`;
+//       a name whose NFC form exists is left and listed in `nfc_conflicts`)
 //   sync [--write]                 portfolio-skeleton.md slots (`key: value` under a `## … @sN` heading) against
 //       portfolio-deck.mdx: { missing, different, slide_missing, deck_only }; written only with --write (a slide is never created, a deck_only slot never removed)
 //   verify-build                   each skeleton slot's text is in build/deck.pptx; `[x]{sup}` marks and picture files exist
@@ -441,8 +443,33 @@ const WORKSPACE_GUIDE = `# 포트폴리오 작업 공간
 새 파일은 이 표의 이름을 따른다. 정리는 \`_archive/\`로 옮기고 지우지 않는다. 루트에는 skeleton과
 deck(portfolio-*, resume-*)과 이 파일만 둔다.
 `
+// Every decomposed (NFD) file or directory name under the workspace becomes composed (NFC): Claude's
+// Read/Edit tools normalize paths to NFC and cannot open the NFD name. Children go before their
+// directory; a name whose NFC form already exists is left as it is and reported, never overwritten.
+export function nfcNames(root) {
+  const renamed = [], conflicts = []
+  const walk = (dir) => {
+    let ents
+    try { ents = readdirSync(dir, { withFileTypes: true }) } catch { return }
+    for (const e of ents) {
+      if (e.name === '.git' || e.name === 'node_modules') continue
+      const p = join(dir, e.name)
+      if (e.isDirectory()) walk(p)
+      const nfc = e.name.normalize('NFC')
+      if (nfc === e.name) continue
+      const rel = relative(root, p)
+      if (readdirSync(dir).includes(nfc)) { conflicts.push(rel.normalize('NFC')); continue }
+      renameSync(p, join(dir, nfc))
+      renamed.push(rel.normalize('NFC'))
+    }
+  }
+  walk(root)
+  return { renamed, conflicts }
+}
+
 export function scaffold(root) {
   const created = []
+  const nfc = nfcNames(root)
   // a file under its old Korean name is renamed, never copied: one file, its content untouched
   const renamed = legacyFound(root).map(([to, from]) => { renameSync(at(root, from), join(root, to)); return { from, to } })
   const make = (rel, body) => {
@@ -488,7 +515,8 @@ export function scaffold(root) {
   for (const [name, body] of Object.entries(STYLE_TEMPLATES)) make(`style/${name}`, body)
   make(QUESTIONS, QUESTIONS_HEAD)
   const stale = staleRefs(root)
-  return { created, ...(renamed.length && { renamed }), ...(appended.length && { appended }), ...(filled.length && { filled }),
+  return { created, ...(nfc.renamed.length && { nfc_renamed: nfc.renamed }), ...(nfc.conflicts.length && { nfc_conflicts: nfc.conflicts }),
+    ...(renamed.length && { renamed }), ...(appended.length && { appended }), ...(filled.length && { filled }),
     ...(stale.length && { stale_refs: stale }) }
 }
 

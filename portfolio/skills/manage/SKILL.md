@@ -77,7 +77,7 @@ proposal (`answered_by`), and is the only wait. Everything else (wording, fixes 
 source, the snapshot) goes ahead on the proposal, reported under "기본값으로 정한 것". A round always builds:
 `sync`, `deck-builder build`, `verify-build`; render only when the user says.
 
-0. **Open, every session, unasked.** `scaffold` (renames old names, creates what is missing, never overwrites), then `layout` (its `warnings` and `scripts`: propose each post-build script's `deck.mdx`/resume line),
+0. **Open, every session, unasked.** `scaffold` (first on a macOS workspace: NFD names → NFC; renames old names, creates what is missing, never overwrites), then `layout` (its `warnings` and `scripts`: propose each post-build script's `deck.mdx`/resume line),
    `docs/확정사실.md`, `questions --read`, the "맞춰야 할 것" table. A stray root file goes to `_archive/` when the user agrees.
 1. **Collect.** New material → run `material` from the workspace root. Evidence order: `sources/` → the
    user's analysis notes they point to → the user. Search before asking; ask only what only the user can

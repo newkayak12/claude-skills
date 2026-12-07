@@ -883,7 +883,7 @@ test('settle CLI: no docs/확정사실.md keeps every finding and says the file 
 })
 
 // A workspace synced from macOS keeps Korean names decomposed (NFD); Linux matches bytes (card 140).
-test('NFD names: 확정사실 and 선정 are read, layout lists them present, scaffold does not write an NFC twin', () => {
+test('NFD names: 확정사실 and 선정 are read and layout lists them present', () => {
   const root = mkdtempSync(join(tmpdir(), 'manage-nfd-'))
   mkdirSync(join(root, 'docs')); mkdirSync(join(root, 'sources'))
   writeFileSync(join(root, 'docs', '확정사실.md'.normalize('NFD')), SETTLE_DOC + '\n- 응답 시간 2.7초\n')
@@ -894,9 +894,35 @@ test('NFD names: 확정사실 and 선정 are read, layout lists them present, sc
   assert.equal(selection(root).rows.length, 1)
   const l = layout(root)
   assert.ok(l.present.includes('docs/확정사실.md') && l.present.includes('sources/선정.md'))
-  assert.ok(!scaffold(root).created.includes('sources/선정.md'))
-  assert.deepEqual(readdirSync(join(root, 'sources')), ['선정.md'.normalize('NFD')])
   assert.equal(settledNote(root), undefined)
+})
+
+test('scaffold renames NFD names (files and dirs) to NFC, keeps content, creates no twin, is idempotent', () => {
+  const root = mkdtempSync(join(tmpdir(), 'manage-nfc-'))
+  const d = '글감'.normalize('NFD')
+  mkdirSync(join(root, 'sources')); mkdirSync(join(root, d))
+  writeFileSync(join(root, 'sources', '선정.md'.normalize('NFD')), '내 표')
+  writeFileSync(join(root, d, '메모.md'.normalize('NFD')), '메모')
+  const r = scaffold(root)
+  assert.deepEqual(r.nfc_renamed.sort(), ['글감', '글감/메모.md', 'sources/선정.md'].sort())
+  assert.equal(r.nfc_conflicts, undefined)
+  assert.ok(!r.created.includes('sources/선정.md'))
+  assert.deepEqual(readdirSync(join(root, 'sources')), ['선정.md'.normalize('NFC')])
+  assert.equal(readFileSync(join(root, 'sources', '선정.md'.normalize('NFC')), 'utf8'), '내 표')
+  assert.equal(readFileSync(join(root, '글감'.normalize('NFC'), '메모.md'.normalize('NFC')), 'utf8'), '메모')
+  assert.equal(scaffold(root).nfc_renamed, undefined)
+})
+
+test('scaffold never overwrites: an NFD name whose NFC form exists is left and reported', () => {
+  const root = mkdtempSync(join(tmpdir(), 'manage-nfc-conflict-'))
+  mkdirSync(join(root, 'sources'))
+  writeFileSync(join(root, 'sources', '선정.md'.normalize('NFD')), 'NFD본')
+  writeFileSync(join(root, 'sources', '선정.md'.normalize('NFC')), 'NFC본')
+  const r = scaffold(root)
+  assert.deepEqual(r.nfc_conflicts, ['sources/선정.md'])
+  assert.equal(r.nfc_renamed, undefined)
+  assert.equal(readFileSync(join(root, 'sources', '선정.md'.normalize('NFC')), 'utf8'), 'NFC본')
+  assert.equal(readFileSync(join(root, 'sources', '선정.md'.normalize('NFD')), 'utf8'), 'NFD본')
 })
 
 test('settledNote: a file with neither section is named; so is a missing one', () => {
