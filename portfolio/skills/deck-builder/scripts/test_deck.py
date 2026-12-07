@@ -2169,6 +2169,7 @@ def placing(tmp):
           "9pt and 12pt figures on one slide: a warning naming both: %s"
           % [l for l in out.splitlines() if "differs" in l])
     check("differs" not in two("30", "36"), "9pt and 10.8pt (under 2pt apart): no warning")
+    check("differs" not in two("30", "36.7"), "9pt and 11.01pt (2.01pt, printed 2.0): no warning")
 
     print("a picture frame over a filled text frame")
     pkg = deck.Package(tmp / "pl.pptx")

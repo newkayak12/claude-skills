@@ -4722,7 +4722,7 @@ def cmd_check(args):
         # between them (clean37 pp. 24, 25, 30) is a figure drawn for another size
         if len(fig_pts) > 1:
             lo, hi = min(fig_pts, key=lambda f: f[2]), max(fig_pts, key=lambda f: f[2])
-            if hi[2] - lo[2] > FIGURE_SPREAD_PT:
+            if round(hi[2] - lo[2], 1) > FIGURE_SPREAD_PT:
                 warns.append("line %d: %s — figure text differs by %.1fpt on one slide (%s ~%.1fpt, "
                              "%s ~%.1fpt; over %gpt) — redraw the smaller one for its frame so the "
                              "figures read at one size"
