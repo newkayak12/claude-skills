@@ -23,23 +23,6 @@ order under "teams plugin bugs".
 ### portfolio flow — own session (design: `_repo/docs/plans/2026-10-30-portfolio-flow.md`)
 
 
-196. **Pic slots written as a table row are checked; page lists joined by 과/와/및 are read**
-    - Why: 2026-12-07 card 194 verify (opus). A skeleton writing picture slots in a table row
-      (``| 그림 `pic1`·`pic2` | … |``, clean37 pages 6–9) is not read as `pic` slots by `slotsOf`, so a
-      deck that deletes that pic line is caught by neither verify-build nor sync (pre-existing).
-      whole-review reads "12쪽과 23쪽" as 12 only (fail-closed: the reopen is refused, not opened).
-    - Acceptance: table-row pic slots get the same presence check; the page separator class takes
-      `과|와|및`; test-manage counts.
-
-198. **An open `[확인 필요]` that reaches the deck as fact is listed; keep-render counts deck pages only**
-    - Why: 2026-12-07 clean38 run (opus judge). skeleton:214 has `[확인 필요: 결함 2건 중 둘째…]`,
-      deck.mdx:204 states it as fact; claims strips the marker first (`plain()`, manage.mjs:1770), so
-      nothing caught it. keep-render (manage.mjs:602, `/\.png$/`) counts `resume-p-*.png` as deck
-      pages: 검토.md got rows for pages 32/33 of a 31-page deck. principles.md:110-113 (one-person
-      project: no team/contribution) contradicts 확정사실 2026-11-04 (`BE N%` in every block).
-    - Acceptance: claims or verify-build lists a slot whose skeleton text holds an open `[확인 필요]`
-      while the deck carries its content (warning, not gate); keep-render filter `/^p-\d+\.png$/`;
-      principles.md Covers says a 확정사실 value wins; test-manage counts.
 
 199. **A figure earns its frame: title's promise on the figure, frame mostly filled, else a different archetype**
     - Why: same run. Readable (0 under 7.5pt, box-and-arrow 16/41 vs clean37 40/49) but about a third
