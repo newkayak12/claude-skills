@@ -12,8 +12,9 @@ Find, official sources first (operator site, city/tourism board, transit operato
 Rules:
 - Tag every value [확인] (official, dated), [미확인] (found, not confirmed), [추정] (estimated, say how).
 - Never invent a phone number, coordinates, price or time. Unknown stays empty with a note.
-- One value per field (one phone number; extras go in the note).
-- Every value lists its source URL and the date you checked it.
+- Unknown coordinates: write `lat` and `lng` as `null` explicitly; never omit them.
+- One value per field (`phone` is one number and nothing else; extras go in the note).
+- `facts`: one entry per field value preferred, `field` naming it, each with its source URL and the date you checked it.
 Return exactly this JSON, nothing else:
 { "id": "<slug>", "name_ko": "", "name_local": "", "lat": null, "lng": null,
   "hours": "", "closed_days": [], "closed_dates": [], "phone": "", "url": "",
@@ -26,24 +27,33 @@ Return exactly this JSON, nothing else:
 ```
 
 ## trip.json
-The minimal shape `scripts/trip.mjs check` reads. Other fields are kept and ignored.
+The trip data shape. `scripts/trip.mjs check` reads the stops and each day's `weather`; other fields are kept and ignored.
 ```json
-{ "days": [ { "stops": [ {
-  "id": "sample-museum", "name": "Sample Museum", "date": "2030-01-01",
-  "lat": 0.0, "lng": 0.0,
-  "closed_days": ["Mon"], "closed_dates": ["2030-01-02"],
-  "facts": [ { "src": "https://example.com/museum", "checked": "2029-12-01" } ]
-} ] } ],
+{ "home": { "name": "Sample Home", "lat": null, "lng": null,
+    "facts": [ { "field": "name", "value": "Sample Home", "src": "https://example.com/home", "checked": "2029-12-01" } ] },
+  "days": [ {
+    "weather": { "forecast": "clear", "sunset": "17:00", "src": "https://example.com/weather", "checked": "2029-12-28" },
+    "return": { "mode": "train", "line": "Sample Line", "last": "23:00", "fare": "",
+      "facts": [ { "field": "last", "value": "23:00", "src": "https://example.com/train", "checked": "2029-12-01" } ] },
+    "stops": [ {
+      "id": "sample-museum", "name": "Sample Museum", "date": "2030-01-01",
+      "lat": 0.0, "lng": 0.0, "phone": "",
+      "closed_days": ["Mon"], "closed_dates": ["2030-01-02"],
+      "facts": [ { "field": "closed_days", "value": "Mon", "src": "https://example.com/museum", "checked": "2029-12-01" } ]
+    } ] } ],
   "facilities": [ {
     "id": "sample-clinic", "kind": "clinic",
-    "lat": 0.0, "lng": 0.0,
+    "lat": 0.0, "lng": 0.0, "phone": "",
     "hours": "09:00-21:00", "closed_days": ["Sun"],
-    "facts": [ { "src": "https://example.com/clinic", "checked": "2029-12-01" } ]
+    "facts": [ { "field": "hours", "value": "09:00-21:00", "src": "https://example.com/clinic", "checked": "2029-12-01" } ]
   } ]
 }
 ```
 - Merging a brief result into a stop adds `date` (the visit date) and `name`.
-- `lat`, `lng`: numbers, not strings.
+- `lat`, `lng`: numbers, not strings, or both `null` when unknown (`check` lists the stop as `unconfirmed`, not a failure). Omitted or only one `null` fails.
+- Day `weather`: `forecast` or `normal`, plus `sunset`, `src`, `checked`. A day without it is listed `unconfirmed`.
+- `home` and the day's `return` leg are kept, not checked.
+- `phone` on a stop or facility: the venue's public number, alone. `privacy` hits a number anywhere else.
 - `closed_days`: array of `Mon` `Tue` `Wed` `Thu` `Fri` `Sat` `Sun` (any case; full names are rejected). Convert at merge.
 - `closed_dates`: array of `YYYY-MM-DD`. Both closure arrays may be omitted.
 - `facts`: at least one with a non-empty `src` and a `checked` date, on every stop.

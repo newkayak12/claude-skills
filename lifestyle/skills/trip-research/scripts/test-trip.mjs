@@ -31,7 +31,8 @@ const stop = (over = {}) => ({
   facts: [{ src: 'https://example.com/museum', checked: '2026-12-01' }],
   ...over,
 });
-const trip = (...stops) => file(JSON.stringify({ days: [{ stops }] }), `t${++n}.json`);
+const weather = { forecast: 'clear', sunset: '17:15', src: 'https://example.com/w', checked: '2026-12-01' };
+const trip = (...stops) => file(JSON.stringify({ days: [{ weather, stops }] }), `t${++n}.json`);
 
 const problem = (over, text) => {
   const r = run(['check', trip(stop(over))]);
@@ -85,15 +86,36 @@ test('check: clean file passes', () => {
 });
 
 test('check: day number and stop fallback label', () => {
-  const t = { days: [{ stops: [stop()] }, { stops: [stop({ id: undefined, lat: null })] }] };
-  assert.deepEqual(checkTrip(t), { stops: 2, problems: ['day 2 stop Fake Museum: no coordinates'] });
+  const t = { days: [{ weather, stops: [stop()] }, { weather, stops: [stop({ id: undefined, lat: undefined })] }] };
+  assert.deepEqual(checkTrip(t), { stops: 2, problems: ['day 2 stop Fake Museum: no coordinates'], unconfirmed: [] });
 });
 
 test('check: a newline in id or name cannot add an output line', () => {
   for (const over of [{ id: 'a\nday 9 stop z' }, { id: undefined, name: 'a\r\nday 9 stop z' }]) {
-    const { problems } = checkTrip({ days: [{ stops: [stop({ ...over, lat: null })] }] });
+    const { problems } = checkTrip({ days: [{ weather, stops: [stop({ ...over, lat: undefined })] }] });
     assert.deepEqual(problems, ['day 1 stop a day 9 stop z: no coordinates']);
+    const { unconfirmed } = checkTrip({ days: [{ weather, stops: [stop({ ...over, lat: null, lng: null })] }] });
+    assert.deepEqual(unconfirmed, ['day 1 stop a day 9 stop z: coordinates']);
   }
+});
+
+test('check: both coordinates null is unconfirmed and exits 0; one null is still a problem', () => {
+  const r = run(['check', trip(stop({ lat: null, lng: null }))]);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(r.stdout, 'unconfirmed: day 1 stop museum: coordinates\nok: 1 stops checked, 1 unconfirmed\n');
+  problem({ lat: null }, 'no coordinates');
+  problem({ lng: null }, 'no coordinates');
+});
+
+test('check: a day without a weather object is unconfirmed, next to any real problem', () => {
+  for (const bad of [undefined, null, 'sunny', []]) {
+    const r = run(['check', file(JSON.stringify({ days: [{ weather: bad, stops: [stop()] }] }), `w${++n}.json`)]);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.equal(r.stdout, 'unconfirmed: day 1: weather\nok: 1 stops checked, 1 unconfirmed\n');
+  }
+  const r = run(['check', file(JSON.stringify({ days: [{ stops: [stop({ facts: [] })] }] }), 'wp.json')]);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.equal(r.stdout, 'day 1 stop museum: no source with a checked date\nunconfirmed: day 1: weather\n');
 });
 
 test('check: unparsable JSON, missing file, wrong shape and usage errors exit 2', () => {
@@ -136,6 +158,91 @@ test('privacy: finds a phone number', () => {
     ['(000)', '000', '0000'].join(' '),
   ]) {
     assert.deepEqual(kinds(`call ${phone} today`), [`phone: ${phone}`]);
+  }
+});
+
+const venue = ['000', '0000', '0000'].join('-');
+const personal = ['000', '1111', '2222'].join('-');
+const venueTrip = () => ({
+  days: [{ weather, stops: [stop({ phone: venue })] }],
+  facilities: [{ id: 'clinic', phone: venue }],
+});
+const privacy = (text, name = `p${++n}.json`) => {
+  const path = file(text, name);
+  return { path, ...run(['privacy', path]) };
+};
+
+test('privacy: a venue phone on a stop or facility of a trip.json is not a hit', () => {
+  for (const indent of [0, 2]) {
+    const r = privacy(JSON.stringify(venueTrip(), null, indent));
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+  }
+});
+
+test('privacy: a number under any other key is a hit, the venue phones still excused', () => {
+  for (const [number, add] of [
+    [personal, (t) => { t.home = { phone: personal }; }],
+    [venue, (t) => { t.home = { phone: venue }; }],
+    [venue, (t) => { t.phone = venue; }],
+    [venue, (t) => { t.travellers = [{ phone: venue }]; }],
+    [venue, (t) => { t.days[0].phone = venue; }],
+    [venue, (t) => { t.days[0].return = { phone: venue }; }],
+    [venue, (t) => { t.days[0].stops[0].contact = { phone: venue }; }],
+    [venue, (t) => { t.days[0].stops[0].emergency_phone = venue; }],
+    [venue, (t) => { t.days[0].stops[0].note = `call ${venue}`; }],
+  ]) {
+    const t = venueTrip();
+    add(t);
+    const r = privacy(JSON.stringify(t));
+    assert.equal(r.status, 1, `${add}\n${r.stdout}${r.stderr}`);
+    assert.equal(r.stdout, `${r.path}:1: phone: ${number}\n`, String(add));
+  }
+});
+
+test('privacy: excusing the phone field never excuses the rest of its line', () => {
+  const pretty = JSON.stringify(venueTrip(), null, 2);
+  const pair = `"phone": "${venue}"`;
+  const r = privacy(pretty.replace(pair, `${pair}, "note": "call ${personal}"`));
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  const line = pretty.split('\n').findIndex((l) => l.includes(pair)) + 1;
+  assert.equal(r.stdout, `${r.path}:${line}: phone: ${personal}\n`);
+});
+
+test('privacy: a phone field holding more than one number as its whole value excuses none', () => {
+  const t = venueTrip();
+  t.days[0].stops[0].phone = `${venue} / ${personal}`;
+  t.facilities[0].phone = `call ${personal}`;
+  const r = privacy(JSON.stringify(t));
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  const hit = (number) => `${r.path}:1: phone: ${number}\n`;
+  assert.equal(r.stdout, hit(venue) + hit(personal) + hit(personal));
+});
+
+test('privacy: whitespace around a venue phone value is still the whole value', () => {
+  const t = venueTrip();
+  t.days[0].stops[0].phone = ` ${venue} `;
+  const r = privacy(JSON.stringify(t));
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+});
+
+test('privacy: a phone value shadowed by a repeated key is a hit', () => {
+  for (const last of ['""', 'null']) {
+    const r = privacy(`{"days":[{"stops":[{"phone":"${personal}","phone":${last}}]}]}`);
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.equal(r.stdout, `${r.path}:1: phone: ${personal}\n`);
+  }
+});
+
+test('privacy: a venue-looking phone outside a parsable trip.json is a hit', () => {
+  for (const [text, name] of [
+    [`"phone": "${venue}"`, 'phone.md'],
+    [JSON.stringify(venueTrip()), 'trip.txt'],
+    [JSON.stringify({ facilities: [{ phone: venue }] }), 'nodays.json'],
+    [`{ "days": [ { "stops": [ { "phone": "${venue}" } ] } ], `, 'broken.json'],
+  ]) {
+    const r = privacy(text, `outside/${name}`);
+    assert.equal(r.status, 1, name + r.stdout + r.stderr);
+    assert.match(r.stdout, /: phone: /, name);
   }
 });
 

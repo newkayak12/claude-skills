@@ -24,7 +24,7 @@ Throughout: no fact without a source and check date (unconfirmed is written as u
 - Never add infrastructure (server, database, hosting) unasked.
 
 ### 1. Skeleton from the person's input
-- Resolve map links to name + coordinates; ask about any you cannot.
+- Resolve map links, or place names by search (official page first), to name + coordinates; links are preferred. Ask about any you cannot; unknown coordinates stay `null`.
 - Their stated times override researched ones; booked times are fixed anchors.
 - Start and end at the front door: home ↔ airport/station legs (from the stop nearest home), first departure, return; map and facility coverage include the home area.
 - If research contradicts a booking, ask for place, time and course; never replace it with a guess.
@@ -48,8 +48,8 @@ Booking numbers, seats, guest names, passport data and e-tickets live only in th
 Back up before every bulk change (dedupe, import, name matching) and diff after.
 
 ### 7. Close
-1. Run the kit's checks, or `node <skill>/scripts/trip.mjs check <trip.json>` (coordinates, sources, closures); fix or flag every line.
-2. Before any commit or share: `node <skill>/scripts/trip.mjs privacy <paths to be shared>`. Review each hit; it does not find names or passport data, so read for those.
+1. Run the kit's checks, or `node <skill>/scripts/trip.mjs check <trip.json>` (coordinates, sources, closures); fix or flag every line. The script's `unconfirmed:` lines are only `null` coordinates and days without `weather`; it does not list unsourced or 미확인 values.
+2. Before any commit or share: `node <skill>/scripts/trip.mjs privacy <paths to be shared>`. Review each hit; it does not find names or passport data, so read for those. A venue number is not a hit only when it is the whole value of `days[].stops[].phone` or `facilities[].phone` in a trip `.json`.
 3. Refresh weather and risks about 3 days before departure.
 
 ## Output Template
@@ -63,6 +63,8 @@ Back up before every bulk change (dedupe, import, name matching) and diff after.
 다음: <what the person does next>
 ```
 Plain words; always say which status applies.
+- `출처 <n>`: number of distinct source URLs.
+- 조사 완료: researched. 빌드 됨: the kit built it. 확인 됨: every stop's hours and closures tagged 확인. 사용자 결정 대기: a ⚑ choice is open.
 
 ## What Claude Does / What You Do
 | Claude | You |

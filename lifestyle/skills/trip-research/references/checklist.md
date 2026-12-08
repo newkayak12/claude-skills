@@ -12,10 +12,10 @@
 - [ ] Stop order works with opening hours and anchors
 - [ ] Travel time and backtracking reasonable; not three meals in one evening
 - [ ] Every fixed-departure transfer has an ordered fallback table
-- [ ] Weather (forecast ≤16 days, else 10-year normal), sunset, clothing
+- [ ] Weather (forecast ≤16 days, else 10-year normal) and sunset in the day's `weather`; clothing; return leg in its `return`
 - [ ] Alerts: one per risk, collapsible, none that repeat an issue
 ## Trip-wide
-- [ ] Home ↔ airport/station legs at both ends, from the stop nearest home
+- [ ] Home ↔ airport/station legs at both ends, from the stop nearest home (`home` filled)
 - [ ] Emergency numbers checked against official pages; consulate/embassy if abroad
 - [ ] Scams, natural hazards (official status links), lost property, medical (night clinics, language hotline), insurance
 - [ ] Tax refund / departure tax rules with effective date; cash vs card

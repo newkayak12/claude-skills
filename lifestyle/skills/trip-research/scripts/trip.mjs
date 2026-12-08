@@ -16,7 +16,8 @@ function weekdayOf(date) {
 
 function checkStop(stop) {
   const problems = [];
-  if (!Number.isFinite(stop?.lat) || !Number.isFinite(stop?.lng)) problems.push('no coordinates');
+  const unknown = stop?.lat === null && stop?.lng === null;
+  if (!unknown && (!Number.isFinite(stop?.lat) || !Number.isFinite(stop?.lng))) problems.push('no coordinates');
   const sourced = (f) => typeof f?.src === 'string' && f.src.trim() !== '' && weekdayOf(f.checked) !== null;
   if (!Array.isArray(stop?.facts) || !stop.facts.some(sourced)) problems.push('no source with a checked date');
   const weekday = weekdayOf(stop?.date);
@@ -37,21 +38,27 @@ function checkStop(stop) {
   return problems;
 }
 
+const isTrip = (trip) => Array.isArray(trip?.days) && trip.days.every((d) => Array.isArray(d?.stops));
+
 export function checkTrip(trip) {
-  if (!Array.isArray(trip?.days) || !trip.days.every((d) => Array.isArray(d?.stops))) {
-    throw new Error('expected { "days": [ { "stops": [...] } ] }');
-  }
+  if (!isTrip(trip)) throw new Error('expected { "days": [ { "stops": [...] } ] }');
   let stops = 0;
   const problems = [];
+  const unconfirmed = [];
   trip.days.forEach((day, d) => {
+    const { weather } = day;
+    if (typeof weather !== 'object' || weather === null || Array.isArray(weather)) {
+      unconfirmed.push(`day ${d + 1}: weather`);
+    }
     day.stops.forEach((stop, s) => {
       stops += 1;
       const label = String(stop?.id || stop?.name || `#${s + 1}`).replace(/\s+/g, ' ');
       for (const p of checkStop(stop)) problems.push(`day ${d + 1} stop ${label}: ${p}`);
+      if (stop?.lat === null && stop?.lng === null) unconfirmed.push(`day ${d + 1} stop ${label}: coordinates`);
     });
   });
   if (stops === 0) throw new Error('no stops to check');
-  return { stops, problems };
+  return { stops, problems, unconfirmed };
 }
 
 const OCTET = String.raw`\.(?:25[0-5]|2[0-4]\d|1?\d?\d)`;
@@ -79,8 +86,44 @@ function isPriceOrPathNumber({ 0: code, index, input }) {
     || /https?:\/\/[^\s?#]*\/$/.test(before);
 }
 
-export function scanLine(line) {
-  const hits = PATTERNS.flatMap(([kind, re]) => [...line.matchAll(re)].map((m) => ({ kind, match: m[0] })));
+// A venue's number is public only in these two fields, so they are found by path, never by value.
+const VENUE_PHONE_PATHS = new Set(['["days",0,"stops",0,"phone"]', '["facilities",0,"phone"]']);
+
+// [start, end) offsets of those fields' string values; none unless the text parses as a trip.
+function venuePhoneSpans(text) {
+  try {
+    if (!isTrip(JSON.parse(text))) return [];
+  } catch {
+    return [];
+  }
+  const open = []; // one path segment per open container: 0 in an array, the latest key in an object
+  const starts = []; // the offset of each open container
+  const spans = new Map(); // by object, so a repeated "phone" key drops the earlier value as JSON.parse does
+  for (const { 0: token, index } of text.matchAll(/"(?:[^"\\]|\\.)*"|[[\]{}]/g)) {
+    const end = index + token.length;
+    if (token === '[' || token === '{') {
+      open.push(token === '[' ? 0 : '');
+      starts.push(index);
+    } else if (token === ']' || token === '}') {
+      open.pop();
+      starts.pop();
+    } else if (/^\s*:/.test(text.slice(end))) {
+      open[open.length - 1] = JSON.parse(token);
+      if (open.at(-1) === 'phone') spans.delete(starts.at(-1));
+    } else if (VENUE_PHONE_PATHS.has(JSON.stringify(open))) spans.set(starts.at(-1), [index, end]);
+  }
+  return [...spans.values()];
+}
+
+export function scanLine(line, venueSpans = []) {
+  // Excused only when the match is the whole quoted value, so a second number in the field stays a hit.
+  const venue = (m) => venueSpans.some(([start, end]) => {
+    const after = m.index + m[0].length;
+    return m.index > start && after < end && !line.slice(start + 1, m.index).trim() && !line.slice(after, end - 1).trim();
+  });
+  const hits = PATTERNS.flatMap(([kind, re]) => [...line.matchAll(re)]
+    .filter((m) => kind !== 'phone' || !venue(m))
+    .map((m) => ({ kind, match: m[0] })));
   const codes = new Set();
   for (const keyword of line.matchAll(BOOKING_KEYWORD)) {
     const start = keyword.index + keyword[0].length;
@@ -110,8 +153,12 @@ export function scanPaths(paths) {
       const text = readFileSync(file, 'utf8');
       if (text.includes('\0')) continue;
       files += 1;
+      const venueSpans = file.endsWith('.json') ? venuePhoneSpans(text) : [];
+      let offset = 0;
       text.split('\n').forEach((line, i) => {
-        for (const h of scanLine(line)) hits.push(`${file}:${i + 1}: ${h.kind}: ${h.match}`);
+        const inLine = venueSpans.map(([start, end]) => [start - offset, end - offset]);
+        for (const h of scanLine(line, inLine)) hits.push(`${file}:${i + 1}: ${h.kind}: ${h.match}`);
+        offset += line.length + 1;
       });
     }
   }
@@ -121,10 +168,12 @@ export function scanPaths(paths) {
 function main([command, ...args]) {
   let found;
   let clean;
+  let notes = [];
   if (command === 'check' && args.length === 1) {
-    const { stops, problems } = checkTrip(JSON.parse(readFileSync(args[0], 'utf8')));
+    const { stops, problems, unconfirmed } = checkTrip(JSON.parse(readFileSync(args[0], 'utf8')));
     found = problems;
-    clean = `ok: ${stops} stops checked`;
+    notes = unconfirmed.map((u) => `unconfirmed: ${u}`);
+    clean = `ok: ${stops} stops checked${notes.length ? `, ${notes.length} unconfirmed` : ''}`;
   } else if (command === 'privacy' && args.length > 0) {
     const { files, hits } = scanPaths(args);
     found = hits;
@@ -132,7 +181,7 @@ function main([command, ...args]) {
   } else {
     throw new Error('usage: trip.mjs check <trip.json> | trip.mjs privacy <path...>');
   }
-  console.log(found.length ? found.join('\n') : clean);
+  console.log((found.length ? [...found, ...notes] : [...notes, clean]).join('\n'));
   return found.length ? 1 : 0;
 }
 
