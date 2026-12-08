@@ -88,6 +88,41 @@ toasts).
 
 ### session plugin
 
+### develop plugin
+
+202. **develop role skills are current (late 2026) and do not collide**
+    - Why: 2026-12-08 user: "developer에서 persona들 있지? java specialist이런애들 메인테이닝 한 번 하자
+      지금도 유효한지". Opus audits of 11 role skills (read-only; versions from model knowledge, to be
+      checked against official notes). Fix: spring-boot-engineer (Boot 4 / Framework 7 / Jackson 3,
+      `@MockBean` removed; widen to Java without Spring — JDK 21/25, virtual threads, Gradle/Maven —
+      user chose widening over a new skill); frontend-developer (Next.js 16 proxy/Turbopack/'use cache',
+      Tailwind v4 `@theme`, React 19 `useActionState`/ref-as-prop, metadata block); database-optimizer
+      (scenarios are SQL rewrites against its own "Not for"; MySQL 8.0 EOL → 8.4 LTS); sql-pro (no trigger
+      phrases; index design only at query level); sre-engineer (tracing promised with no content;
+      references/incidents.md duplicates incident-response-playbook); chaos-engineer (Chaos Monkey →
+      Chaos Mesh/Litmus/AWS FIS/Azure Chaos Studio); test-master (JUnit 5/6, tdd-cycle.md duplicates
+      test-driven-development, Reference Guide placement); architecture-designer ("ADR 써줘" collides
+      with write:adr, "design this system" with architecture-workflow). One-liners: kotlin-specialist
+      (AGP 9 KMP plugin), cli-developer (typer floor). testing-workflow `## Steps` → `## Process`.
+      Keep: security-auditor (OWASP 2025).
+    - Acceptance: each version claim checked against an official source cited in the Sprint report;
+      edits per skill as listed; changed trigger phrases routing-probed; validate_plugins, check-copies,
+      check-skeleton (testing-workflow no longer listed) with counts.
+
+### lifestyle plugin
+
+203. **trip-research works on a real request: coordinates, home/weather/return slots, venue phones**
+    - Why: 2026-12-08 real run (Seoul, 2027-03-15, 3 stops): the brief says never invent coordinates
+      but `check` requires numeric lat/lng; trip.json has no slot for home, weather/sunset or the return
+      leg; `privacy` flags public venue phones, so any trip exits 1; "이 링크들로 일정 짜줘" with no links
+      is not covered; `facts` one per stop vs "every value lists its source"; Output Template's
+      "출처 n" and "확인 됨" undefined. User chose to fix these with the skill.
+    - Acceptance: `lat`/`lng` may be null with a `coords: unconfirmed` mark and `check` reports it as
+      unconfirmed, not invalid; trip.json shape has `home`, per-day `weather`/`sunset`, a return leg;
+      `privacy` skips phone numbers on a stop's own `phone` field (venue) and keeps them elsewhere;
+      SKILL step 1 says names without links are resolved by search; Output Template terms defined;
+      test-trip.mjs counts; one rerun of the Seoul request ends `check` ok and `privacy` exit 0.
+
 ### Repo and rules
 
 ### Subagents and parallel runs — use and clean up (user, 2026-10-17)
