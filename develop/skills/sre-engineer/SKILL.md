@@ -95,7 +95,7 @@ Gaps: [확인 필요: ○○] ...
 | SLO/SLI and budgets | `references/slo-and-budgets.md` | Defining SLOs, error budgets, burn rates, policy, worked examples |
 | Monitoring | `references/monitoring-alerting.md` | Four signals, what to page on, runbooks, dashboards, telemetry rules |
 | Toil and capacity | `references/toil-and-capacity.md` | Toil reduction, forecasting growth, scaling decisions |
-| Incidents | `references/incidents.md` | Postmortems, severity, resilience drills |
+| Incidents | `references/incidents.md` | Pointer to `develop:incident-response-playbook` |
 
 Runbook format for alerts: `develop:incident-response-playbook`; a short skeleton is in `references/monitoring-alerting.md`.
 

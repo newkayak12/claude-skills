@@ -4,7 +4,7 @@ Reach for a full TUI only when the user must navigate, filter, or watch live sta
 
 ## Bubble Tea model
 
-The Elm-style loop has three methods (Bubble Tea v1 API):
+The Elm-style loop has three methods (Bubble Tea v1 API; v2 is stable at `charm.land/bubbletea/v2`, so check its API before using it for new code):
 
 ```go
 type picker struct {

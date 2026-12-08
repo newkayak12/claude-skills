@@ -4,8 +4,8 @@
 
 | Need | Fits |
 |---|---|
-| Random instance termination in a cloud fleet | Chaos Monkey, or a small script against the cloud API |
-| Managed, audited fault injection with stop conditions | cloud-provider fault service or a commercial platform such as Gremlin |
+| Random instance termination in a cloud fleet | AWS FIS, Azure Chaos Studio, or a small script against the cloud API (Chaos Monkey is Spinnaker-bound, not a default) |
+| Managed, audited fault injection with stop conditions | AWS FIS, Azure Chaos Studio, or a commercial platform such as Gremlin |
 | Kubernetes-native faults as manifests | Litmus, Chaos Mesh |
 | Per-connection network faults for a test | Toxiproxy |
 | Host-level resource stress | stress-ng, tc netem |

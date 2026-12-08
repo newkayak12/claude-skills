@@ -1,16 +1,14 @@
 ---
 name: sql-pro
 description: >-
-  Use when someone needs help writing or rewriting SQL — authoring complex
-  joins, CTEs, window functions, or recursive queries — or designing a schema
-  from scratch, normalizing an existing one, or migrating queries between
-  database dialects.
+  Use when writing or rewriting SQL (joins, recursive queries), designing or normalizing schemas, or porting dialects.
+  Triggers: "SQL 작성", "SQL 재작성", "재귀 쿼리", "rewrite this SQL", "CTE", "window function", "스키마 설계", "dialect migration".
 scenarios:
-  - "Rewrite this slow SQL query that's doing full table scans on a 50M row table"
   - "Help me write a complex analytics query with CTEs, window functions, and aggregations"
-  - "Our report query takes 5 minutes — optimize it with proper indexing strategy"
-  - "풀 테이블 스캔을 하는 느린 쿼리를 최적화해줘"
+  - "Design and normalize a schema for our order data"
+  - "Port these MySQL queries to PostgreSQL"
   - "윈도우 함수와 CTE를 활용한 복잡한 분석 쿼리를 작성해줘"
+  - "상관 서브쿼리를 조인으로 다시 작성해줘"
 compatibility:
   recommended: []
   optional:
@@ -22,7 +20,7 @@ license: MIT
 metadata:
   version: "1.1.0"
   role: specialist
-  triggers: SQL tuning, slow query, schema design, PostgreSQL, MySQL, SQL Server, Oracle, window functions, CTE, EXPLAIN plan, index design
+  triggers: SQL writing, SQL rewrite, schema design, PostgreSQL, MySQL, SQL Server, Oracle, window functions, CTE, EXPLAIN plan, query-level index design
   scope: implementation
   domain: language
   related-skills: database-optimizer, connection-pool-tuner, spring-boot-engineer
@@ -50,7 +48,7 @@ Writes and rewrites SQL, designs schemas, and ports queries between dialects, ju
 
 1. **Context.** Read schema, indexes, and the query; confirm engine and version. Read the repo before asking.
 2. **Design.** Shape the query as set operations: CTEs, window functions, correct join types.
-3. **Plan.** Read the `EXPLAIN` first, then optimize: covering indexes, early filters, no big sequential scans.
+3. **Plan.** Read the `EXPLAIN` first, then optimize: query-level indexes only (covering, for this query), early filters, no big sequential scans.
 4. **Verify.** Re-run `EXPLAIN ANALYZE`; compare to the baseline. Stop when the user's latency target is met (absent:
    `[확인 필요: target latency]`) or after 3 rounds with no improvement, and report the best plan with the remaining bottleneck.
 5. **Document.** Index rationale, engine caveats, minimum version. Before sending, recount the tally against the

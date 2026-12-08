@@ -1,14 +1,15 @@
 ---
 name: spring-boot-engineer
 description: >-
-  Use when building or extending a Spring Boot 3.x Java backend — REST, Spring Security, JPA, WebFlux, Actuator.
-  Triggers on: "Spring Boot API", "스프링 시큐리티 설정", "JPA 연동". Not for service decomposition or query tuning.
+  Use when building or extending Spring Boot 3.x/4.x or plain Java (JDK 21/25, virtual threads, Gradle/Maven): REST,
+  Security, JPA, WebFlux, Actuator. Triggers: "Spring Boot API", "스프링 시큐리티 설정", "JPA 연동". Not for service decomposition or query tuning.
 scenarios:
   - "Build a REST API with Spring Boot including security, JPA, and error handling"
-  - "Help me configure Spring Security for JWT-based authentication"
-  - "Add caching, transaction management, and validation to our Spring Boot service"
+  - "Configure Spring Security for JWT authentication and add caching, transaction management, and validation to our Spring Boot service"
+  - "Use virtual threads in our plain Java service and fix its Gradle build"
   - "Spring Boot로 REST API를 만들어줘 — 시큐리티와 JPA 포함"
   - "JWT 인증을 위한 Spring Security 설정을 도와줘"
+  - "스프링 없는 자바 프로젝트의 Maven 멀티모듈 빌드를 잡아줘"
 compatibility:
   recommended: []
   optional:
@@ -22,8 +23,8 @@ metadata:
   output-format: code
   scope: implementation
   role: specialist
-  triggers: Spring Boot, Spring Security, Spring Data JPA, Spring Cloud, WebFlux, Java REST API, Actuator
-  related-skills: database-optimizer, architecture-designer, transaction-boundary-reviewer, kotlin-specialist
+  triggers: Spring Boot, Spring Security, Spring Data JPA, Spring Cloud, WebFlux, Java REST API, Actuator, plain Java, JDK, virtual threads, Gradle, Maven
+  related-skills: database-optimizer, architecture-designer, transaction-boundary-reviewer, kotlin-specialist, circuit-breaker-tuner
   version: "1.1.0"
 ---
 
@@ -40,6 +41,10 @@ metadata:
   transaction starts. Put the boundary on a public method of a separate bean.
 - NEVER use Boot 2.x idioms (`WebSecurityConfigurerAdapter`, `antMatchers`, `javax.*`): they were removed or moved in
   Spring Security 6 and Boot 3, so the code does not compile.
+- On Boot 4 (Spring Framework 7, Security 7, Jakarta EE 11; Java 17 minimum, 25 recommended), NEVER carry these over:
+  - Jackson is 3 (`tools.jackson.*`); annotations stay `com.fasterxml.jackson.annotation`. Jackson 2 only through the
+    deprecated `spring-boot-jackson2`.
+  - `@MockBean`/`@SpyBean` are removed: use `@MockitoBean`/`@MockitoSpyBean`.
 - Missing facts (Boot and Java version, database, token issuer, who may call what) are read from `pom.xml` /
   `build.gradle` / `application*.yml` first; the rest is `[확인 필요: ○○]`. Never invent an issuer URI, a secret or a
   role name, and never commit a secret.
@@ -53,6 +58,9 @@ metadata:
 Kotlin idioms (`develop:kotlin-specialist`), or an exploit audit (`develop:security-auditor`).
 
 ## Process
+
+Plain Java (no Spring): follow `references/java.md` instead of steps 1-7, the Output Template and
+`references/testing.md`. Of the mandates, only the build-and-test run and the missing-facts/secrets rule apply.
 
 1. **Analyze** — read the build file and config; pin API contracts, data model, security needs; list `[확인 필요]`.
 2. **Design** — persistence, remote-call and security approach in a few lines; get agreement before writing code.
@@ -100,6 +108,7 @@ Build: <command> → <pass>/<total> | not run: <command>
 | Authentication and authorization | `references/security.md` | Filter chain, resource server, method rules |
 | Distributed deployment | `references/cloud.md` | Config, discovery, gateway, resilience, probes, packaging |
 | Tests | `references/testing.md` | Slices, Testcontainers, security tests |
+| Plain Java, builds | `references/java.md` | Virtual threads, scoped values, Gradle/Maven |
 
 ## Related Skills
 
@@ -108,3 +117,4 @@ Build: <command> → <pass>/<total> | not run: <command>
 - `develop:transaction-boundary-reviewer` — `@Transactional` boundary analysis
 - `develop:kotlin-specialist` — Kotlin-idiomatic Spring services
 - `develop:security-auditor` — exploitability audit of the finished service
+- `develop:circuit-breaker-tuner` — breaker, bulkhead and fallback settings for a slow downstream

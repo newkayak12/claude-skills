@@ -40,7 +40,7 @@ class PricingServiceTest {
 @WebMvcTest(TicketController.class)
 class TicketControllerTest {
     @Autowired MockMvc mvc;
-    @MockitoBean TicketService tickets;      // Boot 3.4+; earlier versions: @MockBean
+    @MockitoBean TicketService tickets;      // Boot 3.4+; @MockBean/@SpyBean are removed in Boot 4
 
     @Test
     void rejectsEmptyItems() throws Exception {
@@ -103,6 +103,7 @@ class InvoiceRepositoryTest {
 ```java
 @Testcontainers
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
+@AutoConfigureTestRestTemplate             // Boot 4; leave out on Boot 3
 class TicketJourneyTest {
     @Container
     @ServiceConnection
@@ -117,6 +118,24 @@ class TicketJourneyTest {
 
         var fetched = http.getForEntity(created.getHeaders().getLocation(), TicketResponse.class);
         assertThat(fetched.getBody().status()).isEqualTo("OPEN");
+    }
+}
+```
+
+On Boot 4, `TestRestTemplate` needs `@AutoConfigureTestRestTemplate` and the `spring-boot-resttestclient` test dependency. Boot 4 also adds `RestTestClient`, enabled with `@AutoConfigureRestTestClient`:
+
+```java
+@SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
+@AutoConfigureRestTestClient
+class TicketReadTest {
+    @Autowired RestTestClient client;
+
+    @Test
+    void fetchesTicket() {
+        client.get().uri("/v1/tickets/{id}", 7)
+            .exchange()
+            .expectStatus().isOk()
+            .expectBody().jsonPath("$.status").isEqualTo("OPEN");
     }
 }
 ```

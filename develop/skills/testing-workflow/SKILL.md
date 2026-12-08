@@ -40,7 +40,7 @@ compatibility:
 
 **Not for** one test on already-covered code, consistent (non-flaky) failures — those are bugs (`bug-diagnoser`) — or a one-off unit test request (`test-master`).
 
-## Steps
+## Process
 
 ```
 [1] test-driven-development → [2] test-master → [3] flaky-test-analyzer

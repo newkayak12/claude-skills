@@ -2,7 +2,7 @@
 
 A unit test exercises one class's decisions with every collaborator that crosses a process boundary replaced. It should run in milliseconds and need no Spring context.
 
-## Shape of a test (Kotlin, JUnit 5, MockK)
+## Shape of a test (Kotlin, JUnit 5/6 (Jupiter API), MockK)
 
 ```kotlin
 class InvoiceServiceTest {

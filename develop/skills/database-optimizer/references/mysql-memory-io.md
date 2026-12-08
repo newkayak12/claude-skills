@@ -1,6 +1,6 @@
 # MySQL / InnoDB: Memory, I/O, Partitioning and Replication
 
-Applies to MySQL 8.0 (notes where MariaDB or 5.7 differ are omitted). Managed services expose these through parameter groups.
+Applies to MySQL 8.4 LTS / 9.7 LTS; 8.0 reached EOL in April 2026 (notes where MariaDB or 5.7 differ are omitted). Managed services expose these through parameter groups.
 
 ## Memory
 

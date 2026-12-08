@@ -4,11 +4,10 @@ description: >-
   Use when DB slowness is server-side, not query text. Triggers on: "락 경합", "VACUUM 밀림", "shared_buffers 튜닝", "파티셔닝
   설계", "lock contention", "stale statistics", "InnoDB buffer pool". Not for SQL rewrites or pool sizing.
 scenarios:
-  - "Our database queries are slow and we're hitting performance bottlenecks"
-  - "Help me optimize this SQL query that takes 30 seconds on a 10M row table"
-  - "Need to scale our PostgreSQL database — it can't handle current load"
-  - "DB 쿼리가 너무 느려서 서비스 응답시간이 30초야"
-  - "PostgreSQL 성능 최적화 방법을 알려줘"
+  - "VACUUM can't keep up and the table bloats"
+  - "InnoDB buffer pool hit rate is low"
+  - "락 대기 때문에 업데이트가 멈춰"
+  - "shared_buffers랑 work_mem을 서버에 맞게 잡아줘"
 compatibility:
   recommended:
     - think-tool

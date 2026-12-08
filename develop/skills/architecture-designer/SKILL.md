@@ -1,18 +1,18 @@
 ---
 name: architecture-designer
 description: >-
-  Use when designing or documenting system architecture — topology, trade-offs,
-  ADRs, database choice ("시스템 아키텍처 설계해줘", "ADR 써줘", "design this system").
+  Use when designing or documenting system architecture: topology, trade-offs, ADRs, DB choice ("시스템 아키텍처 설계해줘",
+  "design this system"). Not for: a single standalone ADR (write:adr), the whole domain-to-docs process (develop:architecture-workflow).
 license: MIT
 metadata:
   version: "1.3.0"
 scenarios:
   - "design a system architecture for this product"
   - "should we use microservices or a monolith?"
-  - "write an ADR for this technology choice"
+  - "design the topology and datastores for a new service"
   - "시스템 아키텍처 설계해줘"
   - "마이크로서비스 vs 모놀리스 어떻게 선택해?"
-  - "이 아키텍처 결정에 대한 ADR 써줘"
+  - "새 서비스의 구성과 데이터베이스 선택을 설계해줘"
 compatibility:
   recommended:
     - think-tool
@@ -40,10 +40,10 @@ names its forcing constraint, every key decision has an ADR, and the closing tal
 
 Shapes system topology, weighs each choice against the constraints that force it, and records why.
 
-**Not for** layering inside one deployable (`develop:clean-architecture`); bounded contexts and aggregates
-(`develop:domain-driven-design`); checking whether existing service cuts hold (`develop:service-boundary-validator`);
-reviewing shallow modules in code that exists (`develop:architecture-review`); implementation code
-(`develop:spring-boot-engineer`, `develop:kotlin-specialist`).
+**Not for** a single standalone ADR (`write:adr`); the whole domain-to-docs process (`develop:architecture-workflow`);
+layering inside one deployable (`develop:clean-architecture`); bounded contexts and aggregates (`develop:domain-driven-design`);
+checking whether existing service cuts hold (`develop:service-boundary-validator`); reviewing shallow modules in code that
+exists (`develop:architecture-review`); implementation code (`develop:spring-boot-engineer`, `develop:kotlin-specialist`).
 
 ## Process
 

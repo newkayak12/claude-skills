@@ -22,7 +22,7 @@ plugins {
     kotlin("plugin.serialization")
     id("com.android.library")
 }
-// Newer AGP versions offer com.android.kotlin.multiplatform.library for KMP modules; prefer it when available.
+// com.android.library above is the pre-AGP-9 form. AGP 9 requires com.android.kotlin.multiplatform.library for KMP library modules.
 
 kotlin {
     androidTarget()

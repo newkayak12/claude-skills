@@ -58,7 +58,7 @@ public record TicketResponse(long id, String status, Instant openedAt) {
 }
 ```
 
-Jakarta Validation lives in `jakarta.validation.constraints` in Boot 3. `@Valid` on a nested element cascades into it.
+Jakarta Validation lives in `jakarta.validation.constraints` in Boot 3+. `@Valid` on a nested element cascades into it.
 
 ## Validation
 

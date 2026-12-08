@@ -60,7 +60,7 @@ The gateway is WebFlux-based, so it cannot share a module with a servlet MVC app
 
 ## Resilience
 
-Remote calls fail slowly before they fail loudly. Bound them with Resilience4j through `resilience4j-spring-boot3`:
+Remote calls fail slowly before they fail loudly. Bound them with Resilience4j through `resilience4j-spring-boot3` (Boot 3) or `resilience4j-spring-boot4` (Boot 4; 2.4.0). Spring Framework 7 also has built-in `@Retryable` and `@ConcurrencyLimit`, switched on with `@EnableResilientMethods`; use those when retry or a concurrency cap is all you need, and Resilience4j for circuit breaking:
 
 ```java
 @Service

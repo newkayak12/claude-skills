@@ -90,3 +90,19 @@ Findings: 1 Critical, 0 High, 2 Medium, 1 Low
 - `develop:scenario-director` — multi-step HTTP scenario specs + catalog
 - `develop:flaky-test-analyzer` — intermittent failures
 - `develop:clean-code` — test code quality and readability
+
+## Reference Guide
+
+| Subject | File | Open When |
+|---|---|---|
+| Unit | `references/unit-testing.md` | JUnit/MockK idioms, doubles, parametrized boundaries |
+| Integration | `references/integration-testing.md` | Spring slices, Testcontainers |
+| E2E | `references/e2e-testing.md` | Picking journeys; stable browser tests |
+| Load | `references/performance-testing.md` | k6 load, stress, spike, soak |
+| Security | `references/security-testing.md` | Auth and input-validation checklist |
+| Reporting | `references/test-reports.md` | Report layout, finding, severity |
+| QA practice | `references/qa-methodology.md` | Plans, design techniques, defects, gates |
+| Automation | `references/automation.md` | Structure, CI layout |
+| Test-first | `references/tdd-cycle.md` | Pointer to `develop:test-driven-development` |
+| Smells | `references/test-smells.md` | Mock misuse, brittle or hollow tests |
+| Case spec | `references/case-spec.md` | Reference mode file shape |

@@ -98,7 +98,7 @@ Let domain errors derive from one base class and translate them to a message plu
 name = "deployctl"
 version = "0.3.0"
 requires-python = ">=3.11"
-dependencies = ["typer>=0.9"]
+dependencies = ["typer"]
 
 [project.scripts]
 deployctl = "deployctl.cli:app"

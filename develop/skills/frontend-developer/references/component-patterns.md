@@ -153,18 +153,22 @@ export function useFetch<T>(url: string) {
   const [state, dispatch] = useReducer(reducer<T>, { status: 'idle' })
 
   useEffect(() => {
-    let cancelled = false
+    const controller = new AbortController()
+    const { signal } = controller
     dispatch({ type: 'FETCH' })
 
-    fetch(url)
+    fetch(url, { signal })
       .then((res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`)
         return res.json() as Promise<T>
       })
-      .then((data) => { if (!cancelled) dispatch({ type: 'SUCCESS', payload: data }) })
-      .catch((err: Error) => { if (!cancelled) dispatch({ type: 'ERROR', payload: err.message }) })
+      .then((data) => { if (!signal.aborted) dispatch({ type: 'SUCCESS', payload: data }) })
+      .catch((err: Error) => {
+        if (signal.aborted || err.name === 'AbortError') return  // our own cancel, not a failure
+        dispatch({ type: 'ERROR', payload: err.message })
+      })
 
-    return () => { cancelled = true }  // prevent state update on unmounted component
+    return () => controller.abort()  // cancel the request; no state update after cleanup
   }, [url])
 
   return state

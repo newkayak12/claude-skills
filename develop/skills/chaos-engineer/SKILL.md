@@ -84,7 +84,7 @@ Gaps: [확인 필요: ○○] ...
 | Claude | You |
 |--------|-----|
 | Drafts hypothesis and steady-state definition | Confirm the hypothesis reflects real business risk |
-| Generates Litmus, toxiproxy, or Chaos Monkey config | Run experiments in your environment |
+| Generates Chaos Mesh, Litmus, Toxiproxy, AWS FIS, or Azure Chaos Studio config (Chaos Monkey is Spinnaker-bound, not a default) | Run experiments in your environment |
 | Designs blast radius controls | Verify blast radius is acceptable before starting |
 | Writes rollback scripts | Test rollback works before the experiment begins |
 | Templates the learning summary | Fill in actual findings and assign follow-up tickets |
