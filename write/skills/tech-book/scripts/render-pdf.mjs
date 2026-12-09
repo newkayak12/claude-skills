@@ -6,7 +6,7 @@
 // Usage:  node render-pdf.mjs <book-dir>
 // Exit 0 → book.pdf written · 1 → no browser / print failed (book.html kept) · 2 → usage or no chapters
 //      · 3 → book.pdf written but partial: a toc chapter has no final/ file, a referenced image is missing,
-//        or an image is not on its own line (it prints as a link).
+//        an image is not on its own line (it prints as a link), or a chapter still contains `[확인 필요`.
 // CHROME=<path> uses that browser only (no search).
 
 import { readFileSync, writeFileSync, existsSync, readdirSync, statSync, rmSync } from 'node:fs';
@@ -57,7 +57,8 @@ const IMAGE = /^!\[([^\]]*)\]\(([^)\s]+)\)\s*$/;
 
 // baseDir: where image paths resolve (final/). missingImages collects referenced images that do not exist;
 // inlineImages collects images not on their own line (IMAGE did not match, so they print as links).
-export function mdToHtml(md, baseDir = '.', missingImages = [], inlineImages = []) {
+// headings collects {id, level, html} of each chapter `# ` and `## N.M ` heading (the contents page); they get ids.
+export function mdToHtml(md, baseDir = '.', missingImages = [], inlineImages = [], headings = []) {
   const inl = (t) => inline(t, inlineImages);
   const lines = md.replace(/\r\n/g, '\n').split('\n');
   const out = [];
@@ -85,7 +86,13 @@ export function mdToHtml(md, baseDir = '.', missingImages = [], inlineImages = [
       out.push(`<pre><code>${esc(body.join('\n'))}</code></pre>`);
     } else if (/^#{1,6}\s/.test(line)) {
       const [, hashes, text] = line.match(/^(#{1,6})\s+(.*)$/);
-      out.push(`<h${hashes.length}>${inl(text.trim())}</h${hashes.length}>`);
+      const level = hashes.length;
+      const plain = text.trim();
+      const sec = level === 2 && plain.match(/^(\d+)\.(\d+)\s/);
+      const ch = level === 1 && plain.match(/^(\d+)장/);
+      const id = sec ? `sec-${sec[1]}-${sec[2]}` : level === 1 ? (ch ? `ch-${ch[1]}` : `ch-x${headings.length + 1}`) : '';
+      if (id) headings.push({ id, level, html: inl(plain) });
+      out.push(`<h${level}${id ? ` id="${id}"` : ''}>${inl(plain)}</h${level}>`);
       i++;
     } else if (/^\s*\|/.test(line) && /^\s*\|?\s*:?-{3,}/.test(lines[i + 1] || '')) {
       const head = cells(line);
@@ -100,7 +107,7 @@ export function mdToHtml(md, baseDir = '.', missingImages = [], inlineImages = [
       const body = [];
       for (; i < lines.length && /^>/.test(lines[i]); i++) body.push(lines[i].replace(/^>\s?/, ''));
       // house-style boxes are one item per line (MySQL에서는 / Postgres에서는 / 깨지는 지점) — keep the lines apart
-      out.push(`<blockquote>${mdToHtml(body.join('\n\n'), baseDir, missingImages, inlineImages)}</blockquote>`);
+      out.push(`<blockquote>${mdToHtml(body.join('\n\n'), baseDir, missingImages, inlineImages, headings)}</blockquote>`);
     } else if (LIST.test(line)) {
       const items = [];
       for (; i < lines.length && LIST.test(lines[i]); i++) {
@@ -115,7 +122,7 @@ export function mdToHtml(md, baseDir = '.', missingImages = [], inlineImages = [
       for (; i < lines.length && lines[i].trim() !== '' && !/^(```|#{1,6}\s|>|\s*\|)/.test(lines[i]) && !LIST.test(lines[i]) && !IMAGE.test(lines[i]); i++)
         para.push(lines[i].trim());
       const text = para.join(' ');
-      out.push(/^(그림|표|코드) \d+-\d+/.test(text) ? `<p class="caption">${inl(text)}</p>` : `<p>${inl(text)}</p>`);
+      out.push(/^(그림|표|코드|예제) \d+-\d+/.test(text) ? `<p class="caption">${inl(text)}</p>` : `<p>${inl(text)}</p>`);
     }
   }
   return out.join('\n');
@@ -165,9 +172,17 @@ th { background: #eef0f3; }
 ul, ol { margin: 0 0 3mm; padding-left: 6mm; } li { margin: 0.5mm 0; }
 figure { margin: 4mm 0 0; text-align: center; break-inside: avoid; } img { max-width: 100%; }
 figcaption.caption { text-align: left; }
-a { color: inherit; text-decoration: none; }`;
-  const body = chaptersMd.map((md) => `<section class="chapter">\n${mdToHtml(md, baseDir, missingImages, inlineImages)}\n</section>`).join('\n');
-  return `<!doctype html>\n<html lang="ko"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${css}</style></head>\n<body>\n<section class="cover"><h1>${esc(title)}</h1></section>\n${body}\n</body></html>\n`;
+a { color: inherit; text-decoration: none; }
+nav.toc { break-before: page; break-after: page; }
+nav.toc h2 { margin-top: 0; }
+nav.toc .toc-ch { font-weight: 700; margin: 3mm 0 1mm; }
+nav.toc .toc-sec { margin: 0.5mm 0 0.5mm 7mm; }`;
+  const headings = [];
+  const body = chaptersMd.map((md) => `<section class="chapter">\n${mdToHtml(md, baseDir, missingImages, inlineImages, headings)}\n</section>`).join('\n');
+  const toc = headings.length
+    ? `<nav class="toc">\n<h2>목차</h2>\n${headings.map((h) => `<div class="toc-${h.level === 1 ? 'ch' : 'sec'}"><a href="#${h.id}">${h.html}</a></div>`).join('\n')}\n</nav>\n`
+    : '';
+  return `<!doctype html>\n<html lang="ko"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${css}</style></head>\n<body>\n<section class="cover"><h1>${esc(title)}</h1></section>\n${toc}${body}\n</body></html>\n`;
 }
 
 function findIn(dir, names, depth) {
@@ -208,8 +223,11 @@ export function render(bookDir, env = process.env) {
   const html = join(dir, 'book.html');
   const missingImages = [];
   const inlineImages = [];
-  writeFileSync(html, buildHtml(title, files.map((f) => readFileSync(f, 'utf8')), join(dir, 'final'), missingImages, inlineImages));
+  const mds = files.map((f) => readFileSync(f, 'utf8'));
+  const unverified = files.map((f, k) => [basename(f), mds[k].split('[확인 필요').length - 1]).filter(([, n]) => n > 0);
+  writeFileSync(html, buildHtml(title, mds, join(dir, 'final'), missingImages, inlineImages));
   const warn =
+    (unverified.length ? `\nunverified in final/: ${unverified.map(([f, n]) => `${f} ×${n}`).join(', ')} (each [확인 필요] must be resolved or moved to status-NN.md)` : '') +
     (missing.length ? `\nmissing final/ for chapters: ${missing.join(', ')}` : '') +
     (missingImages.length ? `\nmissing images: ${missingImages.join(', ')}` : '') +
     (inlineImages.length ? `\nimages not on their own line (print as links): ${inlineImages.join(', ')}` : '');

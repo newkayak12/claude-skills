@@ -26,7 +26,7 @@ MySQL에서 쓰던 **InnoDB 버퍼 풀**과 \`shared_buffers\`를 비교합니�
   - 하위 항목
 - 둘째
 
-코드 1-1 테이블 만들기 (PostgreSQL [확인 필요: 버전])
+코드 1-1 테이블 만들기 (PostgreSQL 16)
 
 \`\`\`sql
 CREATE TABLE t (id int); -- a < b && c
@@ -46,7 +46,8 @@ function fixture() {
 
 test('table, anchor box, nested list, code block, escaping', () => {
   const h = mdToHtml(CH1);
-  assert.match(h, /<h1>1장 PostgreSQL 첫걸음<\/h1>/);
+  assert.match(h, /<h1 id="ch-1">1장 PostgreSQL 첫걸음<\/h1>/);
+  assert.match(h, /<h2 id="sec-1-1">1\.1 데이터베이스 서버<\/h2>/);
   assert.match(h, /<strong>InnoDB 버퍼 풀<\/strong>/);
   assert.match(h, /<code>shared_buffers<\/code>/);
   assert.match(h, /<blockquote><p><strong>MySQL에서는<\/strong>[^]*이 비유가 깨지는 지점:[^]*<\/blockquote>/);
@@ -148,6 +149,38 @@ test('browser exits non-zero with no PDF, or a non-PDF file → code 1 print fai
   const junk = render(fixture(), { CHROME: stub('for a in "$@"; do case "$a" in --print-to-pdf=*) printf "junk" > "${a#--print-to-pdf=}";; esac; done\nexit 1') });
   assert.equal(junk.code, 1);
   assert.match(junk.msg, /print failed/);
+});
+
+test('[확인 필요] left in final/ → code 3 naming file and count (1 without a browser), book.html written; clean book prints no unverified line', () => {
+  const dir = fixture();
+  writeFileSync(join(dir, 'final', '02.md'), CH2 + '\n버전은 [확인 필요: 버전] 입니다.\n\n```sql\n-- [확인 필요: 실행]\n```\n');
+  const r = render(dir);
+  assert.equal(r.code, findBrowser() ? 3 : 1, r.msg);
+  assert.match(r.msg, /unverified in final\/: 02\.md ×2/);
+  assert.doesNotMatch(r.msg, /01\.md/);
+  assert.ok(existsSync(join(dir, 'book.html')));
+  assert.ok(!existsSync(join(dir, 'status-02.md')));
+  const clean = render(fixture());
+  assert.doesNotMatch(clean.msg, /unverified/);
+});
+
+test('예제 N-M paragraph renders as a caption', () => {
+  assert.match(mdToHtml('예제 1-1 한 줄 조회'), /<p class="caption">예제 1-1 한 줄 조회<\/p>/);
+});
+
+test('contents page lists chapters and N.M sections only, every href resolves to an id', () => {
+  const ch = `# 1장 첫걸음\n\n## 1.1 서버\n\n\`\`\`\n## 9.9 코드 안\n# 코드 제목\n\`\`\`\n\n## 1.2 쿼리\n\n## 답안과 정리\n`;
+  const h = buildHtml('책 제목 XYZ', [ch, CH2]);
+  const nav = h.match(/<nav class="toc">([^]*?)<\/nav>/)?.[1];
+  assert.ok(nav, 'nav.toc present');
+  assert.ok(h.indexOf('<nav class="toc">') > h.indexOf('class="cover"'), 'after the cover');
+  assert.ok(h.indexOf('<nav class="toc">') < h.indexOf('<section class="chapter">'), 'before the chapters');
+  for (const t of ['1장 첫걸음', '1.1 서버', '1.2 쿼리', '2장 트랜잭션']) assert.ok(nav.includes(t), t);
+  for (const t of ['답안과 정리', '9.9', '코드 제목', '책 제목 XYZ']) assert.ok(!nav.includes(t), `excluded: ${t}`);
+  const hrefs = [...nav.matchAll(/href="#([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(hrefs.length, 4);
+  const body = h.slice(h.indexOf('</nav>'));
+  for (const id of hrefs) assert.ok(body.includes(`id="${id}"`), `id ${id} in body`);
 });
 
 const browser = findBrowser();

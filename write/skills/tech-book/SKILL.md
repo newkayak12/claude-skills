@@ -58,7 +58,7 @@ stage-6 step only if its file lacks `counts:` (tear down its labs by name; same 
    chapter exit to the terminal performance and capstone. Sweep it first: every unsourced version, default, limit gets
    `[확인 필요]`; list what you checked. Present it with one `think:grill` round. **Stop: no stage 2 until the user approves toc.md.**
 2. **glossary.md + example-ledger.md + concepts/NN.md.** Once per book; sequential-thinking clusters, think-tool picks
-   analogies. Per concept: definition, prerequisite, analogy + where it breaks, causal working model, misconception it
+   analogies. Per concept: definition, prerequisite, analogy only where it carries the concept, with where it breaks, causal working model, misconception it
    corrects, one worked example, one boundary/counterexample, the transfer task and its expected evidence, `[확인 필요]`
    items. `knowledge:base-builder` / `knowledge:query` only when the user supplied sources.
 3. **draft/NN.md.** `agents:dispatching-parallel-agents`, one agent per chapter, its `sme:` skill mounted. No worktree
@@ -66,9 +66,10 @@ stage-6 step only if its file lacks `counts:` (tear down its labs by name; same 
    Follow the explanatory sequence in `references/learning-design.md`; every non-trivial chapter contains a reasoned
    worked example, the six elements of `references/teaching-elements.md` (once each, readable,
    within `length:`), verification, and a compact answer key;
-   `### 장 끝 상태` closes the chapter body, before `답안과 정리`.
+   `### 장 끝 상태` closes the chapter body, before `답안과 정리`; `## 참고 자료` (URLs, observation/capture dates) follows `답안과 정리`.
+   Every N.M section where structure, state, or flow changes gets a figure slot: an own-line image + `그림 N-M` caption.
 4. **review/NN-rK.md.** Four concurrent checks, never by the drafter, each to `review/NN-rK-<check>.md`, merged per
-   house-style "Review file". Fact: official docs (or user sources) first, cited by URL, SME skill second — an
+   house-style "Review file". Fact: official docs (or user sources) first, cited by URL in the review file, SME skill second — an
    SME-vs-docs conflict is 🔴, docs win; unreachable → web.archive.org copy (URL + capture date), else `[확인 필요]`; labs by
    the printed method from N-1's `rebuild-end-state.sh` in an empty dir (`references/lab-recipe.md`), printed ≠ observed
    is 🔴. `cognition:epistemic-reasoner`: analogies and absolute claims. `write:writer-verification` review mode,
@@ -81,14 +82,16 @@ stage-6 step only if its file lacks `counts:` (tear down its labs by name; same 
    check's whole lab chain. At the cap one closure pass, re-checked by a fresh agent in `review/NN-closure.md`, fixes or
    cuts each known-false sentence — not a round; open items go to `status-NN.md` `## 남은 항목`, never final/.
 6. **final/NN.md.** 6a per chapter: house-style copyedit, one `write:writer-verification` pass not by the editor,
-   terms into `glossary-delta-NN.md`, `write:like-me` only with user samples, `write:diagram` for figures (SVG+PNG);
+   terms into `glossary-delta-NN.md`, `write:like-me` only with user samples, `write:diagram` draws every figure slot (SVG+PNG); no `[확인 필요]` reaches final/ — each leftover item moves to
+   `status-NN.md` `## 남은 항목` and its sentence is cut or rewritten from a source (a code caption names a sourced version
+   or drops the version clause; a block not run here keeps its caption '이 환경에서 실행하지 않음');
    an agent that neither drafted nor edited re-checks the draft→final diff, itself classing hunks form or meaning
    (answer key, sources = meaning; rejected → revert or `status-NN.md`). A 6a 🟡: known-false → fixed by the editor and
    re-checked in that diff; otherwise `status-NN.md`. 6b, after every final: merge deltas, then the
    book-wide learning pass (`references/learning-design.md`), every `rebuild-end-state.sh` replayed in order.
 7. **book.pdf.** `node scripts/render-pdf.mjs tmp/books/<slug>` — toc.md order, NanumGothic fonts of `assets/fonts/`
-   (page, type, figures: `references/house-style.md`). Exit 1: no browser (`book.html` kept) — ask for `CHROME=<path>`.
-   Exit 3: PDF written but a chapter or image is missing, or an image is not on its own line — report them; a partial
+   (page, type, figures: `references/house-style.md`); a contents page lists chapters and N.M sections. Exit 1: no browser (`book.html` kept) — ask for `CHROME=<path>`.
+   Exit 3: PDF written but a chapter or image is missing, an image is not on its own line, or a `[확인 필요]` is left in final/ — report them; a partial
    book, never done. Never swap in another font: the page is set to Nanum metrics, and only these ship licensed.
 
 Done: render exit 0, then `completion:verification-before-completion` with an isolated verifier against the Goal line

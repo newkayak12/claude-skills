@@ -32,6 +32,7 @@ sme: <plugin:skill from skill-routing.md, or none — [확인 필요]>
 6. **경계와 실패 진단** — a counterexample or failure the reader explains; close every analogy and rule of thumb.
 7. **스스로 적용하기** — a different case, success evidence, and verification method; do not reveal the solution path.
 8. **답안과 정리** (this heading, verbatim; the reader check cuts here) — compact decision rule and evidence for the exercise, then retrieval prompts that reconnect the learning goals and next chapter.
+9. **참고 자료** — URLs and observation/capture dates for the chapter's sources; the body cites only the short form: `(OSTEP 4장)` sourced, `(관찰: 코드 N-M)` observed, no date.
 
 ## Anchor box
 
@@ -41,7 +42,7 @@ sme: <plugin:skill from skill-routing.md, or none — [확인 필요]>
 > **이 비유가 깨지는 지점:** <where the mapping stops holding>
 ```
 
-The anchor name is the chapter's (`concepts/NN.md`), else brief.md's; the subject name is brief.md's — never copied
+≤ 2 per chapter, only where the analogy carries the concept. The anchor name is the chapter's (`concepts/NN.md`), else brief.md's; the subject name is brief.md's — never copied
 from an example. The break line is required; a box
 without it fails review.
 
@@ -53,7 +54,8 @@ return text to it); the runner merges them into `review/NN-rK.md`. `counts:` clo
 - 🔴 a wrong fact or behaviour; a lab that fails or prints other than observed; a required element missing; a learning
   goal not reachable from chapters 1..N; a teaching element (`teaching-elements.md`) missing without a `해당 없음`
   reason. 🟡 a reader is misled, blocked, or must guess; an unsourced claim; an exercise whose answer the task text
-  gives away; padding (`teaching-elements.md`); a draft over its `length:` budget; a reader stall. 🟢 polish —
+  gives away; padding (`teaching-elements.md`); a missing figure slot where a section's structure, state, or flow changes;
+  a third anchor box; a URL or date in the body (belongs in `참고 자료`); a draft over its `length:` budget; a reader stall. 🟢 polish —
   style without a reader cost is 🟢.
 - One line per finding: `- 🔴 [section/code id] original → fix — evidence`. A finding offers ONE fix. Closure and
   confirmation lines start `- ✔` and carry no severity mark. The last line is `counts: 🔴 a 🟡 b 🟢 c`.
@@ -62,13 +64,13 @@ return text to it); the runner merges them into `review/NN-rK.md`. `counts:` clo
 - Round ≥ 2: each re-run check reads the diff since its last round, its own open findings, and — in a stopping round —
   the upstream diff (pinned sha → `final/N-1.md`). The diff scopes reading only.
 - `review/NN-rK-resolution.md` quotes the new text per finding. A sentence the reviser adds or takes from a reviewer is
-  labelled observed / sourced / `[확인 필요]`, as drafter text is. Growth is capped at 15% per round, not counting
+  labelled observed / sourced / `[확인 필요]`, as drafter text is, in the short body form. Growth is capped at 15% per round, not counting
   lines that add a missing required element (each listed by finding); over the cap the reviser cuts before handing back.
 - `review/NN-closure.md` (cap only): the closure pass applies each open finding whose fix is one sourced or observed
   sentence; a known-false sentence (🔴, or 🟡 the fact check marked wrong) is fixed or cut. The pass lists its hunks in
   the last resolution file; a fresh re-checker alone writes this file, covers every closure hunk, cuts included, ends
   with `counts:`, adds no finding outside its hunks; a rejected fix is reverted and its sentence cut or replaced by
-  `[확인 필요: …]`.
+  `[확인 필요: …]` (never in final/).
 
 ## Callouts
 
@@ -78,20 +80,21 @@ return text to it); the runner merges them into `review/NN-rK.md`. `counts:` clo
 
 - Numbered per chapter: `그림 N-M`, `표 N-M`, `코드 N-M` — a caption is its own paragraph starting with that label
   (the PDF styles it as a caption); above a table or code block, below a figure.
-- Default figure is a markdown table or ASCII; any other figure goes through `write:diagram` (self-contained SVG + PNG, Korean labels, its `check` must pass).
+- Every N.M section where structure, state, or flow changes has a `write:diagram` figure (self-contained SVG + PNG, Korean labels, its `check` must pass); tables stay tables.
 - A figure image is a file in `final/` named `fig-N-M.svg` or `.png`, referenced `![설명](fig-N-M.svg)` on its own
   line, with the `그림 N-M …` caption paragraph below. SVG text in ASCII/Latin only — an SVG loaded as an image
   cannot use the page's Nanum fonts — so Korean goes in the caption. A missing image, or one not on its own line,
   makes render exit 3.
 - An expected-output block directly under its code takes the caption `코드 N-M의 관찰 결과` and no other text.
-- Every code block's caption names what it shows and the runtime/version it was written for, or `[확인 필요: 버전]`.
+- Every code block's caption names what it shows and the runtime/version it was written for, with a source; in final/ an unsourced version clause is dropped. A block not run here keeps the caption '이 환경에서 실행하지 않음'.
+- `예제 N-M`: one claim, about 10 lines, output as comments in the block, caption above; allowed alongside the larger labs.
 
 ## Page and type (book.pdf, `scripts/render-pdf.mjs`)
 
 - Fonts: NanumGothic 400/700 for text, NanumGothicCoding for code — bundled in `../assets/fonts/` with their SIL OFL
   1.1 notices. Ship the TTFs unmodified (no subsetting or renaming; OFL reserves the Nanum names).
 - Page B5 182×257mm, body 10.5pt, line-height 1.7, left-aligned (`word-break: keep-all`), page number bottom centre.
-- Each chapter starts a new page; the cover shows brief.md's first `#` heading.
+- Each chapter starts a new page; the cover shows brief.md's first `#` heading; a contents page follows it, listing chapters and N.M sections.
 - The converter reads only what this file defines: headings, paragraphs, lists (one nesting level), pipe tables,
   `>` boxes (one item per line), fenced code, inline code/bold/italic/links, images on their own line. Anything else renders as plain text.
 
@@ -100,4 +103,5 @@ return text to it); the runner merges them into `review/NN-rK.md`. `counts:` clo
 - One register per book, set in brief.md (합니다체 or 해요체) — never mixed within a book.
 - `glossary.md`: `한글 | English | 첫 등장 장 | 한 줄 정의`. Stage 6a writes `glossary-delta-NN.md` per chapter; 6b merges
   them once — the lowest real first use wins.
-- Numbers, versions, defaults: sourced inline (`(PostgreSQL 공식 문서, <section>)`) or `[확인 필요: …]`.
+- Numbers, versions, defaults: sourced inline in the short form (`(PostgreSQL 공식 문서, <section>)`, `(OSTEP 4장)`);
+  drafts may write `[확인 필요: …]`, final/ never does.

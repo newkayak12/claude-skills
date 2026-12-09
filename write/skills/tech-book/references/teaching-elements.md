@@ -29,8 +29,8 @@ architecture judgment), each takes its non-code form; never turn the chapter int
 | E5 | the boundary case of the rule (when the principle stops paying off), stated with its consequence |
 | E6 | two framings of the same decision checked against the same explicit criteria and shown to agree or not |
 
-Code the book does run uses the brief's stack; when it cannot run here, mark the block `[확인 필요: 실행]` — do not
-switch language.
+Code the book does run uses the brief's stack; when it cannot run here, drafts mark the block `[확인 필요: 실행]`; in final/ its
+caption says '이 환경에서 실행하지 않음' and the item goes to `status-NN.md` — do not switch language.
 
 ## Shape, not content
 
