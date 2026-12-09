@@ -204,3 +204,34 @@ test('renders a PDF with NanumGothic and NanumGothicCoding embedded', { skip: br
   assert.ok(fonts.includes('NanumGothicBold'), fonts.join(','));
   assert.ok(fonts.includes('NanumGothicCoding'), fonts.join(','));
 });
+
+test('~~~ fence is code; a ``` line inside stays code; text after the close is a paragraph', () => {
+  const h = mdToHtml('~~~sql\nSELECT 1 < 2;\n```\n# x\n~~~\nafter');
+  assert.equal(h, '<pre><code>SELECT 1 &lt; 2;\n```\n# x</code></pre>\n<p>after</p>');
+  assert.doesNotMatch(h, /<h1/);
+});
+
+test('contents page lists N.M from ## and ###, not other ### headings', () => {
+  const h = buildHtml('t', ['# 1장 c\n\n### 1.1 a\n\nx\n\n## 1.2 b\n\ny\n\n### 단계 1 c\n\nz\n']);
+  const nav = h.match(/<nav[^]*?<\/nav>/)[0];
+  assert.equal(nav.match(/class="toc-sec"/g).length, 2);
+  assert.match(nav, /1\.1 a/);
+  assert.match(nav, /1\.2 b/);
+  assert.doesNotMatch(nav, /단계 1/);
+});
+
+test('ids are unique per chapter and box headings never reach the contents page', () => {
+  const a = '# 1장 A\n\n## 1.1 x\n\np\n\n> ## 9.9 박스 안\n> body\n';
+  const b = '# 2장 B\n\n## 1.1 x\n\nq\n';
+  const h = buildHtml('t', [a, b]);
+  const nav = h.match(/<nav[^]*?<\/nav>/)[0];
+  const hrefs = [...nav.matchAll(/href="#([^"]+)"/g)].map((m) => m[1]);
+  const ids = [...h.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(hrefs.length, 4);
+  assert.equal(new Set(hrefs).size, hrefs.length);
+  for (const x of hrefs) assert.equal(ids.filter((i) => i === x).length, 1, x);
+  assert.equal(new Set(ids).size, ids.length);
+  assert.doesNotMatch(nav, /9\.9/);
+  assert.match(h, /<h2>9\.9 박스 안<\/h2>/);
+  assert.match(mdToHtml('## 1.1 x\n', '.', [], [], []), /id="sec-1-1"/);
+});

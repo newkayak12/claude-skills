@@ -32,7 +32,7 @@ sme: <plugin:skill from skill-routing.md, or none — [확인 필요]>
 6. **경계와 실패 진단** — a counterexample or failure the reader explains; close every analogy and rule of thumb.
 7. **스스로 적용하기** — a different case, success evidence, and verification method; do not reveal the solution path.
 8. **답안과 정리** (this heading, verbatim; the reader check cuts here) — compact decision rule and evidence for the exercise, then retrieval prompts that reconnect the learning goals and next chapter.
-9. **참고 자료** — URLs and observation/capture dates for the chapter's sources; the body cites only the short form: `(OSTEP 4장)` sourced, `(관찰: 코드 N-M)` observed, no date.
+9. **참고 자료** — URLs and observation/capture dates for the chapter's sources; the body cites sourced facts only in the short form `(OSTEP 4장)`; an observed claim names its code in prose ("코드 1-4의 결과에서…"). No `(관찰: …)` / `(관찰일 …)` tag, environment, or date in a body sentence — those live only in the code caption, the `코드 N-M의 관찰 결과` caption, and `참고 자료`.
 
 ## Anchor box
 
@@ -55,7 +55,7 @@ return text to it); the runner merges them into `review/NN-rK.md`. `counts:` clo
   goal not reachable from chapters 1..N; a teaching element (`teaching-elements.md`) missing without a `해당 없음`
   reason. 🟡 a reader is misled, blocked, or must guess; an unsourced claim; an exercise whose answer the task text
   gives away; padding (`teaching-elements.md`); a missing figure slot where a section's structure, state, or flow changes;
-  a third anchor box; a URL or date in the body (belongs in `참고 자료`); a draft over its `length:` budget; a reader stall. 🟢 polish —
+  a third anchor box; a URL or date in the body (belongs in `참고 자료`); an observation tag, environment, or date in a body sentence (`(관찰: …)`, `(관찰일 …)`) — belongs in the code / `코드 N-M의 관찰 결과` caption or `참고 자료`; a draft over its `length:` budget; a reader stall. 🟢 polish —
   style without a reader cost is 🟢.
 - One line per finding: `- 🔴 [section/code id] original → fix — evidence`. A finding offers ONE fix. Closure and
   confirmation lines start `- ✔` and carry no severity mark. The last line is `counts: 🔴 a 🟡 b 🟢 c`.
@@ -64,7 +64,7 @@ return text to it); the runner merges them into `review/NN-rK.md`. `counts:` clo
 - Round ≥ 2: each re-run check reads the diff since its last round, its own open findings, and — in a stopping round —
   the upstream diff (pinned sha → `final/N-1.md`). The diff scopes reading only.
 - `review/NN-rK-resolution.md` quotes the new text per finding. A sentence the reviser adds or takes from a reviewer is
-  labelled observed / sourced / `[확인 필요]`, as drafter text is, in the short body form. Growth is capped at 15% per round, not counting
+  labelled observed / sourced / `[확인 필요]`, as drafter text is, in the short body form (item 9: observed sentences point to their code in prose, sourced ones carry `(OSTEP 4장)`). Growth is capped at 15% per round, not counting
   lines that add a missing required element (each listed by finding); over the cap the reviser cuts before handing back.
 - `review/NN-closure.md` (cap only): the closure pass applies each open finding whose fix is one sourced or observed
   sentence; a known-false sentence (🔴, or 🟡 the fact check marked wrong) is fixed or cut. The pass lists its hunks in
@@ -96,7 +96,7 @@ return text to it); the runner merges them into `review/NN-rK.md`. `counts:` clo
 - Page B5 182×257mm, body 10.5pt, line-height 1.7, left-aligned (`word-break: keep-all`), page number bottom centre.
 - Each chapter starts a new page; the cover shows brief.md's first `#` heading; a contents page follows it, listing chapters and N.M sections.
 - The converter reads only what this file defines: headings, paragraphs, lists (one nesting level), pipe tables,
-  `>` boxes (one item per line), fenced code, inline code/bold/italic/links, images on their own line. Anything else renders as plain text.
+  `>` boxes (one item per line), fenced code (``` or ~~~), inline code/bold/italic/links, images on their own line. Anything else renders as plain text.
 
 ## Register and terms
 

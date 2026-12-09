@@ -57,8 +57,10 @@ const IMAGE = /^!\[([^\]]*)\]\(([^)\s]+)\)\s*$/;
 
 // baseDir: where image paths resolve (final/). missingImages collects referenced images that do not exist;
 // inlineImages collects images not on their own line (IMAGE did not match, so they print as links).
-// headings collects {id, level, html} of each chapter `# ` and `## N.M ` heading (the contents page); they get ids.
-export function mdToHtml(md, baseDir = '.', missingImages = [], inlineImages = [], headings = []) {
+// headings collects {id, level, html} of each chapter `# ` and `## N.M ` / `### N.M ` heading (the contents page); they get ids.
+// scope (chapter ordinal) prefixes section ids (`c2-sec-1-1`) so two chapters' N.M never collide; blockquote
+// headings get no id and never enter headings.
+export function mdToHtml(md, baseDir = '.', missingImages = [], inlineImages = [], headings = [], scope = '', noIds = false) {
   const inl = (t) => inline(t, inlineImages);
   const lines = md.replace(/\r\n/g, '\n').split('\n');
   const out = [];
@@ -74,24 +76,26 @@ export function mdToHtml(md, baseDir = '.', missingImages = [], inlineImages = [
       while (j < lines.length && lines[j].trim() === '') j++;
       const cap = [];
       if (/^그림 \d+-\d+/.test(lines[j] || ''))
-        for (; j < lines.length && lines[j].trim() !== '' && !/^(```|#{1,6}\s|>|\s*\|)/.test(lines[j]) && !LIST.test(lines[j]) && !IMAGE.test(lines[j]); j++)
+        for (; j < lines.length && lines[j].trim() !== '' && !/^(```|~~~|#{1,6}\s|>|\s*\|)/.test(lines[j]) && !LIST.test(lines[j]) && !IMAGE.test(lines[j]); j++)
           cap.push(lines[j].trim());
       const figcaption = cap.length ? `<figcaption class="caption">${inl(cap.join(' '))}</figcaption>` : '';
       out.push(`<figure><img src="${pathToFileURL(file).href}" alt="${esc(alt)}">${figcaption}</figure>`);
       i = cap.length ? j : i + 1;
-    } else if (/^```/.test(line)) {
+    } else if (/^(```|~~~)/.test(line)) {
+      const close = line[0].repeat(3); // closes only on its own fence char: a ``` line inside ~~~ stays code
       const body = [];
-      for (i++; i < lines.length && !/^```/.test(lines[i]); i++) body.push(lines[i]);
+      for (i++; i < lines.length && !lines[i].startsWith(close); i++) body.push(lines[i]);
       i++;
       out.push(`<pre><code>${esc(body.join('\n'))}</code></pre>`);
     } else if (/^#{1,6}\s/.test(line)) {
       const [, hashes, text] = line.match(/^(#{1,6})\s+(.*)$/);
       const level = hashes.length;
       const plain = text.trim();
-      const sec = level === 2 && plain.match(/^(\d+)\.(\d+)\s/);
+      const sec = (level === 2 || level === 3) && plain.match(/^(\d+)\.(\d+)\s/);
       const ch = level === 1 && plain.match(/^(\d+)장/);
-      const id = sec ? `sec-${sec[1]}-${sec[2]}` : level === 1 ? (ch ? `ch-${ch[1]}` : `ch-x${headings.length + 1}`) : '';
-      if (id) headings.push({ id, level, html: inl(plain) });
+      const secId = sec ? `${scope ? `c${scope}-` : ''}sec-${sec[1]}-${sec[2]}` : '';
+      const id = noIds ? '' : secId || (level === 1 ? (ch ? `ch-${ch[1]}` : `ch-x${headings.length + 1}`) : '');
+      if (id) headings.push({ id, level: level === 1 ? 1 : 2, html: inl(plain) });
       out.push(`<h${level}${id ? ` id="${id}"` : ''}>${inl(plain)}</h${level}>`);
       i++;
     } else if (/^\s*\|/.test(line) && /^\s*\|?\s*:?-{3,}/.test(lines[i + 1] || '')) {
@@ -107,7 +111,7 @@ export function mdToHtml(md, baseDir = '.', missingImages = [], inlineImages = [
       const body = [];
       for (; i < lines.length && /^>/.test(lines[i]); i++) body.push(lines[i].replace(/^>\s?/, ''));
       // house-style boxes are one item per line (MySQL에서는 / Postgres에서는 / 깨지는 지점) — keep the lines apart
-      out.push(`<blockquote>${mdToHtml(body.join('\n\n'), baseDir, missingImages, inlineImages, headings)}</blockquote>`);
+      out.push(`<blockquote>${mdToHtml(body.join('\n\n'), baseDir, missingImages, inlineImages, [], scope, true)}</blockquote>`);
     } else if (LIST.test(line)) {
       const items = [];
       for (; i < lines.length && LIST.test(lines[i]); i++) {
@@ -119,7 +123,7 @@ export function mdToHtml(md, baseDir = '.', missingImages = [], inlineImages = [
       i++;
     } else {
       const para = [];
-      for (; i < lines.length && lines[i].trim() !== '' && !/^(```|#{1,6}\s|>|\s*\|)/.test(lines[i]) && !LIST.test(lines[i]) && !IMAGE.test(lines[i]); i++)
+      for (; i < lines.length && lines[i].trim() !== '' && !/^(```|~~~|#{1,6}\s|>|\s*\|)/.test(lines[i]) && !LIST.test(lines[i]) && !IMAGE.test(lines[i]); i++)
         para.push(lines[i].trim());
       const text = para.join(' ');
       out.push(/^(그림|표|코드|예제) \d+-\d+/.test(text) ? `<p class="caption">${inl(text)}</p>` : `<p>${inl(text)}</p>`);
@@ -178,7 +182,7 @@ nav.toc h2 { margin-top: 0; }
 nav.toc .toc-ch { font-weight: 700; margin: 3mm 0 1mm; }
 nav.toc .toc-sec { margin: 0.5mm 0 0.5mm 7mm; }`;
   const headings = [];
-  const body = chaptersMd.map((md) => `<section class="chapter">\n${mdToHtml(md, baseDir, missingImages, inlineImages, headings)}\n</section>`).join('\n');
+  const body = chaptersMd.map((md, k) => `<section class="chapter">\n${mdToHtml(md, baseDir, missingImages, inlineImages, headings, String(k + 1))}\n</section>`).join('\n');
   const toc = headings.length
     ? `<nav class="toc">\n<h2>목차</h2>\n${headings.map((h) => `<div class="toc-${h.level === 1 ? 'ch' : 'sec'}"><a href="#${h.id}">${h.html}</a></div>`).join('\n')}\n</nav>\n`
     : '';

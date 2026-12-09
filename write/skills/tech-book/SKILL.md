@@ -66,7 +66,7 @@ stage-6 step only if its file lacks `counts:` (tear down its labs by name; same 
    Follow the explanatory sequence in `references/learning-design.md`; every non-trivial chapter contains a reasoned
    worked example, the six elements of `references/teaching-elements.md` (once each, readable,
    within `length:`), verification, and a compact answer key;
-   `### 장 끝 상태` closes the chapter body, before `답안과 정리`; `## 참고 자료` (URLs, observation/capture dates) follows `답안과 정리`.
+   `### 장 끝 상태` closes the chapter body, before `답안과 정리`; `## 참고 자료` (URLs, observation/capture dates) follows `답안과 정리`; observation environment and dates sit only in code / observation-result captions and `참고 자료`, never in body sentences (house-style).
    Every N.M section where structure, state, or flow changes gets a figure slot: an own-line image + `그림 N-M` caption.
 4. **review/NN-rK.md.** Four concurrent checks, never by the drafter, each to `review/NN-rK-<check>.md`, merged per
    house-style "Review file". Fact: official docs (or user sources) first, cited by URL in the review file, SME skill second — an
