@@ -5,8 +5,9 @@ cd "$(dirname "$0")"
 PORT=${1:-8799}; fail=0
 chk(){ [ "$2" = "$3" ] && echo "ok   $1 -> $2" || { echo "FAIL $1 -> got $2 want $3"; fail=1; }; }
 code(){ curl -sS -o /dev/null -w '%{http_code}' "$@"; }
-start(){ python3 server.py "$PORT" $1 >/dev/null 2>&1 & PID=$!; for i in 1 2 3 4 5 6 7 8 9 10; do curl -s "http://127.0.0.1:$PORT/" >/dev/null 2>&1 && break; sleep 0.2; done; }
-stop(){ kill $PID 2>/dev/null; wait $PID 2>/dev/null; }
+source ../lib.sh
+start(){ start_server "$PORT" "$1" || exit 1; }
+stop(){ stop_server; }
 B="http://127.0.0.1:$PORT"; J='-H Content-Type:application/json'
 flow(){ # registers a fresh user, creates + cancels an order, sets TOK/OID
   E="smoke-$RANDOM@test.io"

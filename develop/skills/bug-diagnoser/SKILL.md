@@ -22,16 +22,11 @@ compatibility:
 ---
 ## Standing Mandates
 
-- NEVER propose a cause or edit code before one repro command has been run and gone red on the user's exact symptom.
-  Reading code first anchors on whatever looks wrong; a `FIXME: off by one?` over correct code is the classic trap,
-  and "fixing" it ships a second bug while the first stays. (mattpocock `diagnosing-bugs`: "jumping straight to a
-  hypothesis is the exact failure this skill prevents.")
-- NEVER show a secret in a command or output — write `<REDACTED>`; build loops against env vars. Commands and output
-  end up in transcripts and commit messages.
+- NEVER propose a cause or edit code before one repro command has gone red on the user's exact symptom (why: `references/loop-and-hypotheses.md`).
+- NEVER show a secret in a command or output — write `<REDACTED>`; build loops against env vars (transcripts and commits keep output).
 - ALWAYS tag every temporary debug line `[DEBUG-<4 hex>]` so cleanup is one grep. Untagged logs survive into commits.
 
-Goal: the user's symptom goes red in one command, the fix turns that command green, and the cause is named with the
-evidence that falsified the alternatives.
+Goal: the user's symptom goes red in one command, the fix turns that command green, and the cause is named with the evidence that falsified the alternatives.
 
 # Bug Diagnoser
 
@@ -42,37 +37,21 @@ application code belongs here, with a pinned reproduction rate.
 
 ## Process
 
-1. **Build the loop.** Find one command that drives the real code path and asserts the user's symptom. Try in order:
-   failing test at the nearest seam → script against the running app (curl, CLI with a fixture input) → replay a
-   captured payload → throwaway harness around the one function → loop the trigger N× for non-deterministic bugs →
-   `git bisect run` when it worked at a known commit. Done when the command is:
-   - **red-capable** — fails on *this* symptom, not "runs without error";
-   - **already run once**, invocation and (redacted) output shown;
-   - **deterministic**, or a pinned reproduction rate high enough to debug against (raise it: repeat, parallelise, narrow timing);
-   - **fast** (seconds) and **unattended**.
-   Cannot build one → stop. List what you tried and ask one line: access to the reproducing environment, a redacted
-   artifact (log, HAR, payload), or permission for temporary instrumentation. No hypotheses without the loop.
-2. **Reproduce and minimise.** Confirm the red is the user's failure, not a neighbour. Cut inputs, config, callers, and
-   steps one at a time, re-running after each cut. Stop when every remaining element is load-bearing.
-3. **Hypothesise.** Rank hypotheses — usually 3–5, never padded — each with a prediction:
-   "If X is the cause, changing Y makes the symptom vanish." No prediction, no hypothesis. Recent changes
-   (`git log -p` over the touched files) are a source. Show the ranked list before testing; the user may re-rank it.
-4. **Probe.** One variable per probe, each mapped to one prediction. Debugger or a tagged log at the boundary that
-   separates two hypotheses; never "log everything". Record each result as falsified / supported.
-5. **Fix and lock.** Write the regression test before the fix, at a seam that exercises the real call pattern (the
-   multi-caller chain if that is what fails). No such seam → report that as a finding; do not fake one with a shallow
-   test. Apply the smallest fix; the loop and the test go green; re-run the original, un-minimised scenario.
-6. **Clean up.** `grep -rn "DEBUG-"` returns nothing; throwaway harnesses deleted; the confirmed hypothesis goes into
-   the commit message. Recount the hypothesis table and the cleanup line; fix the output if either differs.
+1. **Build the loop.** One command that drives the real code path and asserts the user's symptom: red-capable, already
+   run once (redacted output shown), deterministic or a pinned rate, fast, unattended. Ladder and details: `references/loop-and-hypotheses.md`.
+   Cannot build one → stop, list what you tried, ask one line (environment, redacted artifact, or instrumentation permission). No hypotheses without the loop.
+2. **Reproduce and minimise.** Confirm the red is the user's failure, not a neighbour; cut inputs, config, callers and steps one at a time, re-running after each, until every remaining element is load-bearing.
+3. **Hypothesise.** Rank 3–5 hypotheses, never padded, each with a prediction ("If X is the cause, changing Y makes the symptom vanish"); no prediction, no hypothesis. Recent changes (`git log -p`) are a source. Show the ranked list before testing.
+4. **Probe.** One variable per probe, each mapped to one prediction; debugger or a tagged log at the boundary between two hypotheses, never "log everything". Record each result as falsified / supported.
+5. **Fix and lock.** Write the regression test before the fix, at a seam that exercises the real call pattern; no such seam → report it as a finding, do not fake one. Apply the smallest fix; loop and test go green; re-run the original, un-minimised scenario.
+6. **Clean up.** `grep -rn "DEBUG-"` returns nothing; throwaway harnesses deleted; the confirmed hypothesis goes into the commit message. Recount the hypothesis table and the cleanup line; fix the output if either differs.
 
-**Stop rule.** Two rounds in which every hypothesis is falsified (three failed fixes count as a round) → stop. Report
-what was ruled out and why the loop or the architecture is now the suspect; do not start a third round of guesses.
+**Stop rule.** Two rounds with every hypothesis falsified (three failed fixes count as a round) → stop; report what was ruled out and why the loop or architecture is now the suspect. No third round of guesses.
 
 ## Output Template
 
 ```
 ## Diagnosis — <symptom in the user's words>
-
 Loop: `<command>`   red before fix: <exact failing line>   green after: <passing line>
 Minimised to: <what remained load-bearing>
 
@@ -84,7 +63,6 @@ Cause: <one sentence> — evidence: hypothesis #n confirmed by <probe>; #m falsi
 Fix: <file:line> — <change>
 Regression test: <path::name>  |  No correct seam: <why — this is a finding>
 Cleanup: DEBUG- tags left 0 · harnesses removed <n>
-
 Verdict: fixed | stopped after 2 rounds (ruled out: #...) | blocked — no loop (asked: ...)
 ```
 

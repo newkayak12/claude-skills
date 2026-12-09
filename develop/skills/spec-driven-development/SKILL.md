@@ -26,18 +26,15 @@ compatibility:
 
 ## Standing Mandates
 
-- NEVER start coding because the request "looks clear". Code written without a spec leaves nothing to count
-  against: unrequested changes and missing behaviour both pass unnoticed (teams bench: with no spec, `scope_match`
-  could not even be measured). Write the spec first, get it approved, then code.
-- A fact the request does not give is marked `[확인 필요: <fact>]`, never guessed; a guessed rule ships as code.
-- Code that needs behaviour the spec lacks stops until the spec is amended and re-approved. Never amend the spec
-  to match code already written: the spec then proves nothing, because it was bent to fit the code it should judge.
+- NEVER start coding because the request "looks clear". Write the spec first, get it approved, then code.
+- A fact the request does not give is marked `[확인 필요: <fact>]`, never guessed.
+- Code that needs behaviour the spec lacks stops until the spec is amended and re-approved; never amend the spec to match code already written.
 
 Goal: every AC-n traces to a US-n, a task and a piece of evidence, and every change outside the spec is listed.
 
 # Spec-Driven Development
 
-One flow from request to proof: spec, design, tasks, code, then a check of each criterion against evidence.
+One flow from request to proof: spec, design, tasks, code, then a check of each criterion against evidence. Rationale: `references/rationale.md`.
 
 **Not for** an implementation plan or ticket breakdown alone (`write:plans`); the test-first loop itself
 (`develop:test-driven-development`); choosing topology or datastore (`develop:architecture-designer`); running the
@@ -47,25 +44,18 @@ work through the multi-agent graph (`teams:develop`). A one-line fix → say so 
 
 1. **Specify.** Read the code and docs first; ask one line at most. Write `spec.md`: problem, `US-n` stories,
    `AC-n` criteria in Given/When/Then (each cites its `US-n`), out of scope, `[확인 필요]` items. Before the gate,
-   sweep for criteria the request implies but never states — inputs that must count as the same (case, whitespace,
-   encoding), resource bounds (growth, retention), behaviour while a state holds — each becomes an AC or a
-   `[확인 필요]` (bench: a spec without the sweep let `Bob`/`bob` each get their own lockout counter). **Gate:** show
-   the spec and wait for approval. No design or code before it.
-2. **Design.** `design.md`: interface contracts, data model, decisions in one line each. Every item names the
-   `AC-n` it serves; an item serving none is cut.
-3. **Tasks.** `tasks.md`: one task per AC (or a tight group), each with its failing test first and its IDs. Order by
-   dependency.
-4. **Implement.** Take tasks in order. A needed change the spec lacks goes spec first (amend, re-approve), then code.
-   Anything already changed outside the spec is logged, not hidden.
-5. **Verify.** For each `AC-n`, run the check and record the test name or output. An AC with no evidence is
-   unfinished. List every out-of-spec change. Then write the tally.
+   sweep for criteria the request implies but never states (inputs that count as the same, resource bounds,
+   behaviour while a state holds): each becomes an AC or a `[확인 필요]`. **Gate:** show the spec and wait for approval. No design or code before it.
+2. **Design.** `design.md`: interface contracts, data model, decisions in one line each. Every item names the `AC-n` it serves; an item serving none is cut.
+3. **Tasks.** `tasks.md`: one task per AC (or a tight group), each with its failing test first and its IDs. Order by dependency.
+4. **Implement.** Take tasks in order. A needed change the spec lacks goes spec first (amend, re-approve), then code. Anything already changed outside the spec is logged, not hidden.
+5. **Verify.** For each `AC-n`, run the check and record the test name or output. An AC with no evidence is unfinished. List every out-of-spec change. Then write the tally.
 
 Templates: `references/templates.md`. Store under `specs/<feature>/`, or where the project already keeps specs.
 
 ## Output Template
 
-Per step, the file named above. The closing report is only what follows — design.md and tasks.md stay files,
-never pasted:
+Per step, the file named above. The closing report is only what follows; design.md and tasks.md are never pasted:
 
 | AC | Story | Task | Evidence (test name / output) | Status |
 |---|---|---|---|---|
