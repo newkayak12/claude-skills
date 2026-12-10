@@ -271,25 +271,39 @@ function toolBoard(a) {
   };
 }
 
-// The EPIC half of a ticket key (E-xxxxxxxx) resolved to the run id it names - an 8-hex
-// prefix match over tasksRoot(). Shared by tm_ticket and tm_board so both resolve an EPIC
-// prefix identically and fail identically on an unknown one; a second copy of this lookup is
-// how the two tools would drift apart again.
-function findEpicByPrefix(epic8) {
-  let ids = [];
-  try { ids = readdirSync(tasksRoot()); } catch { ids = []; }
-  const found = ids.find((id) => id.startsWith(epic8));
-  if (!found) throw new Error(`no EPIC starting with ${epic8}`);
-  return found;
+const LIST_HINT = 'call tm_status without task_id to list every task';
+
+export function unknownTask(raw) {
+  return new Error(`unknown task ${raw}; ${LIST_HINT}`);
 }
 
-// tm_board's task_id: accepts a full run id unchanged, or the ticket key E-xxxxxxxx (§8),
-// resolved through findEpicByPrefix exactly as tm_ticket resolves its key's EPIC half.
-// Anything else is passed through for mustFindTask to reject with its own "unknown task" error.
+// The one lookup from a task id prefix to a run id: an exact id wins, one match resolves, two or
+// more are refused. `none` is the error for no match, worded by the caller's form of the ref.
+function matchTaskId(prefix, none) {
+  let ids = [];
+  try { ids = readdirSync(tasksRoot()); } catch { ids = []; }
+  const hits = ids.filter((id) => id.startsWith(prefix) && existsSync(taskPath(id))).sort();
+  if (hits.includes(prefix)) return prefix;
+  if (hits.length > 1) {
+    throw Object.assign(new Error(`ambiguous task id ${prefix}: ${hits.length} tasks start with it (${hits.join(', ')}); pass more characters, or the full id, as task_id`), { code: 'TASK_AMBIGUOUS' });
+  }
+  if (!hits.length) throw none;
+  return hits[0];
+}
+
+// The EPIC half of a ticket key (E-xxxxxxxx) resolved to the run id it names.
+function findEpicByPrefix(epic8) {
+  return matchTaskId(epic8, new Error(`no EPIC starting with ${epic8}; ${LIST_HINT}`));
+}
+
+// Every task_id goes through here: the ticket key E-xxxxxxxx (§8), or 8 or more hex/hyphen
+// characters read as an id prefix (a full id included). Anything else is passed through for
+// mustFindTask to look up as it is.
 function resolveTaskRef(raw) {
   const s = String(raw || '');
   const m = /^E-([0-9a-f]{8})$/.exec(s);
-  return m ? findEpicByPrefix(m[1]) : s;
+  if (m) return findEpicByPrefix(m[1]);
+  return /^[0-9a-f-]{8,}$/.test(s) ? matchTaskId(s, unknownTask(s)) : s;
 }
 
 // Resolves a ticket key into its task and, when present, package/subgoal segments - the same
@@ -595,7 +609,7 @@ function inboxEntry(task, pid, run, n) {
 // task with no packages dispatched yet, and one with none of its own manager-level cards
 // either, simply contributes none. Both sorted oldest-first.
 function toolInbox(a) {
-  const ids = a.task_id ? [String(a.task_id)] : (() => { try { return readdirSync(tasksRoot()); } catch { return []; } })();
+  const ids = a.task_id ? [mustFindTask(a).run_id] : (() => { try { return readdirSync(tasksRoot()); } catch { return []; } })();
   const cards = [];
   const decided = [];
   for (const tid of ids) {
@@ -1028,12 +1042,12 @@ function retryTask(task, a) {
   const ctx = {};
   const out = retryNode(task, a, ctx);
   if (!ctx.reopened) return out;
-  if (!out.retried) throw new Error(`tm_retry refused: reopened but nothing could continue: ${out.reason || 'no route'}`);
+  if (!out.retried) throw new Error(`tm_retry refused: reopened but nothing could continue: ${out.reason || 'no route'}; the task is unchanged; call tm_status({task_id: "${task.run_id}"}) to see what is left, then open a new task with tm_open for it`);
   return { ...out, reopened: true };
 }
 
 function retryNode(task, a, ctx) {
-  if (task.cancelled) throw new Error('task cancelled');
+  if (task.cancelled) throw new Error('task cancelled: tm_cancel stopped it and it cannot be retried; open a new task with tm_open to carry the work on');
   if (personHeld(task)) throw new Error(`tm_retry refused: the task is held by a person (${task.hold.reason}); tm_hold resume starts work again`);
   // A driver parked waiting_capacity after a usage-limit death spent no restart; the way back
   // is not a retried package but a cleared wait, once the caller believes capacity is back.

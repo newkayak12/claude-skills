@@ -776,12 +776,12 @@ function toolSubmit(a) {
   // transaction; a throw anywhere in it (a refused payload) leaves neither the node nor the
   // tm_submit ledger line behind.
   const r = withTask(a, (task) => {
-    if (task.cancelled) throw new Error('task cancelled: tm_cancel stopped it, nothing more is submitted to it');
+    if (task.cancelled) throw new Error('task cancelled: tm_cancel stopped it, nothing more is submitted to it; open a new task with tm_open to carry the work on');
     if (a.key) return { out: toolSubmitHuman(task, a) };
     const already = idempotentSubmit(task, getNode(task, String(a.node_id)), a);
     if (already) return { out: already };
     const n = requireRunnable(task, String(a.node_id));
-    if (n.stage === 'dispatch' && a.payload && Object.keys(a.payload).length) throw new Error('a dispatch node takes no payload: the manager reads the child run itself');
+    if (n.stage === 'dispatch' && a.payload && Object.keys(a.payload).length) throw new Error('a dispatch node takes no payload: the manager reads the child run itself; call tm_submit again without payload');
     record(task, { event: 'tm_submit', task_id: task.run_id, node_id: String(a.node_id) });
     if (n.stage === 'dispatch') return { fold: { taskId: task.run_id, nodeId: n.node_id } };
     const payload = a.payload || {};
@@ -833,7 +833,8 @@ function humanSubmitPayload(n, rawPayload) {
 function toolSubmitHumanManager(task, key, nodeId, rawPayload) {
   const n = getNode(task, nodeId);
   if (!n || n.state !== 'waiting_human') {
-    throw new Error(n ? `${key}'s card (${nodeId}) is ${n.state}, not waiting_human - nothing to submit` : `${key} has no card waiting on a human`);
+    const why = n ? `${key}'s card (${nodeId}) is ${n.state}, not waiting_human - nothing to submit` : `${key} has no card waiting on a human`;
+    throw new Error(`${why}; call tm_inbox for the cards that are waiting and their keys`);
   }
   if (n.stage === 'ask' && !Array.isArray((rawPayload || {}).decisions)) {
     throw new Error(`${key}'s card (${nodeId}) is a decision: payload needs decisions[], one {question, chose} per question in tm_inbox`);
@@ -881,7 +882,7 @@ function continueBlockedAfterAnswer(task, nodeId, answer) {
 function toolSubmitHuman(task, a) {
   const key = String(a.key);
   const parsed = parseTicketKey(key);
-  if (!parsed || !parsed.pkgId || !parsed.subgoalId) throw new Error(`tm_submit({key}) needs a TASK key (E-xxxxxxxx/Pn/subgoalId), got "${key}"`);
+  if (!parsed || !parsed.pkgId || !parsed.subgoalId) throw new Error(`tm_submit({key}) needs a TASK key (E-xxxxxxxx/Pn/subgoalId), got "${key}"; call tm_inbox and pass the key of the card you are answering`);
   const { pkgId, subgoalId } = parsed;
   // 'TASK' is not a real package id (STORY keys are 'P1', 'P2', ... - shape's own package.id) -
   // it is the pseudo-package this module's own toolInbox/inboxEntry key a manager-level node

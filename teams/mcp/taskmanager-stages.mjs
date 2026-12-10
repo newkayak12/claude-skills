@@ -11,7 +11,7 @@ import { randomUUID } from 'node:crypto';
 import { hasDeclaredAcceptance, resolvePlanningMode } from './acceptance.mjs';
 import { epicName, epicSlug, givenName, uniqueSlug } from './names.mjs';
 import { mutateTask } from './store.mjs';
-import { lastRelevantEvent, resolveTaskRef } from './taskmanager-handlers.mjs';
+import { lastRelevantEvent, resolveTaskRef, unknownTask } from './taskmanager-handlers.mjs';
 import { git } from './taskmanager-worktree.mjs';
 import { currentSessionId, taskState } from './taskmanager-drivers.mjs';
 import { writeManagerBriefing } from './taskmanager-prompts.mjs';
@@ -242,14 +242,15 @@ function withSharedAcceptance(request, shared) {
 // one left unresolved. Best-effort: a prior task with no report yet, an unreadable retro.json,
 // or a ref that does not resolve at all leaves context untouched rather than failing tm_open
 // over a document that is evidence, not a dependency (the same rule record()/writeDocs already
-// follow elsewhere in this file).
+// follow elsewhere in this file). The one exception: a ref that names two or more tasks refuses
+// tm_open (TASK_AMBIGUOUS), before anything is written.
 // Best-effort by design - a follow-up Sprint still opens without its prior retro - but never
 // silent: {text, unresolved} names why nothing was folded in, and tm_open hands that back, so a
 // caller who asked for context_from learns it came up empty instead of assuming it did not.
 function priorRetroContext(contextFrom) {
   if (!contextFrom) return { text: '', unresolved: null };
   let id = null;
-  try { id = resolveTaskRef(contextFrom); } catch { id = null; }
+  try { id = resolveTaskRef(contextFrom); } catch (e) { if (e.code === 'TASK_AMBIGUOUS') throw e; }
   const prior = id && loadRunAt(taskPath(id));
   if (!prior) return { text: '', unresolved: `no task ${contextFrom} under ${tasksRoot()}` };
   const retroPath = docPaths(prior).retro;
@@ -620,14 +621,14 @@ function requireTaskId(a) {
 }
 
 export function mustFindTask(a) {
-  // resolveTaskRef turns the ticket key E-xxxxxxxx into the run id it names (§8) - the same
-  // 8-hex-prefix match tm_ticket resolves its key with. Every task_id-taking tool goes through
+  // resolveTaskRef turns the ticket key E-xxxxxxxx (§8) or an id prefix into the run id it names -
+  // the same match tm_ticket resolves its key with. Every task_id-taking tool goes through
   // this one lookup (including callTool's own serviceDaemon call, which calls mustFindTask ahead
   // of dispatch), so a ticket key works anywhere a run id already did, tm_board included.
   requireTaskId(a);
   const id = resolveTaskRef(a.task_id);
   const task = id && loadRunAt(taskPath(id));
-  if (!task) throw new Error(`unknown task ${a.task_id}`);
+  if (!task) throw unknownTask(a.task_id);
   return task;
 }
 
@@ -640,7 +641,7 @@ export function mustFindTask(a) {
 function withTask(a, fn) {
   requireTaskId(a);
   const id = resolveTaskRef(a.task_id);
-  if (!id || !existsSync(taskPath(id))) throw new Error(`unknown task ${a.task_id}`);
+  if (!id || !existsSync(taskPath(id))) throw unknownTask(a.task_id);
   return mutateTask(id, fn);
 }
 

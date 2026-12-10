@@ -92,6 +92,33 @@ test('unknown key exits non-zero naming the key', () => {
     const r = run(s.tasks, 'E-deadbeef');
     assert.notEqual(r.status, 0);
     assert.match(r.stderr, /E-deadbeef/);
+    assert.match(r.stderr, /unknown task E-deadbeef; call tm_status without task_id/);
+  } finally { rmSync(s.root, { recursive: true, force: true }); }
+});
+
+test('a bare id prefix resolves, one crossing the hyphen included', () => {
+  const s = setup();
+  try {
+    for (const key of ['f20f1c65', 'f20f1c65-aa']) {
+      const r = run(s.tasks, key);
+      assert.equal(r.status, 0, r.stderr);
+    }
+  } finally { rmSync(s.root, { recursive: true, force: true }); }
+});
+
+test('an ambiguous prefix is refused with both ids, ledger bytes unchanged', () => {
+  const s = setup();
+  try {
+    const twin = 'f20f1c65-eeee-bbbb-cccc-dddddddddddd';
+    mkdirSync(join(s.tasks, twin));
+    writeFileSync(join(s.tasks, twin, 'task.json'), readFileSync(join(s.dir, 'task.json'), 'utf8').replace(ID, twin));
+    const before = readFileSync(join(s.dir, 'ledger.jsonl'));
+    for (const key of ['E-f20f1c65', 'f20f1c65']) {
+      const r = run(s.tasks, key);
+      assert.notEqual(r.status, 0);
+      assert.ok(r.stderr.includes(ID) && r.stderr.includes(twin), r.stderr);
+    }
+    assert.deepEqual(readFileSync(join(s.dir, 'ledger.jsonl')), before);
   } finally { rmSync(s.root, { recursive: true, force: true }); }
 });
 
