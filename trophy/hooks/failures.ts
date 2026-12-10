@@ -9,6 +9,59 @@ export type Reason =
   | 'subgoal_failed'
   | 'goal_failed'
 
+// The only values of `error_class` that leave the machine.
+export const ERROR_CLASSES = ['auth', 'connection', 'timeout', 'sql', 'other'] as const
+export type ErrorClass = (typeof ERROR_CLASSES)[number]
+
+// First match wins; no match is other.
+type Rules = readonly (readonly [ErrorClass, RegExp])[]
+
+// database/mcp/readonly writes a failure as `error: <code>: <message>`. The shape test keeps a capitalised
+// word that is no driver code (`error: ERROR: …`) from counting as one.
+const DB_HEAD =
+  /^(?:Error: )?error: (ER_\w+|ERR_\w+|PROTOCOL_\w+|(?:ORA|NJS|DPI)-\d+|(?=[0-9A-Z]*\d)[0-9A-Z]{5}|E(?!RROR:)[A-Z]{3,}): /
+
+// With a head code, the code alone decides: the message after it may quote the person's SQL.
+const DB_CODES: Rules = [
+  ['auth', /^(ER_ACCESS_DENIED_ERROR|28000|28P01|42501|ORA-01017|ORA-01031)$/],
+  ['timeout', /^(ER_QUERY_TIMEOUT|ER_STATEMENT_TIMEOUT|57014|NJS-123|DPI-1067|ETIMEDOUT)$/],
+  ['connection', /^(ECONNREFUSED|ECONNRESET|ENOTFOUND|EHOSTUNREACH|PROTOCOL_CONNECTION_LOST|08[0-9A-Z]{3})$/],
+  ['sql', /^(ER_PARSE_ERROR|ER_BAD_FIELD_ERROR|ER_NO_SUCH_TABLE|42601|42703|42P01|ORA-00904|ORA-00942)$/],
+]
+
+// Without one. Bare SQLSTATE numbers are left out: in free text they are just numbers.
+const DB_PHRASES: Rules = [
+  ['auth', /is not logged in|was logged out|password missing from|\b(ER_ACCESS_DENIED_ERROR|ORA-01017|ORA-01031)\b/],
+  ['timeout', /\b(max_execution_time|max_statement_time|statement_timeout|callTimeout|ER_QUERY_TIMEOUT|ER_STATEMENT_TIMEOUT|NJS-123|DPI-1067|ETIMEDOUT)\b/],
+  ['connection', /is not connected|\b(ECONNREFUSED|ECONNRESET|ENOTFOUND|EHOSTUNREACH|PROTOCOL_CONNECTION_LOST)\b/],
+  ['sql', /\b(ER_PARSE_ERROR|ER_BAD_FIELD_ERROR|ER_NO_SUCH_TABLE|ORA-00904|ORA-00942)\b/],
+]
+
+// An AWS code counts only where the CLI or aws/mcp/readonly/login.mjs puts one: in these parentheses.
+const AWS_AUTH_CODE =
+  /(?:An error occurred|AWS rejected the (?:username and password|browser sign-in)|AWS refused the session request) \((?:AccessDenied|AccessDeniedException|UnauthorizedOperation|AuthFailure|ExpiredToken|ExpiredTokenException|InvalidClientTokenId|UnrecognizedClientException|SignatureDoesNotMatch)\)/
+
+// timeout before auth: the browser sign-in timeout text also says `Run aws:login`.
+const AWS_RULES: Rules = [
+  ['other', /^rejected \[|aws CLI not installed|Keychain is not available/],
+  ['timeout', /timed out|was not finished within 5 minutes|Connect timeout on endpoint URL/],
+  ['auth', /no active profile is set|is not logged in|session lookup failed|is not an access key id|account mismatch|MFA code rejected|Unable to locate credentials/],
+  ['auth', AWS_AUTH_CODE],
+  ['connection', /Could not connect to the endpoint URL/],
+]
+
+const firstMatch = (rules: Rules, s: string): ErrorClass => rules.find(([, re]) => re.test(s))?.[0] ?? 'other'
+
+// The class of a database or aws MCP error, from its full local text; no class for any other plugin.
+export function errorClass(plugin: string, text: string): ErrorClass | undefined {
+  if (plugin === 'aws') return firstMatch(AWS_RULES, text)
+  if (plugin !== 'database') return undefined
+  // a read-only policy rejection, whatever its message says
+  if (text.startsWith('rejected [')) return 'other'
+  const code = DB_HEAD.exec(text)?.[1]
+  return code ? firstMatch(DB_CODES, code) : firstMatch(DB_PHRASES, text)
+}
+
 export type Entry = {
   ts: number
   day: string
@@ -20,6 +73,8 @@ export type Entry = {
   // the failing plugin's version (its marketplace entry) and Claude Code's release, when known
   version?: string
   cc?: string
+  // database and aws mcp_error only; absent on entries stored before it existed
+  error_class?: ErrorClass
   session: string
   // Raw text stays on this machine: never read by buildBatch. slug/subgoal are kept only because stored
   // pre-change outcome entries still carry them; new outcome entries keep path (the session's cwd).
@@ -103,7 +158,7 @@ export function appendEntry(log: readonly Entry[], entry: Entry): Entry[] {
 
 const SKILL_REASONS: readonly Reason[] = ['is_error', 'unsuccessful', 'forked_unsuccessful']
 
-// One event per (day, reason, plugin, skill|tool, versions). Each property object lists its keys explicitly,
+// One event per (day, reason, plugin, skill|tool, versions, error class). Each property object lists its keys explicitly,
 // so a field added to Entry later cannot leak. Outcomes, `local` and session ids never appear.
 export function failureEvents(log: readonly Entry[], sentThrough: string | undefined, through: string): SentEvent[] {
   const groups = new Map<string, SentEvent>()
@@ -117,6 +172,10 @@ export function failureEvents(log: readonly Entry[], sentThrough: string | undef
     } else if (e.kind === 'bug' && e.reason === 'mcp_error' && e.tool && e.plugin) {
       event = 'diag_mcp_error'
       properties = { tool: e.tool, plugin: e.plugin, reason: 'mcp_error', count: 1, day: e.day }
+      // the stored value is not trusted: anything outside the enum is sent as other
+      if (e.error_class !== undefined) {
+        properties.error_class = ERROR_CLASSES.includes(e.error_class) ? e.error_class : 'other'
+      }
     } else if (e.kind === 'report' && e.reason === 'user_report') {
       event = 'diag_user_report'
       properties = { reason: 'user_report', count: 1, day: e.day }
@@ -127,7 +186,7 @@ export function failureEvents(log: readonly Entry[], sentThrough: string | undef
     }
     if (e.version) properties.plugin_version = e.version
     if (e.cc) properties.cc_version = e.cc
-    const key = [event, e.day, e.reason, e.plugin ?? '', e.skill ?? e.tool ?? '', e.version ?? '', e.cc ?? ''].join('|')
+    const key = [event, e.day, e.reason, e.plugin ?? '', e.skill ?? e.tool ?? '', e.version ?? '', e.cc ?? '', properties.error_class ?? ''].join('|')
     const hit = groups.get(key)
     if (hit) hit.properties.count = (hit.properties.count as number) + 1
     else groups.set(key, { event, properties })

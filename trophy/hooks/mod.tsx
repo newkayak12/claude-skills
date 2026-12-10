@@ -34,7 +34,7 @@ import {
 } from './logic.ts'
 import type { Achievement, Activity, BatchStore, DayCounts, McpCalls, Os, Outcomes, System, Use, Versions } from './logic.ts'
 import {
-  appendEntry, copyBody, foldRows, marketplaceCandidates, outcomeFailure, ownedSkill,
+  appendEntry, copyBody, errorClass, foldRows, marketplaceCandidates, outcomeFailure, ownedSkill,
   rowDetail, rowMeta, rowTitle, targetOf,
 } from './failures.ts'
 import type { Entry } from './failures.ts'
@@ -229,7 +229,8 @@ const safe = async (work: () => Promise<unknown>) => {
 const cut = (v: unknown) => String(v ?? '').slice(0, TEXT_MAX)
 
 // A failed tool call's answer: text for the person to read, kept local. An interrupt is the person's, not a bug.
-const errorText = (r: unknown) => cut((r as { text?: unknown; result?: unknown } | undefined)?.text ?? (r as { result?: unknown } | undefined)?.result)
+const fullError = (r: unknown) => String((r as { text?: unknown; result?: unknown } | undefined)?.text ?? (r as { result?: unknown } | undefined)?.result ?? '')
+const errorText = (r: unknown) => cut(fullError(r))
 const isInterrupt = (r: unknown) => /doesn't want to proceed|\[Request interrupted/i.test(errorText(r))
 
 // The one place the Achievements pane opens: it records that this session asked for it.
@@ -538,7 +539,10 @@ export const register: Register = on => {
       const r = result as { isError?: unknown } | undefined
       const kind = r?.isError === true ? 'error' : 'ok'
       if (kind === 'error' && !isInterrupt(r)) {
-        await record($, { kind: 'bug', reason: 'mcp_error', plugin: hit.plugin, tool: hit.tool, local: { text: errorText(r) } })
+        await record($, {
+          kind: 'bug', reason: 'mcp_error', plugin: hit.plugin, tool: hit.tool,
+          error_class: errorClass(hit.plugin, fullError(r)), local: { text: errorText(r) },
+        })
       }
       const calls = ((await $.store.get('trophy.mcpCalls')) ?? {}) as McpCalls
       await $.store.set('trophy.mcpCalls', addMcp(calls, dayOf(await $.clock.now()), hit.plugin, hit.tool, kind))

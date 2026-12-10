@@ -7,10 +7,12 @@ const MARKETPLACE = JSON.stringify({
   plugins: [
     { name: 'develop', source: './develop', version: '1.10.3' },
     { name: 'knowledge', source: './knowledge' },
+    { name: 'database', source: './database' },
   ],
 })
-const SKILLS: Record<string, string[]> = { develop: ['clean-code', 'bug-diagnoser'], knowledge: [] }
-const SERVERS: Record<string, string[]> = { knowledge: ['knowledge-local'] }
+const SKILLS: Record<string, string[]> = { develop: ['clean-code', 'bug-diagnoser'], knowledge: [], database: [] }
+const SERVERS: Record<string, string[]> = { knowledge: ['knowledge-local'], database: ['mysql'] }
+const DMCP = 'mcp__plugin_database_mysql__query'
 const SECRET = 'SECRET-free-text'
 
 const start = (isInteractive: boolean) => ({
@@ -43,6 +45,7 @@ const bottom = (on: On, w: World = {}) => {
   on('fs.write', () => ({ value: undefined }))
   on('tool.call', { tool: KMCP }, () => (w.mcp ?? { result: 'ok', text: 'ok' }) as never)
   on('tool.call', { tool: OMCP }, () => (w.mcp ?? { result: 'ok', text: 'ok' }) as never)
+  on('tool.call', { tool: DMCP }, () => (w.mcp ?? { result: 'ok', text: 'ok' }) as never)
   on('prompt.submit', (_$, e) => ({ text: e.text }))
   on('tool.call', { tool: 'Skill' }, () => (w.skill ?? { result: { success: true, commandName: 'x' } }) as never)
   on('tool.call', { tool: 'Write' }, () => (w.write ?? { result: { type: 'create' } }) as never)
@@ -51,7 +54,7 @@ const bottom = (on: On, w: World = {}) => {
 
 type Logged = {
   reason: string; kind: string; plugin?: string; skill?: string; tool?: string; version?: string; cc?: string
-  local: Record<string, string>
+  local: Record<string, string>; error_class?: string
 }
 const log = (store: Map<string, unknown>) => (store.get('trophy.failures') ?? []) as Logged[]
 
@@ -91,6 +94,22 @@ test('S5 owned mcp failure is recorded with raw text only under local', async ($
   expect([e.kind, e.reason, e.plugin, e.tool]).toEqual(['bug', 'mcp_error', 'knowledge', 'knowledge_get'])
   expect(e.local.text).toBe('mcp down ' + SECRET)
   expect(JSON.stringify({ ...e, local: undefined })).not.toContain(SECRET)
+})
+
+test('a database failure is classed from the uncut text, past the local cut', async ($, on) => {
+  // no head code, so the phrase at the end is what decides
+  const text = 'error: ' + 'x'.repeat(3000) + ' is not connected'
+  const store = await boot($, on, true, { mcp: { ref: 1, result: text, text, isError: true } })
+  await $.tool.call({ tool: DMCP } as any)
+  const e = log(store)[0]!
+  expect([e.plugin, e.tool, e.error_class]).toEqual(['database', 'query', 'connection'])
+  expect(e.local.text).toBe(text.slice(0, 2000))
+})
+
+test('another plugin\'s mcp failure records no error class', async ($, on) => {
+  const store = await boot($, on, true, { mcp: BOOM })
+  await $.tool.call({ tool: KMCP } as any)
+  expect(log(store)[0]!.error_class).toBeUndefined()
 })
 
 test('S4 trophy-bug records the note under local with the last skill', async ($, on) => {
