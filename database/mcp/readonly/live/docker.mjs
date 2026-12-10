@@ -54,13 +54,13 @@ function runVendor(vendor) {
   // The MySQL-only live test (test/live.test.mjs) reads MYSQL_*; it runs on the mysql pass only.
   if (vendor === 'mysql') Object.assign(conn, { MYSQL_HOST: db, MYSQL_USER: v.user, MYSQL_PASS: pass, MYSQL_DB: v.database, DBRO_SEEDED: '1' });
   const node = (cmd, extra = {}) =>
-    docker(['run', '--rm', '--network', net, '-v', `${root}:/app:ro`, '-w', '/app', ...envArgs({ ...conn, ...extra }), nodeImage, ...cmd], { stdio: 'inherit' }).status ?? 1;
+    docker(['run', '--rm', '--name', `dbro-test-${vendor}-${randomBytes(4).toString('hex')}`, '--network', net, '-v', `${root}:/app:ro`, '-w', '/app', ...envArgs({ ...conn, ...extra }), nodeImage, ...cmd], { stdio: 'inherit' }).status ?? 1;
   try {
     must(['network', 'create', net]);
     must(['run', '-d', '--name', db, '--network', net, ...envArgs(v.env), v.image]);
     process.stderr.write(`${vendor}: started ${v.image}; seeding\n`);
     if (node(['node', 'live/seed.mjs']) !== 0) return 1;
-    const files = ['test/vendors.live.test.mjs', ...(vendor === 'mysql' ? ['test/live.test.mjs'] : [])];
+    const files = ['test/vendors.live.test.mjs', 'test/errors.live.test.mjs', ...(vendor === 'mysql' ? ['test/live.test.mjs'] : [])];
     for (const server of ['server.mjs', 'dist/database-readonly.mjs']) {
       process.stderr.write(`${vendor}: live tests in ${nodeImage} against ${server}\n`);
       const status = node(['node', '--test', '--test-concurrency=1', ...files], { DBRO_SERVER: server });
@@ -71,7 +71,7 @@ function runVendor(vendor) {
     process.stderr.write(`${vendor}: ${e.message}\n`);
     return 1;
   } finally {
-    docker(['rm', '-f', db]);
+    docker(['rm', '-f', '-v', db]); // -v: the database image's anonymous volume goes with it
     docker(['network', 'rm', net]);
   }
 }

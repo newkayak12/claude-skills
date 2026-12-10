@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // database-readonly MCP server, bundled by build.mjs — do not edit; edit the sources and run npm run build.
-// sources: 1503b5f74c807236
+// sources: 5f8de6bbbb61daf2
 import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);
 import {
   DIALECTS,
@@ -13,7 +13,7 @@ import {
   piiMatcher,
   selectList,
   shape
-} from "./chunk-B4YZFVI4.mjs";
+} from "./chunk-DYUILNND.mjs";
 
 // node_modules/sql-escaper/lib/index.js
 var require_lib = __commonJS({
