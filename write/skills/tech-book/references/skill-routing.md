@@ -16,10 +16,10 @@ Invoke each by name, visibly. "Conditional" rows run only when their condition h
 | 3–4 SME | per `sme:` (table below) | the chapter's subject | concepts/NN.md, then draft/NN.md | draft content; then a fact check | `draft/NN.md`, `review/NN-rK-fact.md` |
 | 4 review | `cognition:epistemic-reasoner` | always | every anchor analogy (Instrument 2) and absolute claim (Instrument 1) | mappings that hold / break; overclaims | `review/NN-rK-epistemic.md` |
 | 4 review | `write:writer-verification` | always, review mode, genre `doc`; its passes run inline in one agent | draft/NN.md + audience from brief | 🔴🟡🟢 findings with fixes | `review/NN-rK-writer.md` |
-| 4 review | `../../prd/agents/reader-agent.md` | always, ≤ 5 tests per chapter per round; one fresh sub-agent attempts each transfer blind | chapters 1..N-1 by grep + chapter N cut before `답안과 정리` + one goal at its claimed level | answer/artifact + ambiguity, unsupported prerequisite, and transfer failure | `review/NN-rK-reader.md` |
+| 4 review | `../../prd/agents/reader-agent.md` | always, ≤ 5 tests per chapter per round; one fresh sub-agent attempts each transfer blind | chapters 1..N-1 by grep + chapter N cut before `풀이와 정리` + one goal at its claimed level | answer/artifact + ambiguity, unsupported prerequisite, and transfer failure | `review/NN-rK-reader.md` |
 | 6 copyedit | `write:writer-verification` | always, one final pass | final/NN.md | remaining 🔴🟡 | `final/NN.md` |
 | 6 copyedit | `write:like-me` | conditional: ≥ 2 samples the user wrote alone | final/NN.md + samples | the user's voice | `final/NN.md` |
-| 6 figures | `write:diagram` | every N.M section where structure, state, or flow changes (layout, tree, timeline, ER, chart, system) | the facts + sources | `figure` SVG + PNG, `check` ok | `final/fig-N-M.*` |
+| 6 figures | `write:diagram` | every `###` concept, ≥ 1 per 3 pages (layout, tree, timeline, ER, chart, system) | the facts + sources | `figure` SVG + PNG, `check` ok | `final/fig-N-M.*` |
 | done | `completion:verification-before-completion` | always | the Goal line + file listing | isolated verdict | chat |
 
 ## SME by subject (`sme:` in toc.md)

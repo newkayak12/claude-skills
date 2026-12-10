@@ -1,8 +1,8 @@
 # Teaching elements — required per chapter
 
 Every non-trivial chapter carries all six, each once by default (a second instance only when a learning goal needs
-it, said in the answer key), all on the chapter's one running example except the transfer task. A chapter where one cannot apply (a purely conceptual chapter with no
-runnable failure, say) writes `해당 없음: <element> — <reason>` in its answer-key section; the reader check judges
+it, said in `## 풀이와 정리`), all on the chapter's one running example except the transfer task. A chapter where one cannot apply (a purely conceptual chapter with no
+runnable failure, say) writes `해당 없음: <element> — <reason>` in `## 풀이와 정리`; the reader check judges
 the reason. Each element is checked by the reader check (house-style "Review file"): missing → 🔴; present but its
 answer is readable from the task text → 🟡.
 
@@ -30,7 +30,7 @@ architecture judgment), each takes its non-code form; never turn the chapter int
 | E6 | two framings of the same decision checked against the same explicit criteria and shown to agree or not |
 
 Code the book does run uses the brief's stack; when it cannot run here, drafts mark the block `[확인 필요: 실행]`; in final/ its
-caption says '이 환경에서 실행하지 않음' and the item goes to `status-NN.md` — do not switch language.
+one-line caption ends `— 이 환경에서 실행하지 않음` and the item goes to `status-NN.md` — do not switch language.
 
 ## Shape, not content
 
@@ -39,7 +39,7 @@ These exemplars come from a MySQL chapter on aggregation. Copy the shape; never 
 **E3 — diagnosis without answer**
 
 ```
-### 진단 과제: <symptom in the reader's words>
+### 직접 해보기 N-K: <symptom in the reader's words>
 <colleague's goal in one sentence>
 코드 N-a 진단할 <artifact>          ← runnable, broken in 2 independent ways
 코드 N-b 코드 N-a의 관찰 결과        ← real output
@@ -55,7 +55,8 @@ other (e.g. `COUNT(o.order_id)` fixes the empty customer but not the item-vs-ord
 **E4 — transfer with traps**
 
 ```
-## 스스로 적용하기: <same skill, different surface>
+## 직접 해보기
+(chapter end: <same skill, different surface>)
 코드 N-c 과제용 추가 데이터          ← plants the traps:
   - a row excluded by status (cancelled)
   - a row exactly on the half-open boundary

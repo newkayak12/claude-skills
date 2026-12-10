@@ -169,14 +169,14 @@ test('예제 N-M paragraph renders as a caption', () => {
 });
 
 test('contents page lists chapters and N.M sections only, every href resolves to an id', () => {
-  const ch = `# 1장 첫걸음\n\n## 1.1 서버\n\n\`\`\`\n## 9.9 코드 안\n# 코드 제목\n\`\`\`\n\n## 1.2 쿼리\n\n## 답안과 정리\n`;
+  const ch = `# 1장 첫걸음\n\n## 1.1 서버\n\n\`\`\`\n## 9.9 코드 안\n# 코드 제목\n\`\`\`\n\n## 1.2 쿼리\n\n## 풀이와 정리\n`;
   const h = buildHtml('책 제목 XYZ', [ch, CH2]);
   const nav = h.match(/<nav class="toc">([^]*?)<\/nav>/)?.[1];
   assert.ok(nav, 'nav.toc present');
   assert.ok(h.indexOf('<nav class="toc">') > h.indexOf('class="cover"'), 'after the cover');
   assert.ok(h.indexOf('<nav class="toc">') < h.indexOf('<section class="chapter">'), 'before the chapters');
   for (const t of ['1장 첫걸음', '1.1 서버', '1.2 쿼리', '2장 트랜잭션']) assert.ok(nav.includes(t), t);
-  for (const t of ['답안과 정리', '9.9', '코드 제목', '책 제목 XYZ']) assert.ok(!nav.includes(t), `excluded: ${t}`);
+  for (const t of ['풀이와 정리', '9.9', '코드 제목', '책 제목 XYZ']) assert.ok(!nav.includes(t), `excluded: ${t}`);
   const hrefs = [...nav.matchAll(/href="#([^"]+)"/g)].map((m) => m[1]);
   assert.equal(hrefs.length, 4);
   const body = h.slice(h.indexOf('</nav>'));
@@ -234,4 +234,72 @@ test('ids are unique per chapter and box headings never reach the contents page'
   assert.doesNotMatch(nav, /9\.9/);
   assert.match(h, /<h2>9\.9 박스 안<\/h2>/);
   assert.match(mdToHtml('## 1.1 x\n', '.', [], [], []), /id="sec-1-1"/);
+});
+
+const fnMark = (id, n) => `<sup class="fnref"><a href="#${id}">${n}</a></sup>`;
+
+test('footnote refs are numbered by first reference, repeats reuse the number, href resolves to a note id', () => {
+  const h = buildHtml('t', ['# 1장 A\n\n첫째[^b] 둘째[^a] 다시[^b]\n\n[^a]: 출처 A\n[^b]: 출처 B\n']);
+  assert.ok(h.includes(fnMark('c1-fn-b', 1)));
+  assert.ok(h.includes(fnMark('c1-fn-a', 2)));
+  assert.equal(h.split(fnMark('c1-fn-b', 1)).length - 1, 2);
+  for (const [, id] of h.matchAll(/class="fnref"><a href="#([^"]+)"/g)) assert.ok(h.includes(` id="${id}"`), id);
+});
+
+test('definition lines leave the flow; notes print as one ol.footnotes at the chapter end in reference order', () => {
+  const h = buildHtml('t', ['# 1장 A\n\n본문[^z] 끝[^y]\n\n[^y]: 노트 Y\n[^z]: 노트 Z\n\n마지막 문단\n']);
+  assert.doesNotMatch(h, /\[\^[yz]\]:/);
+  assert.equal(h.match(/<ol class="footnotes">/g).length, 1);
+  const ol = h.match(/<ol class="footnotes">[^]*?<\/ol>/)[0];
+  assert.ok(ol.indexOf('노트 Z') < ol.indexOf('노트 Y'));
+  assert.ok(h.indexOf('마지막 문단') < h.indexOf('<ol class="footnotes">'));
+  assert.ok(h.indexOf('<ol class="footnotes">') < h.lastIndexOf('</section>'));
+});
+
+test('note ids are unique across two chapters that both use [^1]', () => {
+  const md = '# 1장 A\n\n본문[^1]\n\n[^1]: 출처\n';
+  const h = buildHtml('t', [md, md.replace('1장 A', '2장 B')]);
+  const ids = [...h.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(new Set(ids).size, ids.length);
+  assert.ok(ids.includes('c1-fn-1') && ids.includes('c2-fn-1'));
+  assert.ok(h.includes(fnMark('c2-fn-1', 1)));
+});
+
+test('[^id] in a code span and a fence stays literal; [a](b) is still a link; mdToHtml alone renders refs', () => {
+  const h = mdToHtml('`[^a]` 와 [링크](http://x) 그리고 x[^a]\n\n```\n[^a] 코드\n[^a]: 코드 정의\n```\n\n[^a]: 출처\n');
+  assert.match(h, /<code>\[\^a\]<\/code>/);
+  assert.match(h, /<a href="http:\/\/x">링크<\/a>/);
+  assert.match(h, /\[\^a\] 코드\n\[\^a\]: 코드 정의/);
+  assert.equal(h.match(/class="fnref"/g).length, 1);
+  assert.match(h, /<li id="fn-a">출처<\/li>/);
+});
+
+test('a ref inside a > box shares the chapter numbering, including the first ref of an id', () => {
+  const h = buildHtml('t', ['# 1장 A\n\n> 상자[^c]\n\n본문[^a] 또[^c]\n\n[^a]: A\n[^c]: C\n']);
+  assert.ok(h.includes(fnMark('c1-fn-c', 1)));
+  assert.ok(h.includes(fnMark('c1-fn-a', 2)));
+  assert.equal(h.split(fnMark('c1-fn-c', 1)).length - 1, 2);
+});
+
+test('footnote ref without definition / unused definition → code 3 (1 without a browser) naming file and id; clean book has no footnote warning', () => {
+  const mk = (body) => {
+    const dir = mkdtempSync(join(tmpdir(), 'tech-book-fn-'));
+    mkdirSync(join(dir, 'final'));
+    writeFileSync(join(dir, 'final', '01-fnchap.md'), body);
+    return dir;
+  };
+  const bad = render(mk('# 1장 A\n\n본문[^nodefzz] 끝[^okk]\n\n[^okk]: 출처\n[^unusedqq]: 쓰이지 않음\n'));
+  assert.equal(bad.code, findBrowser() ? 3 : 1, bad.msg);
+  assert.match(bad.msg, /footnote/);
+  assert.match(bad.msg, /01-fnchap\.md/);
+  assert.match(bad.msg, /nodefzz/);
+  assert.match(bad.msg, /unusedqq/);
+  assert.doesNotMatch(bad.msg, /okk/);
+  assert.doesNotMatch(render(mk('# 1장 A\n\n본문[^okk]\n\n[^okk]: 출처\n')).msg, /footnote/);
+});
+
+test('notes never reach the contents page', () => {
+  const h = buildHtml('t', ['# 1장 A\n\n## 1.1 x\n\n본문[^a]\n\n[^a]: 출처\n']);
+  const nav = h.match(/<nav[^]*?<\/nav>/)[0];
+  assert.doesNotMatch(nav, /fn-|출처|footnotes/);
 });

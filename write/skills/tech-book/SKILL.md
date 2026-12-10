@@ -66,14 +66,17 @@ stage-6 step only if its file lacks `counts:` (tear down its labs by name; same 
    Follow the explanatory sequence in `references/learning-design.md`; every non-trivial chapter contains a reasoned
    worked example, the six elements of `references/teaching-elements.md` (once each, readable,
    within `length:`), verification, and a compact answer key;
-   `### 장 끝 상태` closes the chapter body, before `답안과 정리`; `## 참고 자료` (URLs, observation/capture dates) follows `답안과 정리`; 관찰 environment and dates sit only in code / 관찰 결과 captions and `## 참고 자료`, never in body sentences (house-style).
-   Every N.M section where structure, state, or flow changes gets a figure slot: an own-line image + `그림 N-M` caption.
+   `### 장 끝 상태` is the last `###` of the last `## N.M` section; order: `# N장` → one `> **실습 환경**` box → opening prose
+   → `## N.M` topics → `## 직접 해보기` → `## 부록: 실습 준비` (before the cut) → `## 풀이와 정리` → `## 참고 자료`. Sources are
+   footnotes `[^id]` defined under `## 참고 자료` (URLs, capture dates); versions and dates live in the box and the footnotes,
+   never in body sentences or captions (house-style).
+   Every `###` concept gets a figure slot, ≥ 1 per 3 pages: an own-line image + one-line `그림 N-M` caption.
 4. **review/NN-rK.md.** Four concurrent checks, never by the drafter, each to `review/NN-rK-<check>.md`, merged per
    house-style "Review file". Fact: official docs (or user sources) first, cited by URL in the review file, SME skill second — an
    SME-vs-docs conflict is 🔴, docs win; unreachable → web.archive.org copy (URL + capture date), else `[확인 필요]`; labs by
    the printed method from N-1's `rebuild-end-state.sh` in an empty dir (`references/lab-recipe.md`), printed ≠ observed
    is 🔴. `cognition:epistemic-reasoner`: analogies and absolute claims. `write:writer-verification` review mode,
-   genre `doc`, its passes inline in the one check agent. `../prd/agents/reader-agent.md`, blind (1..N-1 by grep, N cut before `답안과 정리`): each learning goal at
+   genre `doc`, its passes inline in the one check agent. `../prd/agents/reader-agent.md`, blind (1..N-1 by grep, N cut before `풀이와 정리`): each learning goal at
    its highest claimed level, at most 5 tests per round, taught, exercised, assessed; each teaching element present. Each check file pins N-1 by
    path + sha256; N's stopping round (zero or cap) counts only when pinned to `final/N-1.md` (learning-design).
 5. **Revise draft/NN.md.** A fresh reviser closes every 🔴🟡, text first, then changed labs in one script, replacing
@@ -83,15 +86,15 @@ stage-6 step only if its file lacks `counts:` (tear down its labs by name; same 
    cuts each known-false sentence — not a round; open items go to `status-NN.md` `## 남은 항목`, never final/.
 6. **final/NN.md.** 6a per chapter: house-style copyedit, one `write:writer-verification` pass not by the editor,
    terms into `glossary-delta-NN.md`, `write:like-me` only with user samples, `write:diagram` draws every figure slot (SVG+PNG); no `[확인 필요]` reaches final/ — each leftover item moves to
-   `status-NN.md` `## 남은 항목` and its sentence is cut or rewritten from a source (a code caption names a sourced version
-   or drops the version clause; a block not run here keeps its caption '이 환경에서 실행하지 않음');
+   `status-NN.md` `## 남은 항목` and its sentence is cut or rewritten from a source (a version goes to the 실습 환경 box with a
+   footnote, or is dropped; captions stay one line, with only `코드 N-M의 관찰 결과` as marker; a block not run here keeps its caption '이 환경에서 실행하지 않음');
    an agent that neither drafted nor edited re-checks the draft→final diff, itself classing hunks form or meaning
    (answer key, sources = meaning; rejected → revert or `status-NN.md`). A 6a 🟡: known-false → fixed by the editor and
    re-checked in that diff; otherwise `status-NN.md`. 6b, after every final: merge deltas, then the
    book-wide learning pass (`references/learning-design.md`), every `rebuild-end-state.sh` replayed in order.
 7. **book.pdf.** `node scripts/render-pdf.mjs tmp/books/<slug>` — toc.md order, NanumGothic fonts of `assets/fonts/`
    (page, type, figures: `references/house-style.md`); a contents page lists chapters and N.M sections. Exit 1: no browser (`book.html` kept) — ask for `CHROME=<path>`.
-   Exit 3: PDF written but a chapter or image is missing, an image is not on its own line, or a `[확인 필요]` is left in final/ — report them; a partial
+   Exit 3 (code 3): PDF written but a chapter or image is missing, an image is not on its own line, a footnote ref has no definition or a definition is unreferenced, or a `[확인 필요]` is left in final/ — report them; a partial
    book, never done. Never swap in another font: the page is set to Nanum metrics, and only these ship licensed.
 
 Done: render exit 0, then `completion:verification-before-completion` with an isolated verifier against the Goal line

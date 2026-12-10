@@ -29,11 +29,11 @@ Every TOC chapter block records:
 
 Keep learning goals to 3–5 and write them as observable actions. “Understand” and “learn” are not evidence. Prefer
 “explain why,” “predict,” “diagnose,” “choose and justify,” or “implement and verify.” Each goal must be taught in a
-section, exercised, and checked in the chapter summary.
+section, exercised, and checked in `## 풀이와 정리`.
 
 ## Explanatory sequence
 
-Use this sequence for a chapter unless the subject gives a concrete reason to reorder it:
+Use this sequence for a chapter unless the subject gives a concrete reason to reorder it. The seven steps are an order, not headings: headings are topic titles (house-style "Chapter skeleton").
 
 1. **Problem:** a concrete situation the reader cannot yet handle; show the cost of guessing.
 2. **Prior model and failure:** let the reader predict with their current model, then show the observation it cannot
@@ -55,7 +55,7 @@ chapter: starting state, change, concept exposed, observable result, artifact pa
 indexes, accounts, files later chapters reuse). A chapter may use a local example when forcing it into the running
 example would add irrelevant machinery; record why in the ledger.
 
-A running-example chapter whose blocks build runnable state (files, a database) ends with `### 장 끝 상태` (what
+A running-example chapter whose blocks build runnable state (files, a database) ends, as the last `###` of its last `## N.M` topic section, with `### 장 끝 상태` (what
 exists, by canonical name) and ships
 `artifacts/chNN/rebuild-end-state.sh` — one command, any working directory, builds that state from nothing — plus
 `checksums.txt` over files the chapter's blocks produce, never files the reader writes or output that varies run to run (timings, ids, dates). Whoever writes the script runs it
