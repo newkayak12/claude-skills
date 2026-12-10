@@ -412,6 +412,44 @@ test('privacy: a fact whose last field or value is not the phone one is a hit', 
   }
 });
 
+// Each entry builds a trip.json around one repeated key: (first occurrence, last occurrence).
+const fact = `{"field":"phone","value":"${personal}"}`;
+const repeated = [
+  ['facts of a stop', (a, b) => `{"days":[{"stops":[{"facts":${a},"facts":${b}}]}]}`, `[${fact}]`],
+  ['facts of a facility', (a, b) => `{"days":[],"facilities":[{"facts":${a},"facts":${b}}]}`, `[${fact}]`],
+  ['stops, phone fact', (a, b) => `{"days":[{"stops":${a},"stops":${b}}]}`, `[{"facts":[${fact}]}]`],
+  ['stops, phone field', (a, b) => `{"days":[{"stops":${a},"stops":${b}}]}`, `[{"phone":"${personal}"}]`],
+  ['days, phone fact', (a, b) => `{"days":${a},"days":${b}}`, `[{"stops":[{"facts":[${fact}]}]}]`],
+  ['days, phone field', (a, b) => `{"days":${a},"days":${b}}`, `[{"stops":[{"phone":"${personal}"}]}]`],
+  ['facilities, phone fact', (a, b) => `{"days":[],"facilities":${a},"facilities":${b}}`, `[{"facts":[${fact}]}]`],
+  ['facilities, phone field', (a, b) => `{"days":[],"facilities":${a},"facilities":${b}}`, `[{"phone":"${personal}"}]`],
+];
+
+test('privacy: a venue phone discarded by a repeated enclosing key is a hit', () => {
+  for (const [name, trip, holder] of repeated) {
+    const r = privacy(trip(holder, '[]'));
+    assert.equal(r.status, 1, name + r.stdout + r.stderr);
+    assert.equal(r.stdout, `${r.path}:1: phone: ${personal}\n`, name);
+  }
+});
+
+test('privacy: a venue phone under the last occurrence of a repeated key is not a hit', () => {
+  for (const [name, trip, holder] of repeated) {
+    const r = privacy(trip('[]', holder));
+    assert.equal(r.status, 0, name + r.stdout + r.stderr);
+  }
+});
+
+test('privacy: a repeated key discards only what its own earlier value held', () => {
+  for (const [name, trip, holder] of repeated) {
+    const r = privacy(trip(holder, holder).replace(personal, venue));
+    assert.equal(r.status, 1, name + r.stdout + r.stderr);
+    assert.equal(r.stdout, `${r.path}:1: phone: ${venue}\n`, name);
+  }
+  const r = privacy(`{"facilities":[{"phone":"${venue}"}],"days":[{"stops":[{"phone":"${venue}"}]},{"stops":[],"stops":[]}]}`);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+});
+
 test('privacy: a phone fact anywhere but a stop or facility is a hit', () => {
   const facts = [phoneFact(venue)];
   for (const add of [
