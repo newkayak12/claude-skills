@@ -386,6 +386,52 @@ test('privacy: whitespace around a phone fact value is still the whole value', (
   assert.equal(r.status, 0, r.stdout + r.stderr);
 });
 
+test('privacy: a trailing newline or tab on a venue phone is still the whole value', () => {
+  for (const space of ['\n', '\t', '\r\n']) {
+    const value = `${intl}${space}`;
+    const t = factTrip(phoneFact(value), phoneFact(value));
+    t.days[0].stops[0].phone = value;
+    t.facilities[0].phone = value;
+    for (const indent of [0, 2]) {
+      const r = privacy(JSON.stringify(t, null, indent));
+      assert.equal(r.status, 0, JSON.stringify(space) + r.stdout + r.stderr);
+    }
+  }
+});
+
+test('privacy: an escaped non-whitespace neighbour or a second number on a venue phone is a hit', () => {
+  // Raw JSON text: a unicode escape for "x", an escaped backslash, and the escape after a newline.
+  const escapedX = ['\\', 'u0078'].join('');
+  for (const tail of [escapedX, String.raw`\\`, String.raw`\n` + escapedX]) {
+    const r = privacy(rawFact(`"field":"phone","value":"${intl}${tail}"`));
+    assert.equal(r.status, 1, tail + r.stdout + r.stderr);
+    assert.equal(r.stdout, `${r.path}:1: phone: ${intl}\n`, tail);
+  }
+  const r = privacy(JSON.stringify(factTrip(phoneFact(`${intl}\n${venue}`))));
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /: phone: /);
+});
+
+test('privacy: a trailing newline excuses nothing outside a venue phone of a parsable trip', () => {
+  const value = `${intl}\n`;
+  const hit = (r, label) => {
+    assert.equal(r.status, 1, label + r.stdout + r.stderr);
+    assert.equal(r.stdout, `${r.path}:1: phone: ${intl}\n`, label);
+  };
+  for (const add of [
+    (t) => { t.home = { phone: value }; },
+    (t) => { t.home = { facts: [phoneFact(value)] }; },
+    (t) => { t.return = { phone: value }; },
+    (t) => { t.days[0].stops[0].note = value; },
+    (t) => { t.days[0].stops[0].facts.push({ ...phoneFact(''), src: value }); },
+  ]) {
+    const t = factTrip();
+    add(t);
+    hit(privacy(JSON.stringify(t)), String(add));
+  }
+  hit(privacy(JSON.stringify(factTrip(phoneFact(value))), 'outside/trip.txt'), 'trip.txt');
+});
+
 test('privacy: a phone fact is excused whatever its key order, the last repeated key deciding', () => {
   for (const pairs of [
     `"value":"${venue}","field":"phone"`,
