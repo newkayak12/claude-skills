@@ -59,7 +59,7 @@ const parseKeys = (raw) => {
   return isStr(o?.AccessKeyId) && isStr(o?.SecretAccessKey) ? { AccessKeyId: o.AccessKeyId, SecretAccessKey: o.SecretAccessKey } : null;
 };
 
-const awsCode = (stderr) => String(stderr ?? '').match(/An error occurred \(([A-Za-z]+)\)/)?.[1];
+export const awsCode = (stderr) => String(stderr ?? '').match(/An error occurred \(([A-Za-z]+)\)/)?.[1];
 
 function deps(ctx) {
   return {
@@ -102,10 +102,19 @@ async function runEnv(d, argv, env, opts) {
   }
 }
 
-async function whoami(d, creds, region, env) {
+const CHECK_KEYS = '. Check that the access key is active and its secret is correct, then run aws:login again.';
+// Keys already in Keychain are kept when AWS rejects them, so every retry reads the same pair.
+const replaceStored = (profile) => ` The stored keys are reused on every retry; to replace them, run aws:logout for profile ${profile} with forget: true, then aws:login.`;
+
+// A failure with no AWS error code (network, region, a broken CLI) says nothing about the keys.
+async function whoami(d, creds, region, env, replaceHint = '') {
   const r = env ? await runEnv(d, ['sts', 'get-caller-identity', '--output', 'json'], env) : await aws(d, ['sts', 'get-caller-identity', '--output', 'json'], creds, region);
   if (r.timedOut) throw new Fail('aws sts get-caller-identity timed out');
-  if (r.code !== 0) throw new Fail(`AWS rejected the ${env ? 'browser sign-in' : 'username and password'} (${awsCode(r.stderr) ?? `exit ${r.code}`})`);
+  if (r.code !== 0) {
+    const code = awsCode(r.stderr);
+    if (!code) throw new Fail(`could not verify the sign-in with AWS (aws sts get-caller-identity exit ${r.code}); check the network and region, then run aws:login again`);
+    throw new Fail(env ? `AWS rejected the browser sign-in (${code})` : `AWS rejected the username and password (${code})${CHECK_KEYS}${replaceHint}`);
+  }
   const id = safeJson(r.stdout);
   if (!/^\d{12}$/.test(String(id?.Account ?? ''))) throw new Fail('sts get-caller-identity returned no account id');
   return id;
@@ -231,7 +240,7 @@ export const login = defineTool({
         const r = await runEnv(d, ['login', '--profile', profile, '--region', region], env, { timeoutMs: 300_000, bin: cli.bin });
         if (r.timedOut) throw new Fail('browser sign-in was not finished within 5 minutes; nothing saved. Run aws:login again and finish the sign-in in the browser');
         if (r.code !== 0) {
-          const last = String(r.stderr ?? '').trim().split('\n').pop() || `exit ${r.code}`;
+          const last = String(r.stderr ?? '').trim().split('\n').pop() || `exit ${String(r.code)}`;
           throw new Fail(`aws login failed: ${last}; nothing saved`);
         }
         const identity = await whoami(d, null, region, env);
@@ -293,7 +302,8 @@ export const login = defineTool({
 
       let identity;
       try {
-        identity = await whoami(d, keys, region);
+        // neither from 1Password nor written by this call: the pair was already in Keychain
+        identity = await whoami(d, keys, region, undefined, !ref && !written ? replaceStored(profile) : '');
       } catch (e) {
         if (written) await keychain.del(keyAccount(profile)).catch(() => {});
         throw e;

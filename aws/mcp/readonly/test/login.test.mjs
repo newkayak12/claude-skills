@@ -22,6 +22,7 @@ const MFA = 'arn:aws:iam::123456789012:mfa/fake-user';
 const NOW = Date.parse('2026-11-17T00:00:00Z');
 const EXP = { 129600: '2026-11-18T12:00:00+00:00', 43200: '2026-11-17T12:00:00+00:00', 3600: '2026-11-17T01:00:00+00:00' };
 const SENTINEL = 'RAWSTDERRSENTINEL';
+const REJECTED = 'AWS rejected the username and password (InvalidClientTokenId). Check that the access key is active and its secret is correct, then run aws:login again.';
 
 const identity = { Account: '123456789012', Arn: 'arn:aws:iam::123456789012:user/fake-user', UserId: 'AIDAFAKEFAKE' };
 const done = (stdout) => ({ stdout: JSON.stringify(stdout), stderr: '', code: 0, truncated: false, timedOut: false });
@@ -226,7 +227,8 @@ test('A3.5: failed verification deletes the keys just written; the error is fixe
   s.awsHandler = () => fail('InvalidClientTokenId', 'The security token included in the request is invalid.');
   const r = await s.run();
   assert.equal(r.isError, true);
-  assert.match(text(r), /AWS rejected the username and password \(InvalidClientTokenId\)/);
+  // keys typed in this call are deleted, so there is nothing stored to replace
+  assert.equal(text(r).split('\n')[1], REJECTED);
   assert.deepEqual(s.deletes(), ['dev']);
   assert.equal(s.store.size, 0);
   assert.equal(s.profiles.get('dev'), null);
@@ -242,6 +244,31 @@ test('A3.5: failed verification of already stored keys does not delete them', as
   assert.equal(r.isError, true);
   assert.deepEqual(s.deletes(), []);
   assert.ok(s.store.has('dev'));
+  assert.equal(text(r).split('\n')[1], `${REJECTED} The stored keys are reused on every retry; to replace them, run aws:logout for profile dev with forget: true, then aws:login.`);
+  sweep(s, [r]);
+});
+
+test('rejected keys from 1Password get the check-the-key message, with no Keychain replace step', async () => {
+  const s = setup();
+  s.awsHandler = () => fail('InvalidClientTokenId', 'bad');
+  const r = await s.run({ vault: 'Private', item: 'AWS' });
+  assert.equal(r.isError, true);
+  assert.equal(text(r).split('\n')[1], REJECTED);
+  sweep(s, [r]);
+});
+
+test('get-caller-identity failing with no AWS error code says it could not verify, not that the keys were rejected', async () => {
+  for (const stored of [false, true]) {
+    const s = setup();
+    if (stored) await storeKeys(s);
+    else s.answers.push(FAKE.key, FAKE.secret);
+    s.awsHandler = () => ({ stdout: '', stderr: `Could not connect to the endpoint URL ${SENTINEL}`, code: 255, truncated: false, timedOut: false });
+    const r = await s.run();
+    assert.equal(r.isError, true);
+    assert.equal(text(r).split('\n')[1], 'could not verify the sign-in with AWS (aws sts get-caller-identity exit 255); check the network and region, then run aws:login again');
+    assert.doesNotMatch(text(r), /rejected the username and password/);
+    sweep(s, [r]);
+  }
 });
 
 test('A3.5: a given label is stored instead of the account id', async () => {

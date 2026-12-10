@@ -92,6 +92,25 @@ test('a timed-out browser sign-in saves nothing', async () => {
   assert.equal(profiles.get('prod') ?? undefined, undefined);
 });
 
+const browserWhoami = async (stderr) => {
+  const dir = mkdtempSync(join(tmpdir(), 'awsro-'));
+  const keychain = memKeychain();
+  const profiles = createProfiles({ dir, keychain });
+  const exec = async (argv) => (argv[0] === 'login' ? { code: 0, stdout: '', stderr: '' } : { code: 255, stdout: '', stderr });
+  const ctx = { profiles, keychain, exec, env: { AWSRO_CONFIG_DIR: dir, PATH: '/bin' }, resolveAws: () => ({ bin: 'aws', login: true, found: [] }) };
+  const r = await login.handler({ profile: 'prod', region: 'ap-northeast-2' }, ctx);
+  assert.equal(r.isError, true);
+  return text(r).split('\n')[1];
+};
+
+test('browser sign-in that cannot be verified, with no AWS error code, says so and does not claim a rejection', async () => {
+  assert.equal(await browserWhoami('Could not connect to the endpoint URL'), 'could not verify the sign-in with AWS (aws sts get-caller-identity exit 255); check the network and region, then run aws:login again');
+});
+
+test('browser sign-in rejected with an AWS error code keeps its message, without the access key advice', async () => {
+  assert.equal(await browserWhoami('An error occurred (AccessDenied) when calling the GetCallerIdentity operation: no'), 'AWS rejected the browser sign-in (AccessDenied)');
+});
+
 test('on an old CLI, a console username from 1Password is refused before calling AWS', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'awsro-'));
   const keychain = memKeychain();
