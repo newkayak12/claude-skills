@@ -46,6 +46,7 @@ metadata:
 1. **Clarify scope** — component boundaries, data flow direction, server or client rendering; read the repo's existing components first.
 2. **Define types** — props, state and API shapes before implementation.
 3. **Implement** — layout shell first, then data-dependent children. Fetch in Server Components and pass typed props down (`references/component-patterns.md`).
+   On Next.js 16+: `proxy.ts` replaces `middleware.ts`, Turbopack is the default bundler, and `'use cache'` needs `cacheComponents: true` (`references/component-patterns.md` → Next.js 16).
 4. **Style** — Tailwind, mobile-first breakpoints.
 5. **Extract hooks** — non-trivial effects and derived state into named custom hooks.
 6. **State and forms** — server/async data: TanStack Query; shared synchronous UI state: Zustand; local state:

@@ -7,6 +7,7 @@ Annotated code examples for the frontend-developer skill. Each example is the ca
 1. [Server Component + Client Component (DashboardPage / UserCard)](#server-component--client-component)
 2. [Custom Hooks (useDebounce / useFetch)](#custom-hooks)
 3. [Next.js App Router — loading.tsx / error.tsx](#nextjs-app-router--loading--error-boundaries)
+4. [Next.js 16 — proxy.ts, Turbopack, 'use cache'](#nextjs-16--proxyts-turbopack-use-cache)
 
 ---
 
@@ -206,5 +207,58 @@ export default function Error({ error, reset }: { error: Error; reset: () => voi
       </button>
     </div>
   )
+}
+```
+
+---
+
+## Next.js 16 — proxy.ts, Turbopack, 'use cache'
+
+Check the `next` version in `package.json` first; these apply from 16.
+
+### proxy.ts (request interception)
+
+Next.js 16.0.0 deprecates `middleware.ts` and renames it to `proxy.ts`; the exported function `middleware()` becomes `proxy()`. Proxy runs on the Node.js runtime only: `edge` is not supported and setting `runtime` in a proxy file throws. Code that must stay on `edge` stays in `middleware.ts`.
+
+```ts
+// proxy.ts — project root (or src/), beside app/
+import { NextResponse, type NextRequest } from 'next/server'
+
+export function proxy(request: NextRequest) {
+  if (!request.cookies.has('session')) {
+    return NextResponse.redirect(new URL('/login', request.url))
+  }
+  return NextResponse.next()
+}
+
+export const config = { matcher: '/dashboard/:path*' }
+```
+
+### Turbopack is the default bundler
+
+Since Next.js 16, `next dev` and `next build` use Turbopack with no flag. Opt out with `--webpack` (`next build --webpack`). A project with a custom `webpack` config fails `next build` until it passes `--webpack` or migrates the config.
+
+### 'use cache' and cache components
+
+`'use cache'` caches the return value of an async function or component. It is stable in 16.0.0 (experimental in 15.0.0) and needs the top-level `cacheComponents: true` in `next.config` (added in 16.0.0, replacing `experimental.cacheComponents`).
+
+```ts
+// next.config.ts
+import type { NextConfig } from 'next'
+
+const nextConfig: NextConfig = {
+  cacheComponents: true,
+}
+
+export default nextConfig
+```
+
+```ts
+// lib/products.ts
+import { db } from '@/lib/db'
+
+export async function getProducts(category: string) {
+  'use cache'  // arguments become part of the cache key
+  return db.product.findMany({ where: { category } })
 }
 ```
