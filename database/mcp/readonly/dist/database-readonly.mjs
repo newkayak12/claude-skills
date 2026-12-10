@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // database-readonly MCP server, bundled by build.mjs — do not edit; edit the sources and run npm run build.
-// sources: 1503b5f74c807236
+// sources: 5f8de6bbbb61daf2
 import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);
 import {
   DEFAULT_PORT,
@@ -18,7 +18,7 @@ import {
   resolveValue,
   tablesIn,
   toInt
-} from "./chunks/chunk-B4YZFVI4.mjs";
+} from "./chunks/chunk-DYUILNND.mjs";
 
 // node_modules/ajv/dist/compile/codegen/code.js
 var require_code = __commonJS({
@@ -17262,10 +17262,10 @@ function createAudit({ dir = configDir(), max = 5 * 1024 * 1024, onError = () =>
 // server.mjs
 import { basename, dirname, join as join3 } from "node:path";
 var VENDORS = {
-  mysql: () => import("./chunks/mysql-RSTDX5SJ.mjs"),
-  mariadb: () => import("./chunks/mariadb-LPKJ3MAR.mjs"),
-  postgres: () => import("./chunks/postgres-MCX5EOTY.mjs"),
-  oracle: () => import("./chunks/oracle-UFIKHDGV.mjs")
+  mysql: () => import("./chunks/mysql-BMV2JWVQ.mjs"),
+  mariadb: () => import("./chunks/mariadb-6ELS7RDL.mjs"),
+  postgres: () => import("./chunks/postgres-N6LLCNTU.mjs"),
+  oracle: () => import("./chunks/oracle-4NAISDX3.mjs")
 };
 var LABEL = { mysql: "MySQL", mariadb: "MariaDB", postgres: "PostgreSQL", oracle: "Oracle" };
 var READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
@@ -17298,6 +17298,25 @@ var cliPath = () => {
   const d = dirname(process.argv[1]);
   return join3(basename(d) === "dist" ? dirname(d) : d, "cli.mjs");
 };
+var CONNECTION_CODES = /* @__PURE__ */ new Set(["ECONNREFUSED", "NJS-503", "NJS-511", "ORA-12541"]);
+var AUTH_CODES = /* @__PURE__ */ new Set(["ER_ACCESS_DENIED_ERROR", "28P01", "ORA-01017"]);
+var TIMEOUT_CODES = /* @__PURE__ */ new Set(["ER_QUERY_TIMEOUT", "57014", "NJS-123", "DPY-4024"]);
+var SQL_CODES = /* @__PURE__ */ new Set(["ER_PARSE_ERROR", "42601", "ER_NO_SUCH_TABLE", "42P01", "ORA-00942"]);
+var ORACLE_SYNTAX = /^ORA-(00900|00905|00906|00907|00911|00917|00923|00928|00933|00936|03048|03049):/;
+function nextStep(e, { loggedOut, profile, vendor, platform }) {
+  const code = e.code ?? /^(?:ORA|NJS|DPY)-\d+/.exec(e.message)?.[0];
+  if (loggedOut || AUTH_CODES.has(code)) {
+    if (!profile) return "next step: fix the --user/--password flags (or their env vars) in this server's configuration, then restart it";
+    if (platform === "darwin") return `next step: call the login tool with name "${profile}" to enter the password again`;
+    return `next step: the person runs in a terminal: node ${cliPath()} login ${profile} --vendor ${vendor}`;
+  }
+  if (CONNECTION_CODES.has(code)) return "next step: start or check the database; if you reach it through your own SSH tunnel or port-forward, check that it is up";
+  if (TIMEOUT_CODES.has(code) || e.errno === 1969) {
+    return `next step: check the network, or raise --max-execution-ms (the prod profile caps it at ${PROD_LIMITS.maxExecutionMs} ms)`;
+  }
+  if (SQL_CODES.has(code) || ORACLE_SYNTAX.test(e.message)) return "next step: fix the SQL, or check the table name (list_tables shows what exists)";
+  return "";
+}
 var log = (...a) => process.stderr.write(`[database-readonly-mcp] ${a.join(" ")}
 `);
 var DB_TOOLS = [
@@ -17360,7 +17379,7 @@ async function openVendor(cfg) {
   return create(cfg);
 }
 function createServer({ state, profiles, lim, vendor = "mysql", dialog = passwordDialog, audit = () => {
-} }) {
+}, platform = process.platform }) {
   const server = new Server({ name: `database-readonly-${vendor}`, version: "0.3.0" }, { capabilities: { tools: {} } });
   const tools = (profiles ? [...PROFILE_TOOLS, ...DB_TOOLS] : DB_TOOLS).map((t) => ({ ...t, description: `${LABEL[vendor]}: ${t.description}` }));
   const tag = (v) => state.profile ? { profile: state.profile, ...v } : v;
@@ -17459,7 +17478,15 @@ function createServer({ state, profiles, lim, vendor = "mysql", dialog = passwor
           return ok(tag(r));
         } catch (e) {
           audit({ ...entry, error: e.code ?? "error" });
-          if (name === "query" && isUnknownColumn(e)) e.message += await columnHint(state.db, args.sql, vendor);
+          if (name === "query") {
+            if (isUnknownColumn(e)) e.message += await columnHint(state.db, args.sql, vendor);
+            else {
+              const loggedOut = !state.db && !!state.error?.includes("was logged out");
+              const step = nextStep(e, { loggedOut, profile: profiles ? state.profile : null, vendor, platform });
+              if (step) e.message += `
+${step}`;
+            }
+          }
           throw e;
         }
       }
