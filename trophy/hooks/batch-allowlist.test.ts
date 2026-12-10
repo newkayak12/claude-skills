@@ -61,6 +61,13 @@ test('a fixture without the optional stores gives the old events only', () => {
   expect(buildBatch(old, DAY).batch.map(e => e.event)).toEqual(['achievement_unlocked'])
 })
 
+test('error_class is allowed on diag_mcp_error and survives buildBatch', () => {
+  expect(EVENT_KEYS.diag_mcp_error!.optional).toContain('error_class')
+  const s = store()
+  s.failures = [{ ts: 1, day: DAY, kind: 'bug', reason: 'mcp_error', plugin: 'aws', tool: 'query', error_class: 'auth', session: 's', local: {} }]
+  expect(buildBatch(s, DAY).batch.find(e => e.event === 'diag_mcp_error')!.properties.error_class).toBe('auth')
+})
+
 test('daily_active carries day, cc_version, os, sessions', () => {
   const e = buildBatch(store(), DAY).batch.find(e => e.event === 'daily_active')!
   expect(e.properties).toEqual({ day: DAY, cc_version: '2.1.296', os: 'darwin', sessions: 2, $process_person_profile: false })

@@ -386,7 +386,7 @@ export const EVENT_KEYS: Record<string, { required: string[]; optional: string[]
   mcp_tool_result: { required: ['day', 'plugin', 'tool', 'ok', 'error'], optional: ['plugin_version'] },
   run_outcome: { required: ['day', 'system', 'outcome', 'count'], optional: [] },
   diag_skill_error: { required: ['skill', 'plugin', 'reason', 'count', 'day'], optional: ['plugin_version', 'cc_version'] },
-  diag_mcp_error: { required: ['tool', 'plugin', 'reason', 'count', 'day'], optional: ['plugin_version', 'cc_version'] },
+  diag_mcp_error: { required: ['tool', 'plugin', 'reason', 'count', 'day'], optional: ['plugin_version', 'cc_version', 'error_class'] },
   diag_user_report: { required: ['reason', 'count', 'day'], optional: ['skill', 'plugin', 'plugin_version', 'cc_version'] },
   $exception: { required: ['$exception_message'], optional: [] },
 }

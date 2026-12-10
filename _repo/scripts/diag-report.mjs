@@ -10,28 +10,29 @@ const USAGE = 'usage: POSTHOG_PERSONAL_KEY=<key> diag-report.mjs [--days 30] [--
 export const hogql = (days) =>
   `SELECT event, properties.skill, properties.tool, properties.plugin, properties.reason, ` +
   `sum(toInt(properties.count)) AS n, count(DISTINCT properties.day) AS days, ` +
-  `count(DISTINCT distinct_id) AS installs FROM events ` +
+  `count(DISTINCT distinct_id) AS installs, properties.error_class FROM events ` +
   `WHERE event LIKE 'diag_%' AND timestamp > now() - INTERVAL ${days} DAY ` +
-  `GROUP BY event, properties.skill, properties.tool, properties.plugin, properties.reason ` +
+  `GROUP BY event, properties.skill, properties.tool, properties.plugin, properties.reason, properties.error_class ` +
   `ORDER BY installs DESC, n DESC`
 
-// rows: response `results` arrays [event, skill, tool, plugin, reason, n, days, installs]
+// rows: response `results` arrays [event, skill, tool, plugin, reason, n, days, installs, error_class]
 export function rank(rows) {
   return rows
-    .map(([, skill, tool, plugin, reason, n, days, installs]) => ({
+    .map(([, skill, tool, plugin, reason, n, days, installs, errorClass]) => ({
       name: skill || tool || '-',
       plugin: plugin || '-',
       reason: reason || '-',
       count: Number(n) || 0,
       days: Number(days) || 0,
       installs: Number(installs) || 0,
+      errorClass: errorClass || '-',
     }))
     .sort((a, b) => b.installs - a.installs || b.count - a.count)
 }
 
 export function table(ranked) {
-  const head = 'skill|tool · plugin · reason · count · days seen · installs'
-  return [head, ...ranked.map((r) => [r.name, r.plugin, r.reason, r.count, r.days, r.installs].join(' · '))].join('\n')
+  const head = 'skill|tool · plugin · reason · count · days seen · installs · error class'
+  return [head, ...ranked.map((r) => [r.name, r.plugin, r.reason, r.count, r.days, r.installs, r.errorClass].join(' · '))].join('\n')
 }
 
 export async function main(argv, env, fetchFn = fetch, out = console.log, err = console.error) {

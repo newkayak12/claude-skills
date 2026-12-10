@@ -93,7 +93,7 @@ day they count, not by the send time. Per day:
 | `daily_active` | day, Claude Code release (`cc_version`), OS type (`darwin`, `linux`, `win32`, `other`), `sessions` |
 | `mcp_tool_result` | day, plugin name, MCP tool name, `ok` and `error` counts, `plugin_version` |
 | `run_outcome` | day, `system` (`graph`, `teams`, `harness`), `outcome` (`pass`, `reject`, `fail`), count |
-| `diag_*` | skill, plugin, MCP tool name, error code (`reason`), `count`, `day`, the plugin's version (`plugin_version`) and the Claude Code release (`cc_version`) — fixed codes; no messages, paths or prompts. |
+| `diag_*` | skill, plugin, MCP tool name, error code (`reason`), `count`, `day`, the plugin's version (`plugin_version`) and the Claude Code release (`cc_version`); for `database` and `aws` MCP errors also `error_class`, one of `auth`, `connection`, `timeout`, `sql`, `other`, worked out on your machine from the error text — fixed codes; no messages, paths or prompts. |
 | `$exception` | the message of a failure inside this module, with every file path replaced by `<path>`, 300 characters at most |
 
 Every event also carries a random install id (made on first run, not derived from you or your
