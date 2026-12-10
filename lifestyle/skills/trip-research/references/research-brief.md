@@ -44,7 +44,7 @@ The trip data shape. `scripts/trip.mjs check` reads the stops and each day's `we
       "lat": 0.0, "lng": 0.0, "phone": "",
       "closed_days": ["Mon"], "closed_dates": ["2030-01-02"],
       "facts": [ { "field": "closed_days", "value": "Mon", "src": "https://example.com/museum", "checked": "2029-12-01" },
-        { "field": "phone", "value": "02-000-0000", "src": "https://example.com/museum", "checked": "2029-12-01" } ]
+        { "field": "phone", "value": "02-XXX-XXXX", "src": "https://example.com/museum", "checked": "2029-12-01" } ]
     } ] } ],
   "facilities": [ {
     "id": "sample-clinic", "kind": "clinic",
