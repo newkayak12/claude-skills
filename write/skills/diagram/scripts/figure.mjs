@@ -1760,6 +1760,7 @@ function build(ir, opts = {}) {
 function buildPlain(ir, opts) {
   if (!ir || typeof ir !== 'object' || Array.isArray(ir)) return { errs: ['the IR must be a JSON object'] };
   if (ir.lang !== undefined && ir.lang !== 'ko') return { errs: [`set "lang" to "ko" or leave it out (got ${JSON.stringify(ir.lang)})`] };
+  if (ir.lang === 'ko' && isStr(ir.title) && !/[가-힣]/.test(ir.title)) return { errs: ['give "title" in Korean - it is the caption text after 그림 N-M'] };
   const book = BOOK_TYPES[ir.type];
   if (!TYPES.includes(ir.type) && !book) return { errs: [`set "type" to one of ${[...TYPES, ...Object.keys(BOOK_TYPES)].join(', ')} (got ${JSON.stringify(ir.type)})`] };
   const errs = book ? book.validate(ir, opts) : validate(ir);
