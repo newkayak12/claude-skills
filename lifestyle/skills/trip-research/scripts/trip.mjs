@@ -121,10 +121,12 @@ function venuePhoneSpans(text) {
   }
   const open = []; // one path segment per open container: 0 in an array, the latest key in an object
   const starts = []; // the offset of each open container
-  // All three are by object, so a repeated key drops the earlier value as JSON.parse does.
+  // All three are by object. A repeated key drops everything under its earlier value, as JSON.parse does.
   const spans = new Map();
   const factValues = new Map();
   const phoneFacts = new Set(); // matched to factValues only at the end: "field" may follow "value"
+  const keyAt = (depth) => `${starts[depth]} ${open[depth]}`; // one key of one object
+  const found = (start, end) => ({ span: [start, end], under: new Set(starts.map((_, depth) => keyAt(depth))) });
   for (const { 0: token, index } of text.matchAll(/"(?:[^"\\]|\\.)*"|[[\]{}]/g)) {
     const end = index + token.length;
     if (token === '[' || token === '{') {
@@ -135,16 +137,19 @@ function venuePhoneSpans(text) {
       starts.pop();
     } else if (/^\s*:/.test(text.slice(end))) {
       open[open.length - 1] = JSON.parse(token);
-      if (open.at(-1) === 'phone') spans.delete(starts.at(-1));
-      if (open.at(-1) === 'value') factValues.delete(starts.at(-1));
+      const key = keyAt(open.length - 1);
+      for (const map of [spans, factValues]) {
+        for (const [object, { under }] of map) if (under.has(key)) map.delete(object);
+      }
       if (open.at(-1) === 'field') phoneFacts.delete(starts.at(-1));
-    } else if (VENUE_PHONE_PATHS.has(JSON.stringify(open))) spans.set(starts.at(-1), [index, end]);
+    } else if (VENUE_PHONE_PATHS.has(JSON.stringify(open))) spans.set(starts.at(-1), found(index, end));
     else if (VENUE_FACT_PATHS.has(JSON.stringify(open.slice(0, -1)))) {
-      if (open.at(-1) === 'value') factValues.set(starts.at(-1), [index, end]);
+      if (open.at(-1) === 'value') factValues.set(starts.at(-1), found(index, end));
       if (open.at(-1) === 'field' && JSON.parse(token) === 'phone') phoneFacts.add(starts.at(-1));
     }
   }
-  return [...spans.values(), ...[...phoneFacts].flatMap((fact) => (factValues.has(fact) ? [factValues.get(fact)] : []))];
+  const facts = [...phoneFacts].flatMap((fact) => (factValues.has(fact) ? [factValues.get(fact)] : []));
+  return [...spans.values(), ...facts].map(({ span }) => span);
 }
 
 export function scanLine(line, venueSpans = []) {
