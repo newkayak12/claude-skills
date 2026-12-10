@@ -23,7 +23,10 @@ const packageOf = (task, who) => {
 // Returns { ok: true, key, node_id, state } or { ok: false, reason }; a refusal writes nothing.
 export function toolAnswer({ task_id, key, decisions, by } = {}, env = process.env) {
   let task = null;
-  try { task = mustFindTask({ task_id }); } catch { /* toolSubmit refuses it in its own words */ }
+  try { task = mustFindTask({ task_id }); } catch (e) {
+    if (e.code === 'TASK_AMBIGUOUS') return no(e.message);
+    /* anything else: toolSubmit refuses it in its own words */
+  }
   if (task && !Array.isArray(task.nodes)) return no(`${task_id} has no nodes yet: nothing to answer`);
 
   const who = by === undefined || by === null ? '' : String(by);

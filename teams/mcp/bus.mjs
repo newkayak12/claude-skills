@@ -24,7 +24,7 @@
 // Exports for sibling packages:
 //   post(task, input, env)        append one message inside an open task transaction; input is
 //                                 {from, to, body, reply_to?}; returns {task_id, ts, topic};
-//                                 throws Error('tm_post refused: <reason>') and changes nothing
+//                                 throws Error('tm_post refused: <reason>; <next step>') and changes nothing
 //   postMessage(taskId, input, env)  the same, under mutateTask(taskId) (a resolved run id)
 //   readMessages(task, {reader, cursor = 0, limit = 50})  pure read, no state change:
 //                                 {messages, cursor, more}. Only ts > cursor, ascending, at most
@@ -82,7 +82,7 @@ export const PERMISSIONS = [
 ];
 
 const STORY_KEY = /^E-([0-9a-f]{8})\/([^/]+)$/;
-const REFUSED = (reason) => new Error(`tm_post refused: ${reason}`);
+const REFUSED = (reason, next) => new Error(`tm_post refused: ${reason}; ${next}`);
 const REFUSED_READ = (reason) => new Error(`tm_read refused: ${reason}`);
 const task8 = (task) => String(task.run_id || task.id).slice(0, 8);
 const busPath = (task) => join(taskDir(task.run_id), BUS_FILE);
@@ -197,33 +197,37 @@ export function topicFor(task, from, to) {
 // they were.
 export function post(task, input, env = process.env) {
   const { from, to, body, reply_to } = input || {};
-  if (task.cancelled) throw REFUSED('task cancelled: tm_cancel stopped it, nothing more is posted to it');
+  const status = `call tm_status({task_id: "${task.run_id}"})`;
+  if (task.cancelled) throw REFUSED('task cancelled: tm_cancel stopped it, nothing more is posted to it', 'open a new task with tm_open to carry the work on');
   // The body first: an empty or oversized body names the limit whoever sends it.
   if (typeof body !== 'string' || body.trim() === '' || body.length > BODY_MAX) {
-    throw REFUSED(`body must be a non-empty string of at most ${BODY_MAX} characters`);
+    throw REFUSED(`body must be a non-empty string of at most ${BODY_MAX} characters`, 'post again with a body inside that limit, splitting a long one into several messages');
   }
   const f = roleOf(task, from, 'from');
-  if (f.error) throw REFUSED(f.error);
+  if (f.error) throw REFUSED(f.error, 'post again with from set to one of those');
   const t = roleOf(task, to, 'to');
-  if (t.error) throw REFUSED(t.error);
+  if (t.error) throw REFUSED(t.error, 'post again with to set to one of those');
   if ((f.role === 'teamleader' || f.role === 'person') && env && env.TEAMS_ASK_TASK_ID) {
-    throw REFUSED(`a driver may not post as ${f.role}`);
+    throw REFUSED(`a driver may not post as ${f.role}`, `post again with from set to your own STORY key (E-${task8(task)}/<package>)`);
   }
   const toRole = f.role === 'story' && t.role === 'story' && from === to ? 'self' : t.role;
   const row = PERMISSIONS.find((r) => r.from === f.role && r.to === toRole);
-  if (!row || !row.allow) throw REFUSED(row ? row.reason : `no rule lets ${f.role} post to ${toRole}`);
+  if (!row || !row.allow) {
+    const open = PERMISSIONS.filter((r) => r.from === f.role && r.allow).map((r) => (r.to === 'story' ? 'a STORY key' : r.to));
+    throw REFUSED(row ? row.reason : `no rule lets ${f.role} post to ${toRole}`, `post it to ${open.join(' or ')} instead`);
+  }
   if (f.role === 'story') {
     const v = validateAsk({ task, key: from, question: body });
-    if (!v.ok) throw REFUSED(v.reason);
+    if (!v.ok) throw REFUSED(v.reason, `${status} and post as a STORY that is running`);
   }
   if (t.role === 'story') {
     const state = storyState(task, t.pkgId);
-    if (state === null) throw REFUSED(`no STORY ${t.pkgId} in this task`);
-    if (SETTLED.has(state)) throw REFUSED(`STORY ${t.pkgId} is ${state}`);
+    if (state === null) throw REFUSED(`no STORY ${t.pkgId} in this task`, `${status} for its packages and post to one of them`);
+    if (SETTLED.has(state)) throw REFUSED(`STORY ${t.pkgId} is ${state}`, `it reads no more messages: ${status} and post to a STORY that is still running`);
   }
   const path = busPath(task);
   if (reply_to !== undefined && reply_to !== null && !busEntry(path)?.tsSet.has(reply_to)) {
-    throw REFUSED('reply_to is not the ts of a message on this bus');
+    throw REFUSED('reply_to is not the ts of a message on this bus', 'pass the ts of a message tm_read returned, or leave reply_to out');
   }
   const ts = Math.max(Date.now(), (Number.isFinite(task.bus_last_ts) ? task.bus_last_ts : 0) + 1);
   const topic = topicFor(task, from, to);

@@ -61,12 +61,12 @@ const snapshot = (id) => ({
 });
 const say = (t, from, to, body = 'hello', extra = {}) => postMessage(t.id, { from, to, body, ...extra }, NO_DRIVER);
 
-// A refused post: the exact message, and nothing on disk moved (bus, ledger, task.json).
+// A refused post: the reason, then `; <next step>`, and nothing on disk moved (bus, ledger, task.json).
 function refused(t, input, reason, env = NO_DRIVER) {
   const before = snapshot(t.id);
   assert.throws(() => postMessage(t.id, input, env), (e) => {
     assert.match(e.message, /^tm_post refused: /);
-    if (reason instanceof RegExp) assert.match(e.message, reason); else assert.equal(e.message, `tm_post refused: ${reason}`);
+    if (reason instanceof RegExp) assert.match(e.message, reason); else assert.ok(e.message.startsWith(`tm_post refused: ${reason}; `), e.message);
     return true;
   });
   assert.deepEqual(snapshot(t.id), before, 'a refusal leaves bus.jsonl, the ledger and task.json as they were');
@@ -278,7 +278,21 @@ test('recipient state: undispatched is stored and delivered at its first read; d
 
 test('cancelled task: refused with the cancelled wording, nothing changes', () => {
   const t = seed({ cancelled: true });
-  refused(t, { from: 'person', to: 'all', body: 'x' }, 'task cancelled: tm_cancel stopped it, nothing more is posted to it');
+  refused(t, { from: 'person', to: 'all', body: 'x' }, /^tm_post refused: task cancelled: tm_cancel stopped it, nothing more is posted to it; open a new task with tm_open to carry the work on$/);
+});
+
+test('every refusal names the next action', () => {
+  const t = seed();
+  const next = (input, step, env) => refused(t, input, step, env);
+  next({ from: 'person', to: 'all', body: '' }, /; post again with a body inside that limit/);
+  next({ from: 'somebody', to: 'teamleader', body: 'x' }, /; post again with from set to one of those/);
+  next({ from: 'teamleader', to: 'nobody', body: 'x' }, /; post again with to set to one of those/);
+  next({ from: 'person', to: 'all', body: 'x' }, new RegExp(`; post again with from set to your own STORY key \\(${t.e}/<package>\\)`), DRIVER);
+  next({ from: t.P1, to: 'all', body: 'x' }, /; post it to a STORY key or teamleader instead$/);
+  next({ from: t.P4, to: 'teamleader', body: 'x' }, new RegExp(`; call tm_status\\(\\{task_id: "${t.id}"\\}\\) and post as a STORY that is running`));
+  next({ from: 'person', to: `${t.e}/P9`, body: 'x' }, new RegExp(`; call tm_status\\(\\{task_id: "${t.id}"\\}\\) for its packages`));
+  next({ from: 'person', to: t.P4, body: 'x' }, new RegExp(`; it reads no more messages: call tm_status\\(\\{task_id: "${t.id}"\\}\\) and post to a STORY that is still running`));
+  next({ from: 'person', to: 'all', body: 'x', reply_to: 7 }, /; pass the ts of a message tm_read returned, or leave reply_to out$/);
 });
 
 test('body: empty, blank, non-string and 8193 characters are refused with the limit; 8192 is stored', () => {
