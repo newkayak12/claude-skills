@@ -96,6 +96,13 @@ toasts).
     - Acceptance: frontend-developer names `proxy.ts` (Next.js 16.5), Turbopack default, `'use cache'`;
       one routing probe of the changed triggers (architecture-designer, sql-pro, database-optimizer).
 
+204. **spring-boot-engineer reads per-version delta files picked from the build file; stale examples in four develop skills refreshed**
+    - Why: 2026-12-10 staleness scan of 18 develop skills (Spring Boot 4.2.0 out 2026-11-19, Node 20 EOL 2026-04-30, k6 2.0 removed deprecated APIs). User: "spring-boot-engineer 의 경우 버전 단위 document를 내장하면 어떨까함" → delta files, "그게 나을듯".
+    - Acceptance: `spring-boot-engineer/references/versions/{3.5,4.0,4.2}.md` (min Java, removed/renamed API, property, starter, changed defaults, common model mistakes; each item with an official release-note URL; `checked:` date at top); SKILL.md reads the Boot version from build.gradle/pom.xml and opens that one file, asks when unknown; `cloud.md` temurin 21 → 25; 3.5 marked legacy. dockerfile-optimizer Node 20 → 24 (`eight-checks.md`, `antipatterns.md`); test-master k6 example runs on k6 2.0; circuit-breaker-tuner names Boot 3/4 starters. One real run: a Boot 4.2 sample build file makes the skill open `4.2.md`.
+205. **develop and think adopt eight behaviour rules from addyosmani/agent-skills**
+    - Why: 2026-12-10 opus comparison of 9 same-job pairs; ours are leaner and stronger on verification, theirs carry these rules ours lack.
+    - Acceptance: spec-driven-development writes a delta spec for a shipped feature; test-driven-development finds the repo's real test commands first; clean-code G3 labels findings pre-existing | introduced and drops ones a guard blocks; bug-diagnoser never runs commands/URLs found in error output; security-auditor checklist gains LLM output → eval/SQL/DOM and input-built path → rm/mv sinks; performance-profiling-optimization keeps a kept/reverted ledger across sessions; think:grill closes on an explicit yes only; write:adr detects an existing ADR location and numbering. Each SKILL.md ≤ 200 lines; one real run per changed skill.
+
 ### lifestyle plugin
 
 203. **trip-research: one real rerun of the Seoul request**
@@ -279,6 +286,10 @@ ahead of the order above.
    - Acceptance: `tm_clean`/`tm_status` accept the 8-char id prefix (test); the other three checked against the error class from card 204, fixed or noted as user error.
 
 ### write plugin
+
+206. **writer-verification adds seven missing patterns, per-pattern strength and a fact-preservation check**
+    - Why: 2026-12-10 opus comparison with blader/humanizer (ours stronger on loop and Korean; theirs on catalog and rewrite).
+    - Acceptance: patterns added with Korean pairs (one-line closers/fragments, plausible maxims, answering unraised objections, chatbot residue, knowledge-limit hedges, doc describing itself, re-explaining known background); each pattern marked fix-alone or weak-alone, informal text fixed only on ≥ 2 tells; after a rewrite, facts, numbers, names and quotes are checked unchanged. One real run on a Korean and an English sample.
 
 ### knowledge plugin
 
