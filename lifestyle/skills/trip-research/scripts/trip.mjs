@@ -73,11 +73,15 @@ export function checkTrip(trip) {
 }
 
 // Every "src" at any depth counts, checked section or not.
-function sourceUrls(value, found = new Set()) {
-  if (typeof value !== 'object' || value === null) return found;
-  for (const [key, v] of Object.entries(value)) {
-    if (key === 'src' && isUrl(v)) found.add(v);
-    else sourceUrls(v, found);
+// An explicit stack: recursion would overflow on deep nesting that JSON.parse accepts.
+function sourceUrls(trip) {
+  const found = new Set();
+  const stack = [trip];
+  while (stack.length) {
+    for (const [key, v] of Object.entries(stack.pop())) {
+      if (key === 'src' && isUrl(v)) found.add(v);
+      else if (typeof v === 'object' && v !== null) stack.push(v);
+    }
   }
   return found;
 }
