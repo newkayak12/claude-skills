@@ -90,7 +90,7 @@ toasts).
 
 ### develop plugin
 
-202. **frontend-developer covers Next.js 16 proxy.ts, Turbopack and 'use cache'; card-202 edits routing-probed**
+202. **frontend-developer covers Next.js 16 proxy.ts, Turbopack and 'use cache'; card-202 edits routing-probed** — in E-41fb1982
     - Why: rest of card 202 shipped 2026-12-09 (E-1c842053). Opus verify: frontend-developer has no
       proxy/Turbopack/'use cache'/middleware mention. Routing probe of changed triggers not run.
     - Acceptance: frontend-developer names `proxy.ts` (Next.js 16.5), Turbopack default, `'use cache'`;
@@ -98,9 +98,9 @@ toasts).
 
 ### lifestyle plugin
 
-203. **trip-research: one real rerun of the Seoul request**
-    - Why: fixes shipped 2026-12-09 (E-649f0bd1, test-trip 29/0, Opus PASS); the rerun was not done.
-    - Acceptance: Seoul 2027-03-15 3-stop request ends `trip.mjs check` ok and `privacy` exit 0.
+207. **trip-research: brief and checks agree — phone facts, subagent schema, source count**
+    - Why: card 203 rerun 2026-12-10 (Seoul 2027-03-15, 3 stops) passed `check` and `privacy` only after a hand fix: the research brief asks for `{"field":"phone","value":…}` facts, but `privacy` flags them (it exempts only `stops[].phone`/`facilities[].phone`). Also seen: subagents returned `issue` as a string and `src` as "none"; `check` does not list 미확인/unsourced values or check `home`; the template's `출처 <n>` has no way to be counted; no guidance when no fixed-departure leg exists.
+    - Acceptance: `privacy` exempts phone facts (or the brief forbids them), with a test; `check` reports unsourced facts, a malformed `issue`, and the distinct source count; test-trip passes with counts; one real rerun clean with no hand fix.
 
 ### Repo and rules
 
@@ -266,15 +266,15 @@ ahead of the order above.
 
 ### database plugin
 
-204. **database MCP `query` errors are diagnosed and cut; diag events carry an error class**
+204. **database MCP `query` errors are diagnosed and cut; diag events carry an error class** — in E-41fb1982
    - Why: PostHog `diag_*` 2026-11-10..12-09 (user, 2026-12-10: "posthog에서 문제점 수집해서 다음 백로그로"): database `query` mcp_error 59 times on 9 days (0.9.2 → 0.10.0, still on 12-09), `profile` 2, `login` 1. Events hold no error text, so the cause is unverified.
    - Acceptance: diag events add an error class (auth / connection / timeout / SQL / other, no message text or secrets) with a test; the top class for `query` reproduced locally and fixed; plugin tests pass with counts.
 
-205. **aws MCP `login` and `query` errors are diagnosed and cut**
+205. **aws MCP `login` and `query` errors are diagnosed and cut** — in E-41fb1982
    - Why: same PostHog pull: aws `login` mcp_error 13 times on 2 days, `query` 12 on 4 days, the only errors seen on 2 installs (0.2.2 → 0.3.4). Cause unverified; needs the error class from card 204.
    - Acceptance: top error class for `login` and `query` reproduced and fixed, or a clear message when the cause is the user's AWS setup; tests pass with counts.
 
-206. **teams MCP errors on tm_retry, tm_post, tm_clean, tm_submit**
+206. **teams MCP errors on tm_retry, tm_post, tm_clean, tm_submit** — in E-41fb1982
    - Why: same PostHog pull: tm_retry 3, tm_post 2, tm_clean 1, tm_submit 1 (0.65.0 → 0.69.1). One seen here: `tm_clean` with a short id fails "unknown task" (2026-12-08); the full id works.
    - Acceptance: `tm_clean`/`tm_status` accept the 8-char id prefix (test); the other three checked against the error class from card 204, fixed or noted as user error.
 
