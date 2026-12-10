@@ -6,7 +6,7 @@ import { ok, err, header, defineTool, READ_ONLY } from './contract.mjs';
 import { check } from './policy.mjs';
 import { createAudit } from './audit.mjs';
 import { execAws, childEnv } from './awsexec.mjs';
-import { ensureSession, awsCode } from './login.mjs';
+import { ensureSession, awsCode, EXPIRED_CODES, EXPIRED_HINT } from './login.mjs';
 
 const CAP = 1_048_576; // bytes of an answer; must match awsexec's default cap
 const TIMEOUT_S = 60; // must match awsexec's default timeout
@@ -16,7 +16,8 @@ const NARROW = 'narrow the call with --query, --max-items or --page-size';
 const CRED_HINT = 'AWS says these credentials are expired or not valid. Run aws:login, then retry.';
 const PERM_HINT = 'The signed-in identity lacks permission for this call. Ask for the IAM permission; logging in again will not help.';
 const HINTS = new Map([
-  ...['ExpiredToken', 'ExpiredTokenException', 'InvalidClientTokenId', 'UnrecognizedClientException', 'SignatureDoesNotMatch', 'AuthFailure'].map((c) => [c, CRED_HINT]),
+  ...EXPIRED_CODES.map((c) => [c, EXPIRED_HINT]),
+  ...['InvalidClientTokenId', 'UnrecognizedClientException', 'SignatureDoesNotMatch', 'AuthFailure'].map((c) => [c, CRED_HINT]),
   ...['AccessDenied', 'AccessDeniedException', 'UnauthorizedOperation'].map((c) => [c, PERM_HINT]),
 ]);
 

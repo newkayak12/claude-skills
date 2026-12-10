@@ -257,6 +257,22 @@ test('rejected keys from 1Password get the check-the-key message, with no Keycha
   sweep(s, [r]);
 });
 
+test('stored keys that have expired get the expired-session step and how to replace them, not the check-the-key advice', async () => {
+  for (const code of ['ExpiredToken', 'ExpiredTokenException']) {
+    const s = setup();
+    await storeKeys(s);
+    s.awsHandler = () => fail(code, 'expired');
+    const r = await s.run();
+    assert.equal(r.isError, true);
+    assert.equal(
+      text(r).split('\n')[1],
+      `AWS rejected the username and password (${code}); the session has expired; to sign in, run aws:login again. The stored keys are reused on every retry; to replace them, run aws:logout for profile dev with forget: true, then aws:login.`,
+    );
+    assert.doesNotMatch(text(r), /access key/i);
+    sweep(s, [r]);
+  }
+});
+
 test('get-caller-identity failing with no AWS error code says it could not verify, not that the keys were rejected', async () => {
   for (const stored of [false, true]) {
     const s = setup();

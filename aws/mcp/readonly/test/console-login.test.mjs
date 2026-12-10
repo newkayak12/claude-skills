@@ -107,8 +107,15 @@ test('browser sign-in that cannot be verified, with no AWS error code, says so a
   assert.equal(await browserWhoami('Could not connect to the endpoint URL'), 'could not verify the sign-in with AWS (aws sts get-caller-identity exit 255); check the network and region, then run aws:login again');
 });
 
-test('browser sign-in rejected with an AWS error code keeps its message, without the access key advice', async () => {
-  assert.equal(await browserWhoami('An error occurred (AccessDenied) when calling the GetCallerIdentity operation: no'), 'AWS rejected the browser sign-in (AccessDenied)');
+test('browser sign-in rejected with an AWS error code says to run aws:login again, without the access key advice', async () => {
+  assert.equal(await browserWhoami('An error occurred (Throttling) when calling the GetCallerIdentity operation: no'), 'AWS rejected the browser sign-in (Throttling); run aws:login again');
+});
+
+test('browser sign-in rejected with AccessDenied also names the IAM step', async () => {
+  assert.equal(
+    await browserWhoami('An error occurred (AccessDenied) when calling the GetCallerIdentity operation: no'),
+    'AWS rejected the browser sign-in (AccessDenied); ask for IAM permission to use the sign-in API (aws login) on this user or role, then run aws:login again',
+  );
 });
 
 test('on an old CLI, a console username from 1Password is refused before calling AWS', async () => {

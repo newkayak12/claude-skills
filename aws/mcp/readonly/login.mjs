@@ -61,6 +61,12 @@ const parseKeys = (raw) => {
 
 export const awsCode = (stderr) => String(stderr ?? '').match(/An error occurred \(([A-Za-z]+)\)/)?.[1];
 
+export const EXPIRED_CODES = ['ExpiredToken', 'ExpiredTokenException'];
+export const EXPIRED_HINT = 'the session has expired; to sign in, run aws:login again';
+const SIGN_IN_AGAIN = 'run aws:login again';
+const SIGN_IN_IAM = `ask for IAM permission to use the sign-in API (aws login) on this user or role, then ${SIGN_IN_AGAIN}`;
+const signInNext = (code) => (code === 'AccessDenied' ? SIGN_IN_IAM : SIGN_IN_AGAIN);
+
 function deps(ctx) {
   return {
     dialog: ctx.dialog ?? hiddenDialog,
@@ -113,7 +119,9 @@ async function whoami(d, creds, region, env, replaceHint = '') {
   if (r.code !== 0) {
     const code = awsCode(r.stderr);
     if (!code) throw new Fail(`could not verify the sign-in with AWS (aws sts get-caller-identity exit ${r.code}); check the network and region, then run aws:login again`);
-    throw new Fail(env ? `AWS rejected the browser sign-in (${code})` : `AWS rejected the username and password (${code})${CHECK_KEYS}${replaceHint}`);
+    const expired = EXPIRED_CODES.includes(code);
+    if (env) throw new Fail(`AWS rejected the browser sign-in (${code}); ${expired ? EXPIRED_HINT : signInNext(code)}`);
+    throw new Fail(`AWS rejected the username and password (${code})${expired ? `; ${EXPIRED_HINT}.` : CHECK_KEYS}${replaceHint}`);
   }
   const id = safeJson(r.stdout);
   if (!/^\d{12}$/.test(String(id?.Account ?? ''))) throw new Fail('sts get-caller-identity returned no account id');
@@ -241,7 +249,7 @@ export const login = defineTool({
         if (r.timedOut) throw new Fail('browser sign-in was not finished within 5 minutes; nothing saved. Run aws:login again and finish the sign-in in the browser');
         if (r.code !== 0) {
           const last = String(r.stderr ?? '').trim().split('\n').pop() || `exit ${String(r.code)}`;
-          throw new Fail(`aws login failed: ${last}; nothing saved`);
+          throw new Fail(`aws login failed: ${last}; nothing saved; ${signInNext(awsCode(r.stderr))}`);
         }
         const identity = await whoami(d, null, region, env);
         const expected = args?.account ?? old?.account;
