@@ -3,7 +3,7 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -34,10 +34,14 @@ const stop = (over = {}) => ({
 const weather = { forecast: 'clear', sunset: '17:15', src: 'https://example.com/w', checked: '2026-12-01' };
 const trip = (...stops) => file(JSON.stringify({ days: [{ weather, stops }] }), `t${++n}.json`);
 
-const problem = (over, text) => {
+// The line `check` always prints last.
+const sources = (count) => `sources: ${count} distinct URLs\n`;
+
+// 2 sources by default: the weather's and the stop's.
+const problem = (over, text, count = 2) => {
   const r = run(['check', trip(stop(over))]);
   assert.equal(r.status, 1, r.stderr);
-  assert.equal(r.stdout, `day 1 stop museum: ${text}\n`);
+  assert.equal(r.stdout, `day 1 stop museum: ${text}\n${sources(count)}`);
 };
 
 test('check: missing coordinates', () => {
@@ -46,9 +50,122 @@ test('check: missing coordinates', () => {
 });
 
 test('check: missing source', () => {
-  problem({ facts: [] }, 'no source with a checked date');
+  problem({ facts: [] }, 'no source with a checked date', 1);
   problem({ facts: [{ src: 'https://example.com/x' }] }, 'no source with a checked date');
-  problem({ facts: [{ src: ' ', checked: '2026-12-01' }] }, 'no source with a checked date');
+  problem(
+    { facts: [{ src: ' ', checked: '2026-12-01' }] },
+    'no source with a checked date\nday 1 stop museum: fact 1 src not a URL: " "',
+    1,
+  );
+});
+
+const good = { src: 'https://example.com/museum', checked: '2026-12-01' };
+
+test('check: a stop fact whose src is not a URL is a problem', () => {
+  for (const [src, shown] of [
+    ['none', '"none"'],
+    ['', '""'],
+    [undefined, 'null'],
+    [null, 'null'],
+    [5, '5'],
+    ['HTTPS://example.com/x', '"HTTPS://example.com/x"'],
+    [' https://example.com/x', '" https://example.com/x"'],
+    ['ftp://example.com/x', '"ftp://example.com/x"'],
+  ]) {
+    // The good fact keeps the stop "sourced", so the bad one is the only problem.
+    problem({ facts: [good, { src, checked: '2026-12-01' }] }, `fact 2 src not a URL: ${shown}`);
+  }
+});
+
+test('check: an estimated fact needs a URL like any other', () => {
+  problem({ facts: [good, { tag: '추정', src: 'none' }] }, 'fact 2 src not a URL: "none"');
+});
+
+test('check: both http and https sources pass', () => {
+  const r = run(['check', trip(stop({ facts: [good, { src: 'http://example.com/x' }] }))]);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+});
+
+test('check: facts under home, return and facilities are not checked', () => {
+  const facts = [{ field: 'x', src: 'none' }, { field: 'y' }];
+  const t = {
+    home: { facts },
+    return: { facts },
+    days: [{ weather, return: { facts }, stops: [stop()] }],
+    facilities: [{ id: 'clinic', facts }],
+  };
+  const r = run(['check', file(JSON.stringify(t), 'unchecked.json')]);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(r.stdout, `ok: 1 stops checked\n${sources(2)}`);
+});
+
+const issue = { level: 'high', verdict: 'move', text: 'closed for repairs' };
+
+test('check: an issue that is not a {level, verdict, text} object is a problem', () => {
+  for (const wrong of [
+    'closed for repairs',
+    '',
+    false,
+    [],
+    [issue],
+    {},
+    { ...issue, level: undefined },
+    { ...issue, level: 'low' },
+    { ...issue, verdict: undefined },
+    { ...issue, verdict: 'drop' },
+    { ...issue, text: undefined },
+    { ...issue, text: 5 },
+  ]) {
+    problem({ issue: wrong }, `bad issue ${JSON.stringify(wrong)}`);
+  }
+});
+
+test('check: an absent, null or well-formed issue passes, extra keys included', () => {
+  const fine = [undefined, null, { ...issue, since: '2026-12-01' }];
+  for (const level of ['high', 'mid', 'info']) fine.push({ ...issue, level });
+  for (const verdict of ['move', 'remove', 'keep', 'check']) fine.push({ ...issue, verdict });
+  const r = run(['check', trip(...fine.map((i) => stop({ issue: i })))]);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+});
+
+const from = (name) => ({ src: `https://example.com/${name}`, checked: '2026-12-01' });
+const sourcedTrip = (stopFacts) => ({
+  home: { facts: [from('home')] },
+  days: [{ weather: from('weather'), return: { facts: [from('return')] }, stops: [stop({ facts: stopFacts })] }],
+  facilities: [{ id: 'clinic', facts: [from('clinic')] }],
+});
+const checkOf = (t) => run(['check', file(JSON.stringify(t), `s${++n}.json`)]);
+
+test('check: sources are counted in home, weather, return, stops and facilities', () => {
+  const r = checkOf(sourcedTrip([from('stop')]));
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(r.stdout, `ok: 1 stops checked\n${sources(5)}`);
+});
+
+test('check: a repeated source counts once, by exact string', () => {
+  const r = checkOf(sourcedTrip([from('home'), from('stop'), from('stop'), from('stop/')]));
+  assert.equal(r.stdout, `ok: 1 stops checked\n${sources(6)}`);
+});
+
+test('check: url keys and non-URL sources are not counted', () => {
+  const t = sourcedTrip([from('stop')]);
+  t.days[0].stops[0].url = 'https://example.com/venue';
+  t.facilities[0].url = 'https://example.com/other';
+  t.home.facts.push({ src: 'none' }, { src: '' }, { src: 'ftp://example.com/x' });
+  const r = checkOf(t);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(r.stdout, `ok: 1 stops checked\n${sources(5)}`);
+});
+
+test('check: the source count is the last line after problems and unconfirmed, exit still 1', () => {
+  const t = sourcedTrip([from('stop')]);
+  Object.assign(t.days[0].stops[0], { lat: null, lng: null, closed_days: ['Mon'] });
+  const r = checkOf(t);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.equal(
+    r.stdout,
+    `day 1 stop museum: closed on Mon (2026-12-07)\nunconfirmed: day 1 stop museum: coordinates\n${sources(5)}`,
+  );
 });
 
 test('check: missing or impossible date', () => {
@@ -60,7 +177,7 @@ test('check: stop on a closed weekday, same under any TZ', () => {
   problem({ closed_days: ['Mon'] }, 'closed on Mon (2026-12-07)');
   const path = trip(stop({ closed_days: ['Mon'] }));
   for (const TZ of ['UTC', 'Pacific/Kiritimati', 'America/Los_Angeles']) {
-    assert.equal(run(['check', path], { TZ }).stdout, 'day 1 stop museum: closed on Mon (2026-12-07)\n', TZ);
+    assert.equal(run(['check', path], { TZ }).stdout, `day 1 stop museum: closed on Mon (2026-12-07)\n${sources(2)}`, TZ);
   }
 });
 
@@ -82,7 +199,7 @@ test('check: stop on a closed date', () => {
 test('check: clean file passes', () => {
   const r = run(['check', trip(stop({ closed_days: ['Tue'], closed_dates: ['2026-12-08'] }), stop({ id: 'cafe' }))]);
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.equal(r.stdout, 'ok: 2 stops checked\n');
+  assert.equal(r.stdout, `ok: 2 stops checked\n${sources(2)}`);
 });
 
 test('check: day number and stop fallback label', () => {
@@ -102,7 +219,7 @@ test('check: a newline in id or name cannot add an output line', () => {
 test('check: both coordinates null is unconfirmed and exits 0; one null is still a problem', () => {
   const r = run(['check', trip(stop({ lat: null, lng: null }))]);
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.equal(r.stdout, 'unconfirmed: day 1 stop museum: coordinates\nok: 1 stops checked, 1 unconfirmed\n');
+  assert.equal(r.stdout, `unconfirmed: day 1 stop museum: coordinates\nok: 1 stops checked, 1 unconfirmed\n${sources(2)}`);
   problem({ lat: null }, 'no coordinates');
   problem({ lng: null }, 'no coordinates');
 });
@@ -111,11 +228,11 @@ test('check: a day without a weather object is unconfirmed, next to any real pro
   for (const bad of [undefined, null, 'sunny', []]) {
     const r = run(['check', file(JSON.stringify({ days: [{ weather: bad, stops: [stop()] }] }), `w${++n}.json`)]);
     assert.equal(r.status, 0, r.stdout + r.stderr);
-    assert.equal(r.stdout, 'unconfirmed: day 1: weather\nok: 1 stops checked, 1 unconfirmed\n');
+    assert.equal(r.stdout, `unconfirmed: day 1: weather\nok: 1 stops checked, 1 unconfirmed\n${sources(1)}`);
   }
   const r = run(['check', file(JSON.stringify({ days: [{ stops: [stop({ facts: [] })] }] }), 'wp.json')]);
   assert.equal(r.status, 1, r.stdout + r.stderr);
-  assert.equal(r.stdout, 'day 1 stop museum: no source with a checked date\nunconfirmed: day 1: weather\n');
+  assert.equal(r.stdout, `day 1 stop museum: no source with a checked date\nunconfirmed: day 1: weather\n${sources(0)}`);
 });
 
 test('check: unparsable JSON, missing file, wrong shape and usage errors exit 2', () => {
@@ -243,6 +360,144 @@ test('privacy: a venue-looking phone outside a parsable trip.json is a hit', () 
     const r = privacy(text, `outside/${name}`);
     assert.equal(r.status, 1, name + r.stdout + r.stderr);
     assert.match(r.stdout, /: phone: /, name);
+  }
+});
+
+const intl = ['+00', '3', '0000', '0000'].join(' ');
+const phoneFact = (value = intl) => ({ field: 'phone', value, src: 'https://example.com/p', checked: '2026-12-01' });
+const factTrip = (stopFact, facilityFact) => ({
+  days: [{ weather, stops: [stop({ facts: [good, ...(stopFact ? [stopFact] : [])] })] }],
+  facilities: [{ id: 'clinic', facts: facilityFact ? [facilityFact] : [] }],
+});
+// A trip.json written by hand, for key orders and repeated keys JSON.stringify cannot produce.
+const rawFact = (pairs) => `{"days":[{"stops":[{"facts":[{${pairs}}]}]}]}`;
+
+test('privacy: a phone fact on a stop or facility of a trip.json is not a hit', () => {
+  for (const t of [factTrip(phoneFact()), factTrip(null, phoneFact()), factTrip(phoneFact(venue), phoneFact())]) {
+    for (const indent of [0, 2]) {
+      const r = privacy(JSON.stringify(t, null, indent));
+      assert.equal(r.status, 0, r.stdout + r.stderr);
+    }
+  }
+});
+
+test('privacy: whitespace around a phone fact value is still the whole value', () => {
+  const r = privacy(JSON.stringify(factTrip(phoneFact(` ${intl} `))));
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+});
+
+test('privacy: a phone fact is excused whatever its key order, the last repeated key deciding', () => {
+  for (const pairs of [
+    `"value":"${venue}","field":"phone"`,
+    `"field":"hours","value":"${venue}","field":"phone"`,
+    `"value":"${venue}","field":"hours","field":"phone"`,
+    `"field":"phone","value":"","value":"${venue}"`,
+  ]) {
+    const r = privacy(rawFact(pairs));
+    assert.equal(r.status, 0, pairs + r.stdout + r.stderr);
+  }
+});
+
+test('privacy: a fact whose last field or value is not the phone one is a hit', () => {
+  for (const pairs of [
+    `"field":"phone","value":"${venue}","field":"hours"`,
+    `"value":"${venue}","field":"phone","field":null`,
+    `"field":"phone","field":{"a":"phone"},"value":"${venue}"`,
+    `"field":"phone","value":"${venue}","value":""`,
+    `"field":"phone","value":"${venue}","value":null`,
+  ]) {
+    const r = privacy(rawFact(pairs));
+    assert.equal(r.status, 1, pairs + r.stdout + r.stderr);
+    assert.equal(r.stdout, `${r.path}:1: phone: ${venue}\n`, pairs);
+  }
+});
+
+test('privacy: a phone fact anywhere but a stop or facility is a hit', () => {
+  const facts = [phoneFact(venue)];
+  for (const add of [
+    (t) => { t.home = { facts }; },
+    (t) => { t.return = { facts }; },
+    (t) => { t.days[0].return = { facts }; },
+    (t) => { t.facts = facts; },
+    (t) => { t.days[0].facts = facts; },
+    (t) => { t.days[0].weather = { facts }; },
+    (t) => { t.days[0].stops[0].move = { facts }; },
+    (t) => { t.days[0].stops[0].contact = phoneFact(venue); },
+  ]) {
+    const t = factTrip(phoneFact(), phoneFact());
+    add(t);
+    const r = privacy(JSON.stringify(t));
+    assert.equal(r.status, 1, `${add}\n${r.stdout}${r.stderr}`);
+    assert.equal(r.stdout, `${r.path}:1: phone: ${venue}\n`, String(add));
+  }
+});
+
+test('privacy: a number in any other part of a venue fact is a hit', () => {
+  for (const over of [
+    { field: 'hours' },
+    { field: 'Phone' },
+    { field: 'phone ' },
+    { field: undefined },
+    { value: `tel ${venue}` },
+    { value: `${venue} (desk)` },
+    { value: [venue] },
+    { value: { number: venue } },
+    { value: '', note: venue },
+    { value: '', src: `https://example.com/?tel=${venue}` },
+  ]) {
+    for (const t of [
+      factTrip({ ...phoneFact(venue), ...over }),
+      factTrip(null, { ...phoneFact(venue), ...over }),
+    ]) {
+      const r = privacy(JSON.stringify(t));
+      assert.equal(r.status, 1, `${JSON.stringify(over)}\n${r.stdout}${r.stderr}`);
+      assert.equal(r.stdout, `${r.path}:1: phone: ${venue}\n`, JSON.stringify(over));
+    }
+  }
+});
+
+test('privacy: a phone fact holding a second number excuses neither', () => {
+  const r = privacy(JSON.stringify(factTrip(phoneFact(`${venue} / ${personal}`))));
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.equal(r.stdout, `${r.path}:1: phone: ${venue}\n${r.path}:1: phone: ${personal}\n`);
+});
+
+test('privacy: a phone fact outside a parsable trip.json is a hit', () => {
+  const text = JSON.stringify(factTrip(phoneFact(venue)));
+  for (const [content, name] of [
+    [text, 'trip.md'],
+    [text, 'trip.txt'],
+    [`${text},`, 'broken.json'],
+    [JSON.stringify({ facilities: [{ facts: [phoneFact(venue)] }] }), 'nodays.json'],
+  ]) {
+    const r = privacy(content, `outside-fact/${name}`);
+    assert.equal(r.status, 1, name + r.stdout + r.stderr);
+    assert.equal(r.stdout, `${r.path}:1: phone: ${venue}\n`, name);
+  }
+});
+
+test('privacy: a phone fact value never excuses an email, private address or booking code', () => {
+  for (const [kind, value] of [
+    ['email', ['someone', 'example.com'].join('@')],
+    ['private-ip', ['10', 0, 0, 1].join('.')],
+    ['private-host', ['nas', 'local'].join('.')],
+    ['booking-code', ['AB', '12', 'CD'].join('')],
+  ]) {
+    const text = kind === 'booking-code' ? `booking ${value}` : value;
+    const r = privacy(JSON.stringify(factTrip(phoneFact(text))));
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.equal(r.stdout, `${r.path}:1: ${kind}: ${value}\n`);
+  }
+});
+
+test('the research brief\'s trip.json sample passes check and privacy', () => {
+  const brief = readFileSync(join(dirname(CLI), '..', 'references', 'research-brief.md'), 'utf8');
+  const sample = brief.split(/^## trip\.json$/m)[1]?.match(/^```json\n([\s\S]*?)^```/m)?.[1];
+  assert.ok(sample, 'no ```json block under "## trip.json"');
+  const path = file(sample, 'sample/trip.json');
+  for (const command of ['check', 'privacy']) {
+    const r = run([command, path]);
+    assert.equal(r.status, 0, `${command}\n${r.stdout}${r.stderr}`);
   }
 });
 
