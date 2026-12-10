@@ -2,9 +2,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { mdToHtml, chapterFiles, buildHtml, findBrowser, render } from './render-pdf.mjs';
+import { mdToHtml, chapterFiles, buildHtml, findBrowser, render, displayWidth, PRE_COLS, boxClass } from './render-pdf.mjs';
 
 const CH1 = `# 1장 PostgreSQL 첫걸음
 
@@ -50,10 +52,10 @@ test('table, anchor box, nested list, code block, escaping', () => {
   assert.match(h, /<h2 id="sec-1-1">1\.1 데이터베이스 서버<\/h2>/);
   assert.match(h, /<strong>InnoDB 버퍼 풀<\/strong>/);
   assert.match(h, /<code>shared_buffers<\/code>/);
-  assert.match(h, /<blockquote><p><strong>MySQL에서는<\/strong>[^]*이 비유가 깨지는 지점:[^]*<\/blockquote>/);
-  assert.equal(h.match(/<blockquote>([^]*?)<\/blockquote>/)[1].match(/<p>/g).length, 3, 'one paragraph per box line');
-  assert.match(h, /<p class="caption">표 1-1 용어 대응<\/p>/);
-  assert.match(h, /<p class="caption">코드 1-1 /);
+  assert.match(h, /<blockquote class="anchor"><p><strong>MySQL에서는<\/strong>[^]*이 비유가 깨지는 지점:[^]*<\/blockquote>/);
+  assert.equal(h.match(/<blockquote[^>]*>([^]*?)<\/blockquote>/)[1].match(/<p>/g).length, 3, 'one paragraph per box line');
+  assert.match(h, /<p class="caption"><span class="label label-tbl">표 1-1<\/span> 용어 대응<\/p>/);
+  assert.match(h, /<p class="caption"><span class="label label-code">코드 1-1<\/span> /);
   assert.match(h, /<table><thead><tr><th>MySQL<\/th><th>PostgreSQL<\/th><\/tr><\/thead><tbody><tr><td>InnoDB 버퍼 풀<\/td>/);
   assert.match(h, /<ul><li>첫째<ul><li>하위 항목<\/li><\/ul><\/li><li>둘째<\/li><\/ul>/);
   assert.match(h, /<pre><code>CREATE TABLE t \(id int\); -- a &lt; b &amp;&amp; c<\/code><\/pre>/);
@@ -97,7 +99,7 @@ test('image line → figure resolved against final/, caption paragraph follows; 
   writeFileSync(join(finalDir, 'fig-1-1.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>');
   const missing = [];
   const h = mdToHtml('![heap page](fig-1-1.svg)\n그림 1-1 힙 페이지\n\n![x](fig-9-9.svg)', finalDir, missing);
-  assert.match(h, /<figure><img src="file:\/\/[^"]*\/final\/fig-1-1\.svg" alt="heap page"><figcaption class="caption">그림 1-1 힙 페이지<\/figcaption><\/figure>/);
+  assert.match(h, /<figure><img src="file:\/\/[^"]*\/final\/fig-1-1\.svg" alt="heap page"><figcaption class="caption"><span class="label label-fig">그림 1-1<\/span> 힙 페이지<\/figcaption><\/figure>/);
   assert.doesNotMatch(mdToHtml('![a](x.svg)\n\n| t |\n|---|\n| 1 |', finalDir), /<figcaption/);
   assert.deepEqual(missing, ['fig-9-9.svg']);
 });
@@ -165,7 +167,7 @@ test('[확인 필요] left in final/ → code 3 naming file and count (1 without
 });
 
 test('예제 N-M paragraph renders as a caption', () => {
-  assert.match(mdToHtml('예제 1-1 한 줄 조회'), /<p class="caption">예제 1-1 한 줄 조회<\/p>/);
+  assert.match(mdToHtml('예제 1-1 한 줄 조회'), /<p class="caption"><span class="label label-ex">예제 1-1<\/span> 한 줄 조회<\/p>/);
 });
 
 test('contents page lists chapters and N.M sections only, every href resolves to an id', () => {
@@ -302,4 +304,152 @@ test('notes never reach the contents page', () => {
   const h = buildHtml('t', ['# 1장 A\n\n## 1.1 x\n\n본문[^a]\n\n[^a]: 출처\n']);
   const nav = h.match(/<nav[^]*?<\/nav>/)[0];
   assert.doesNotMatch(nav, /fn-|출처|footnotes/);
+});
+
+// ---- typesetting: chapter cover, running header, sizes, labels, boxes, wide pre, figure cap ----
+const HERE = dirname(fileURLToPath(import.meta.url));
+const DIAGRAM = join(HERE, '..', '..', 'diagram', 'scripts', 'diagram.mjs');
+const hasPdftotext = !spawnSync('pdftotext', ['-v']).error;
+const pdfSkip = browser && hasPdftotext ? false : 'no Chrome-family browser or no pdftotext on this host';
+const pages = (dir) => spawnSync('pdftotext', ['-layout', join(dir, 'book.pdf'), '-'], { encoding: 'utf8' }).stdout.split('\f');
+
+test('Hangul inside an <img> SVG from write:diagram reaches the PDF text', { skip: pdfSkip }, () => {
+  const dir = fixture();
+  const ir = join(dir, 'fig-1-1.json');
+  writeFileSync(ir, JSON.stringify({
+    type: 'architecture', lang: 'ko', title: '버퍼 풀과 디스크',
+    nodes: [{ id: 'a', label: '클라이언트', kind: 'actor', row: 0, col: 0 }, { id: 'b', label: '버퍼풀캐시', row: 0, col: 1 }],
+    edges: [{ from: 'a', to: 'b', label: '요청' }],
+  }));
+  const g = spawnSync('node', [DIAGRAM, 'figure', ir, join(dir, 'final', 'fig-1-1')], { encoding: 'utf8' });
+  assert.ok([0, 3].includes(g.status), g.stderr + g.stdout);
+  assert.ok(existsSync(join(dir, 'final', 'fig-1-1.svg')));
+  writeFileSync(join(dir, 'final', '01.md'), '# 1장 그림 장\n\n## 1.1 절\n\n![버퍼 풀](fig-1-1.svg)\n그림 1-1 버퍼 풀과 디스크\n');
+  const r = render(dir);
+  assert.ok([0, 3].includes(r.code), r.msg);
+  const text = pages(dir).join('\n').replace(/\s+/g, '');
+  assert.ok(/버퍼풀캐시|클라이언트/.test(text), 'Hangul figure label in pdftotext output');
+});
+
+test('chapter cover: N장, title and N.M list on their own page, body in a separate named-page div; ch-N id and links stay', () => {
+  const h = buildHtml('책', [CH1, CH2]);
+  const cover = h.match(/<div class="chcover">([^]*?)<\/div><\/div>/)[1];
+  assert.match(cover, /<div class="ch-no">1장<\/div><h1 id="ch-1">PostgreSQL 첫걸음<\/h1>/);
+  assert.match(cover, /<a href="#c1-sec-1-1">1\.1 데이터베이스 서버<\/a>/);
+  assert.ok(h.indexOf('class="chcover"') < h.indexOf('class="body-ch1"'));
+  assert.equal(h.match(/<h1[ >]/g).length, 3, 'book cover + two chapter h1');
+  const b1 = h.indexOf('class="body-ch1"');
+  assert.doesNotMatch(h.slice(b1, h.indexOf('class="chcover"', b1)), /<h1/, 'the h1 lives on the cover only');
+  assert.ok(h.includes('href="#ch-1"') && h.includes('id="ch-1"'));
+  assert.match(h.slice(h.indexOf('class="chcover"', b1)), /<div class="ch-no">2장<\/div>/);
+});
+
+test('running header rules: one named @page chN per chapter with @top-left book title and @top-right chapter title; page number kept', () => {
+  const h = buildHtml('책 "제목"', [CH1, CH2]);
+  assert.match(h, /@page ch1 \{ @top-left \{ content: "책 \\"제목\\""/);
+  assert.match(h, /@top-right \{ content: "1장 PostgreSQL 첫걸음"/);
+  assert.match(h, /@page ch2 \{[^]*content: "2장 트랜잭션"/);
+  assert.match(h, /\.body-ch1 \{ page: ch1; \}/);
+  assert.match(h, /@bottom-center \{ content: counter\(page\)/);
+  assert.doesNotMatch(h, /@page \{[^}]*@top-left/, 'no header on the unnamed page (book cover, contents)');
+  assert.match(h, /\.chcover \{ page: chcover; \}/);
+});
+
+test('PDF: chapter cover page carries no header; the body page after it shows book and chapter title', { skip: pdfSkip }, () => {
+  const dir = fixture();
+  const r = render(dir);
+  assert.equal(r.code, 0, r.msg);
+  const ps = pages(dir);
+  const toc = ps.findIndex((p) => p.includes('목차'));
+  assert.ok(toc >= 0);
+  const cover = ps.findIndex((p, i) => i > toc && p.includes('1장') && p.includes('1.1 데이터베이스 서버'));
+  assert.ok(cover > toc, 'chapter cover after contents');
+  assert.ok(!ps[cover].includes('비전공자를 위한 PostgreSQL'), 'no header on the cover page');
+  assert.ok(!ps[toc].includes('비전공자를 위한 PostgreSQL'), 'no header on the contents page');
+  assert.ok(ps[0].includes('비전공자를 위한 PostgreSQL'), 'book cover has the title');
+  assert.ok(ps[cover + 1].includes('InnoDB'), 'body starts on the page after the cover');
+  assert.match(ps[cover + 1], /비전공자를 위한 PostgreSQL/);
+  assert.match(ps[cover + 1], /1장 PostgreSQL 첫걸음/);
+});
+
+test('body text >= 10 pt (10.5 kept); captions, footnotes, code, wide code >= 7.5 pt', () => {
+  const css = buildHtml('t', [CH1]).match(/<style>([^]*?)<\/style>/)[1];
+  const size = (sel) => {
+    const m = css.match(new RegExp(`(?:^|\\n)${sel.replace(/[.]/g, '\\.')}\\s*\\{[^}]*?font-size:\\s*([\\d.]+)pt`));
+    assert.ok(m, sel);
+    return Number(m[1]);
+  };
+  assert.equal(size('html'), 10.5);
+  for (const sel of ['.caption', 'ol.footnotes', 'sup.fnref', 'pre.wide', 'table', 'code, pre']) assert.ok(size(sel) >= 7.5, sel);
+  for (const m of css.matchAll(/font-size:\s*([\d.]+)pt/g)) assert.ok(Number(m[1]) >= 7.5, m[0]);
+  for (const sel of ['p', 'li', 'ul, ol']) assert.doesNotMatch(css, new RegExp(`(^|\\n)${sel}\\s*\\{[^}]*font-size`), `${sel} inherits the 10.5 pt body size`);
+});
+
+test('caption labels 그림|표|코드|예제 N-M are wrapped in label spans, one class per kind; text after the label stays plain', () => {
+  const h = mdToHtml('![a](x.svg)\n그림 2-3 캡션\n\n표 2-1 표\n\n코드 4-5 코드\n\n예제 6-7 예제\n\n그림이 많다\n');
+  for (const [k, c, n] of [['그림', 'fig', '2-3'], ['표', 'tbl', '2-1'], ['코드', 'code', '4-5'], ['예제', 'ex', '6-7']])
+    assert.ok(h.includes(`<span class="label label-${c}">${k} ${n}</span>`), k);
+  assert.doesNotMatch(h, /label[^>]*>그림이/);
+  const css = buildHtml('t', [CH2]);
+  const colours = ['fig', 'tbl', 'code', 'ex'].map((c) => css.match(new RegExp(`\\.label-${c} \\{ color: (#[0-9a-f]{6})`))[1]);
+  assert.equal(new Set(colours).size, 4, 'one colour per kind');
+});
+
+test('blockquote class comes from the first bold token; default box unchanged', () => {
+  const cls = (md) => mdToHtml(md).match(/^<blockquote( class="([^"]+)")?>/)?.[2] ?? '';
+  assert.equal(cls('> **노트:** 참고'), 'note');
+  assert.equal(cls('> **주의:** 위험'), 'warn');
+  assert.equal(cls('> **팁:** 요령'), 'tip');
+  assert.equal(cls('> **실습 환경** MySQL 8.4'), 'lab');
+  assert.equal(cls('> **정리:** 요약'), 'key');
+  assert.equal(cls('> **정의:** 용어'), 'key');
+  assert.equal(cls('> **MySQL에서는** 같다'), 'anchor');
+  assert.equal(cls('> 그냥 인용'), '');
+  assert.equal(cls('> **굵게** 시작'), '');
+  assert.match(mdToHtml('> 그냥 인용'), /^<blockquote><p>/, 'no class attribute');
+  assert.equal(boxClass('**노트** x'), 'note');
+  const h = buildHtml('t', [CH2]);
+  for (const c of ['note', 'warn', 'tip', 'lab', 'key', 'anchor']) assert.match(h, new RegExp(`blockquote\\.${c} \\{`), c);
+});
+
+test('pre wider than the column limit gets class wide (Hangul = 2 columns); narrower stays plain', () => {
+  assert.equal(PRE_COLS, 82);
+  assert.equal(displayWidth('abc'), 3);
+  assert.equal(displayWidth('한글a'), 5);
+  const ok = 'x'.repeat(PRE_COLS);
+  assert.equal(mdToHtml('```\n' + ok + '\n```'), `<pre><code>${ok}</code></pre>`);
+  assert.match(mdToHtml('```\n' + ok + 'x\n```'), /^<pre class="wide">/);
+  const ko = '가'.repeat(PRE_COLS / 2);
+  assert.match(mdToHtml('```\n' + ko + '\n```'), /^<pre><code>/, '41 Hangul = 82 columns fits');
+  assert.match(mdToHtml('```\n' + ko + '가\n```'), /^<pre class="wide">/, '42 Hangul = 84 columns is wide');
+  assert.match(mdToHtml('~~~\nshort\n' + 'y'.repeat(100) + '\n~~~'), /^<pre class="wide">/, 'any line counts');
+  assert.match(buildHtml('t', [CH2]), /pre\.wide \{ font-size: 7\.5pt; white-space: pre-wrap; overflow-wrap: anywhere;/);
+});
+
+test('PDF: a 200+ column code line keeps its last word; a long chapter title is clipped with an ellipsis and keeps the book title', { skip: pdfSkip }, () => {
+  const dir = fixture();
+  const long = '긴제목'.repeat(20);
+  writeFileSync(join(dir, 'final', '02.md'), `# 2장 ${long}\n\n## 2.1 절\n\n\`\`\`sql\nSELECT ${'column_name, '.repeat(18)}id FROM t WHERE a = 1 AND b = 2 AND ENDMARKERZQX = 3;\n\`\`\`\n`);
+  const r = render(dir);
+  assert.equal(r.code, 0, r.msg);
+  const text = pages(dir).join('\n').replace(/\s+/g, '');
+  assert.ok(text.includes('ENDMARKERZQX=3;'), 'last word of the wide line is in pdftotext');
+  const h = readFileSync(join(dir, 'book.html'), 'utf8');
+  assert.match(h, /@top-right \{ content: "2장 [긴제목]+…"/);
+  const ps = pages(dir);
+  const body = ps.find((p) => p.includes('ENDMARKERZQX'));
+  assert.match(body, /비전공자를 위한 PostgreSQL/, 'book title still shown beside the clipped title');
+  assert.ok(body.includes('…'), 'ellipsis present');
+});
+
+test('wide code never makes the render partial (code 0, or 1 without a browser)', () => {
+  const dir = fixture();
+  writeFileSync(join(dir, 'final', '02.md'), CH2 + '\n```\n+----+' + '-'.repeat(120) + '+\n```\n');
+  const r = render(dir);
+  assert.equal(r.code, findBrowser() ? 0 : 1, r.msg);
+  assert.match(readFileSync(join(dir, 'book.html'), 'utf8'), /<pre class="wide">/);
+});
+
+test('figures are capped at 126 mm height (60 % of the 211 mm text area)', () => {
+  assert.match(buildHtml('t', [CH2]), /img \{ max-width: 100%; max-height: 126mm; \}/);
 });

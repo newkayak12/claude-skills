@@ -59,7 +59,7 @@ A running-example chapter whose blocks build runnable state (files, a database) 
 exists, by canonical name) and ships
 `artifacts/chNN/rebuild-end-state.sh` — one command, any working directory, builds that state from nothing — plus
 `checksums.txt` over files the chapter's blocks produce, never files the reader writes or output that varies run to run (timings, ids, dates). Whoever writes the script runs it
-twice from an empty directory and checks both runs; `checksums.txt` is copied into the rebuilt state. Once `final/N-1.md` exists it
+twice — two runs, each in its own new empty dir with its own project name, both exit 0 with identical `checksums.txt` — and checks both; `checksums.txt` is copied into the rebuilt state. Once `final/N-1.md` exists it
 wins over the ledger; a mismatch is a `cross-chapter:` item that corrects the ledger. N's stopping round waits for `final/N-1.md`;
 a zero round pinned to a draft of N-1 is followed by one round on `final/N-1.md` that re-runs only the checks the
 upstream diff touches.

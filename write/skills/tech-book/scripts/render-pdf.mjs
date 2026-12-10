@@ -83,6 +83,30 @@ function list(items, inlineImages, fn) {
 
 const IMAGE = /^!\[([^\]]*)\]\(([^)\s]+)\)\s*$/;
 
+// The leading `그림|표|코드|예제 N-M` of a caption becomes a coloured label (one colour per kind, see css).
+const LABEL_KIND = { 그림: 'fig', 표: 'tbl', 코드: 'code', 예제: 'ex' };
+export const labelCaption = (html) => html.replace(/^(그림|표|코드|예제) (\d+-\d+)/, (m, k) => `<span class="label label-${LABEL_KIND[k]}">${m}</span>`);
+
+// Box class from the first bold token of a blockquote: 노트 note · 주의 warn · 팁 tip · 실습 환경 lab · 정리/정의 key ·
+// `…에서는` (the MySQL에서는 / Postgres에서는 anchor) anchor. Anything else: no class (default box).
+export function boxClass(firstLine) {
+  const tok = (firstLine.match(/^\*\*(.+?)\*\*/)?.[1] || '').replace(/[:：]\s*$/, '').trim();
+  if (/^노트/.test(tok)) return 'note';
+  if (/^주의/.test(tok)) return 'warn';
+  if (/^팁/.test(tok)) return 'tip';
+  if (/^실습 환경/.test(tok)) return 'lab';
+  if (/^(정리|정의)/.test(tok)) return 'key';
+  if (/에서는$/.test(tok)) return 'anchor';
+  return '';
+}
+
+// Wide output. Text column = 182 − 2×18 = 146 mm = 413.8 pt; pre padding 4 mm a side leaves 138 mm = 391.2 pt.
+// NanumGothicCoding is half-width 0.5 em, so at the 9.5 pt code font a column is 4.75 pt: 391.2 / 4.75 = 82 columns
+// (Hangul and other full-width = 2 columns). A pre with a longer line gets class `wide`: 7.5 pt (the floor), no wrap.
+export const PRE_COLS = 82;
+export const displayWidth = (s) => [...s].reduce((w, ch) => w + (/[ᄀ-ᅟ⺀-꓏가-힣豈-﫿︰-﹯＀-｠￠-￦]/.test(ch) ? 2 : 1), 0);
+export const isWide = (lines) => lines.some((l) => displayWidth(l) > PRE_COLS);
+
 // baseDir: where image paths resolve (final/). missingImages collects referenced images that do not exist;
 // inlineImages collects images not on their own line (IMAGE did not match, so they print as links).
 // headings collects {id, level, html} of each chapter `# ` and `## N.M ` / `### N.M ` heading (the contents page); they get ids.
@@ -110,7 +134,7 @@ export function mdToHtml(md, baseDir = '.', missingImages = [], inlineImages = [
       if (/^그림 \d+-\d+/.test(lines[j] || ''))
         for (; j < lines.length && lines[j].trim() !== '' && !/^(```|~~~|#{1,6}\s|>|\s*\|)/.test(lines[j]) && !LIST.test(lines[j]) && !IMAGE.test(lines[j]); j++)
           cap.push(lines[j].trim());
-      const figcaption = cap.length ? `<figcaption class="caption">${inl(cap.join(' '))}</figcaption>` : '';
+      const figcaption = cap.length ? `<figcaption class="caption">${labelCaption(inl(cap.join(' ')))}</figcaption>` : '';
       out.push(`<figure><img src="${pathToFileURL(file).href}" alt="${esc(alt)}">${figcaption}</figure>`);
       i = cap.length ? j : i + 1;
     } else if (/^(```|~~~)/.test(line)) {
@@ -118,7 +142,7 @@ export function mdToHtml(md, baseDir = '.', missingImages = [], inlineImages = [
       const body = [];
       for (i++; i < lines.length && !lines[i].startsWith(close); i++) body.push(lines[i]);
       i++;
-      out.push(`<pre><code>${esc(body.join('\n'))}</code></pre>`);
+      out.push(`<pre${isWide(body) ? ' class="wide"' : ''}><code>${esc(body.join('\n'))}</code></pre>`);
     } else if (/^#{1,6}\s/.test(line)) {
       const [, hashes, text] = line.match(/^(#{1,6})\s+(.*)$/);
       const level = hashes.length;
@@ -143,7 +167,8 @@ export function mdToHtml(md, baseDir = '.', missingImages = [], inlineImages = [
       const body = [];
       for (; i < lines.length && /^>/.test(lines[i]); i++) body.push(lines[i].replace(/^>\s?/, ''));
       // house-style boxes are one item per line (MySQL에서는 / Postgres에서는 / 깨지는 지점) — keep the lines apart
-      out.push(`<blockquote>${mdToHtml(body.join('\n\n'), baseDir, missingImages, inlineImages, [], scope, true, fn)}</blockquote>`);
+      const bc = boxClass(body[0] || '');
+      out.push(`<blockquote${bc ? ` class="${bc}"` : ''}>${mdToHtml(body.join('\n\n'), baseDir, missingImages, inlineImages, [], scope, true, fn)}</blockquote>`);
     } else if (LIST.test(line)) {
       const items = [];
       for (; i < lines.length && LIST.test(lines[i]); i++) {
@@ -162,7 +187,7 @@ export function mdToHtml(md, baseDir = '.', missingImages = [], inlineImages = [
       for (; i < lines.length && lines[i].trim() !== '' && !/^(```|~~~|#{1,6}\s|>|\s*\|)/.test(lines[i]) && !LIST.test(lines[i]) && !IMAGE.test(lines[i]) && !FNDEF.test(lines[i]); i++)
         para.push(lines[i].trim());
       const text = para.join(' ');
-      out.push(/^(그림|표|코드|예제) \d+-\d+/.test(text) ? `<p class="caption">${inl(text)}</p>` : `<p>${inl(text)}</p>`);
+      out.push(/^(그림|표|코드|예제) \d+-\d+/.test(text) ? `<p class="caption">${labelCaption(inl(text))}</p>` : `<p>${inl(text)}</p>`);
     }
   }
   if (owns) out.push(notesHtml(fn, inlineImages));
@@ -200,19 +225,32 @@ h2 { font-size: 15pt; margin: 9mm 0 3mm; break-after: avoid; }
 h3 { font-size: 12pt; margin: 6mm 0 2mm; break-after: avoid; }
 p { margin: 0 0 3mm; }
 .caption { font-size: 9pt; font-weight: 700; color: #444; margin: 4mm 0 1.5mm; break-after: avoid; }
+.label { font-weight: 700; } .label-fig { color: #1f5fa8; } .label-tbl { color: #1f7a4d; } .label-code { color: #b4531a; } .label-ex { color: #7b3fb0; }
 .chapter { break-before: page; }
 .cover { height: 200mm; display: flex; align-items: center; } .cover h1 { font-size: 28pt; }
+.chcover { page: chcover; }
+.chcover-in { height: 200mm; display: flex; flex-direction: column; justify-content: center; }
+.chcover .ch-no { font-size: 16pt; font-weight: 700; color: #1f5fa8; margin-bottom: 4mm; }
+.chcover h1 { font-size: 26pt; margin: 0 0 12mm; }
+.chcover .ch-secs { font-size: 10.5pt; line-height: 1.9; border-top: 0.4mm solid #999; padding-top: 5mm; }
 code, pre { font-family: 'NanumGothicCoding', monospace; font-size: 9.5pt; }
 code { background: #f2f2f2; padding: 0 1mm; border-radius: 1mm; }
 pre { background: #f6f6f6; border: 0.3mm solid #ddd; padding: 3mm 4mm; line-height: 1.5; white-space: pre-wrap; break-inside: avoid; }
+pre.wide { font-size: 7.5pt; white-space: pre-wrap; overflow-wrap: anywhere; padding: 3mm 2mm; }
 pre code { background: none; padding: 0; }
 blockquote { margin: 4mm 0; padding: 3mm 4mm; border-left: 1mm solid #3d6fb4; background: #f3f6fb; break-inside: avoid; }
+blockquote.note { border-left-color: #2b7bb9; background: #eef6fc; }
+blockquote.warn { border-left-color: #c0392b; background: #fdf0ee; }
+blockquote.tip { border-left-color: #2e8b57; background: #eef8f1; }
+blockquote.lab { border-left-color: #6b6b6b; background: #f4f4f4; }
+blockquote.key { border-left-color: #b8860b; background: #fcf7e8; }
+blockquote.anchor { border-left-color: #3d6fb4; background: #f3f6fb; }
 blockquote p { margin: 0 0 1.5mm; } blockquote p:last-child { margin: 0; }
 table { border-collapse: collapse; width: 100%; margin: 3mm 0 5mm; font-size: 9.5pt; break-inside: avoid; }
 th, td { border: 0.3mm solid #ccc; padding: 1.5mm 2.5mm; text-align: left; vertical-align: top; }
 th { background: #eef0f3; }
 ul, ol { margin: 0 0 3mm; padding-left: 6mm; } li { margin: 0.5mm 0; }
-figure { margin: 4mm 0 0; text-align: center; break-inside: avoid; } img { max-width: 100%; }
+figure { margin: 4mm 0 0; text-align: center; break-inside: avoid; } img { max-width: 100%; max-height: 126mm; } /* 60 % of the 211 mm text area (257 − 22 − 24) */
 figcaption.caption { text-align: left; }
 a { color: inherit; text-decoration: none; }
 nav.toc { break-before: page; break-after: page; }
@@ -221,20 +259,44 @@ nav.toc .toc-ch { font-weight: 700; margin: 3mm 0 1mm; }
 nav.toc .toc-sec { margin: 0.5mm 0 0.5mm 7mm; }
 sup.fnref { font-size: 7.5pt; line-height: 0; }
 ol.footnotes { font-size: 9pt; line-height: 1.5; margin: 8mm 0 0; padding-top: 3mm; border-top: 0.3mm solid #999; }`;
+  const cssStr = (s) => s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\s+/g, ' ');
+  const plainTitle = (md) => (md.match(/^#\s+(.+)$/m)?.[1] || '').replace(/[`*]/g, '').trim();
+  // Header text is cut to HEAD_COLS display columns with an ellipsis so a long title cannot run into the other side.
+  const HEAD_COLS = 44;
+  const clip = (s) => {
+    if (displayWidth(s) <= HEAD_COLS) return s;
+    let out = '';
+    for (const ch of s) { if (displayWidth(out + ch) > HEAD_COLS - 1) break; out += ch; }
+    return out.trimEnd() + '…';
+  };
+  // Running header: one named @page chN per chapter (Chrome has no string-set, so the text is literal). Book cover,
+  // contents and chapter cover pages use no chN page, so they carry no header; the page number stays bottom centre.
+  const pageRules = chaptersMd
+    .map((md, k) => `@page ch${k + 1} { @top-left { content: "${cssStr(clip(title))}"; font: 8pt 'NanumGothic'; color: #666; white-space: nowrap; } @top-right { content: "${cssStr(clip(plainTitle(md)))}"; font: 8pt 'NanumGothic'; color: #666; white-space: nowrap; } }\n.body-ch${k + 1} { page: ch${k + 1}; }`)
+    .join('\n');
   const headings = [];
   const body = chaptersMd
     .map((md, k) => {
       const fn = newFn(String(k + 1));
+      const h0 = headings.length;
       const html = mdToHtml(md, baseDir, missingImages, inlineImages, headings, String(k + 1), false, fn);
       const { undef, unused } = fnProblems(fn);
       if (undef.length || unused.length) footnoteIssues.push({ chapter: k, undef, unused });
-      return `<section class="chapter">\n${html}${fn.order.length ? '\n' : ''}${notesHtml(fn, inlineImages)}\n</section>`;
+      const notes = `${fn.order.length ? '\n' : ''}${notesHtml(fn, inlineImages)}`;
+      // The chapter's own page: `N장`, title and its N.M list; the body starts on the next page.
+      const m = html.match(/^<h1( id="[^"]*")?>([^]*?)<\/h1>\n?/);
+      if (!m) return `<section class="chapter">\n<div class="body-ch${k + 1}">\n${html}${notes}\n</div>\n</section>`;
+      const num = m[2].match(/^(\d+장)\s*([^]*)$/);
+      const secs = headings.slice(h0).filter((h) => h.level === 2).map((h) => `<div class="ch-sec"><a href="#${h.id}">${h.html}</a></div>`).join('\n');
+      const cover = `<div class="chcover"><div class="chcover-in">${num ? `<div class="ch-no">${num[1]}</div>` : ''}<h1${m[1] || ''}>${num ? num[2] : m[2]}</h1>${secs ? `\n<div class="ch-secs">\n${secs}\n</div>` : ''}</div></div>`;
+      const rest = (html.slice(m[0].length) + notes).trim();
+      return `<section class="chapter">\n${cover}${rest ? `\n<div class="body-ch${k + 1}">\n${rest}\n</div>` : ''}\n</section>`;
     })
     .join('\n');
   const toc = headings.length
     ? `<nav class="toc">\n<h2>목차</h2>\n${headings.map((h) => `<div class="toc-${h.level === 1 ? 'ch' : 'sec'}"><a href="#${h.id}">${h.html}</a></div>`).join('\n')}\n</nav>\n`
     : '';
-  return `<!doctype html>\n<html lang="ko"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${css}</style></head>\n<body>\n<section class="cover"><h1>${esc(title)}</h1></section>\n${toc}${body}\n</body></html>\n`;
+  return `<!doctype html>\n<html lang="ko"><head><meta charset="utf-8"><title>${esc(title)}</title><style>${css}\n${pageRules}</style></head>\n<body>\n<section class="cover"><h1>${esc(title)}</h1></section>\n${toc}${body}\n</body></html>\n`;
 }
 
 function findIn(dir, names, depth) {

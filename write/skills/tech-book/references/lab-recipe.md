@@ -14,7 +14,8 @@ version) come from `brief.md`, never from this file.
 - Start from N-1's `artifacts/chNN-1/rebuild-end-state.sh` in an empty chapter artifact dir; a stale `artifacts/chNN/`
   from an earlier round is deleted first.
 - Run each block by the method the text gives the reader — interactive or piped, as printed — and say which. Record
-  command, exit code, and observed output beside the printed output; printed ≠ observed is 🔴.
+  command, exit code, and observed output beside the printed output; printed ≠ observed is 🔴. Body statements are run by
+  the method printed in `## 부록: 실습 준비`; shell wrappers (`docker exec … mysql -e`) live there only, never in the body.
 - Any lab, code, or output change → re-run the whole chain in one script from the rebuild script, not only the changed
   block.
 - Teardown only by exact name: `docker compose -p <name> down -v`, `docker rm -fv <name>`, `rm -rf $HOME/<name>/`.
