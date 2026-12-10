@@ -168,6 +168,16 @@ test('check: the source count is the last line after problems and unconfirmed, e
   );
 });
 
+test('check: very deep nesting in an unrelated key does not change the exit code', () => {
+  // Spliced in as text: JSON.stringify would overflow on the nested value itself.
+  const deep = '['.repeat(100000) + ']'.repeat(100000);
+  const valid = JSON.stringify({ days: [{ weather, stops: [stop()] }] });
+  const r = run(['check', file(`${valid.slice(0, -1)},"deep":${deep}}`, 'deep.json')]);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, `ok: 1 stops checked\n${sources(2)}`);
+  assert.doesNotMatch(r.stderr, /Maximum call stack size exceeded/);
+});
+
 test('check: missing or impossible date', () => {
   problem({ date: undefined }, 'no date');
   problem({ date: '2026-02-30' }, 'no date');
