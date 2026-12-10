@@ -156,7 +156,15 @@ export function scanLine(line, venueSpans = []) {
   // Excused only when the match is the whole quoted value, so a second number in the field stays a hit.
   const venue = (m) => venueSpans.some(([start, end]) => {
     const after = m.index + m[0].length;
-    return m.index > start && after < end && !line.slice(start + 1, m.index).trim() && !line.slice(after, end - 1).trim();
+    // The line is raw JSON, so a newline or tab beside the number is still its escape here.
+    const blank = (frag) => {
+      try {
+        return !JSON.parse(`"${frag}"`).trim();
+      } catch {
+        return false;
+      }
+    };
+    return m.index > start && after < end && blank(line.slice(start + 1, m.index)) && blank(line.slice(after, end - 1));
   });
   const hits = PATTERNS.flatMap(([kind, re]) => [...line.matchAll(re)]
     .filter((m) => kind !== 'phone' || !venue(m))
