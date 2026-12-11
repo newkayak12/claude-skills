@@ -96,6 +96,7 @@ version chain. Strips stack top to bottom; each is a row of cells.
 ```json
 {
   "type": "layout",
+  "lang": "ko",
   "title": "PostgreSQL 힙 페이지",
   "scale": "schematic",
   "claim": ["lp1", "tup1"],
@@ -122,6 +123,9 @@ version chain. Strips stack top to bottom; each is a row of cells.
 }
 ```
 
+- Canvas: 640 px wide. Under `--fit` a figure that prints under 9.0 pt in the frame gets one re-layout at the
+  frame's width (`--fit 414x359pt` = 552 px, smallest text 9.4 pt), used only if it passes every check;
+  `figure --fit` draws that layout. Without `--fit` the output is unchanged.
 - `scale`: `bytes` draws every cell to `size` (needs `total` per strip, `unit` optional, default B);
   `schematic` sizes cells to their labels and stamps `축척 아님 (not to scale)`.
 - `kind`: `data` (white) · `meta` (light) · `free` (dashed) · `focus` (mid grey).
@@ -183,6 +187,7 @@ One lane per session (1-4), one row per step `t` (whole numbers; leave gaps wher
 ```json
 {
   "type": "timeline",
+  "lang": "ko",
   "title": "교착 상태와 희생 트랜잭션",
   "claim": ["B@t6"],
   "lanes": [{ "id": "A", "label": "세션 A" }, { "id": "B", "label": "세션 B" }],
@@ -201,6 +206,8 @@ One lane per session (1-4), one row per step `t` (whole numbers; leave gaps wher
 }
 ```
 
+- Canvas: 640 px wide; under `--fit` a timeline under 9.0 pt gets the same one re-layout at the frame's
+  width as `layout` (`--fit 414x359pt` = 552 px, 9.4 pt).
 - `kind`: `stmt` · `commit` · `rollback` · `error` · `wait` · `note`. A `note` has no box; the
   lane's dotted lifeline breaks around it (and around any other text on it) and is checked as a line.
 - A wait starts at a `stmt` the waiting lane issued and ends where the holder (`on`) commits,

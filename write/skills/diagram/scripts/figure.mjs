@@ -17,6 +17,7 @@ import { loadFont, measure, missingChars, subsetFont } from './font.mjs';
 
 export const PRINT_WIDTH = 552; // CSS px of text width on the book page (146 mm)
 const MIN_PT = 7.5;
+const BOOK_PT = 9.0; // the house-style floor for a book figure; under --fit a layout or timeline below it is laid out once more, narrower
 
 // Fills that appear together differ by >= 15 L* so a grayscale print keeps them apart; every edge
 // style differs by its dash pattern, not only by colour.
@@ -907,8 +908,8 @@ BOOK_TYPES.layout = {
     });
     return errs;
   },
-  render(ir, c) {
-    const W = 640, LBL = 96, x0 = PADX + LBL, CWD = W - PADX - x0, bytes = ir.scale === 'bytes';
+  render(ir, c, opts) {
+    const W = (opts && opts.canvasW) || 640, LBL = 96, x0 = PADX + LBL, CWD = W - PADX - x0, bytes = ir.scale === 'bytes';
     title(c, ir, W, bytes ? null : ir.lang === 'ko' ? '축척 아님' : '축척 아님 (not to scale)');
     const strips = ir.strips, idx = new Map(), box = new Map(), errs = [];
     strips.forEach((s, i) => s.cells.forEach((cell) => idx.set(cell.id, i)));
@@ -1245,9 +1246,9 @@ BOOK_TYPES.timeline = {
     for (const l of lids) dfs(l, [l]);
     return errs;
   },
-  render(ir, c) {
+  render(ir, c, opts) {
     // Every lane is LW wide and every step label wraps at LW - 24: a resume note never narrows a text.
-    const W = 640, TW = 34, n = ir.lanes.length;
+    const W = (opts && opts.canvasW) || 640, TW = 34, n = ir.lanes.length;
     const LW = (W - 2 * PADX - TW) / n;
     title(c, ir, W);
     const colX = new Map(ir.lanes.map((l, i) => [l.id, PADX + TW + i * LW]));
@@ -1765,10 +1766,10 @@ function buildPlain(ir, opts) {
   if (!TYPES.includes(ir.type) && !book) return { errs: [`set "type" to one of ${[...TYPES, ...Object.keys(BOOK_TYPES)].join(', ')} (got ${JSON.stringify(ir.type)})`] };
   const errs = book ? book.validate(ir, opts) : validate(ir);
   if (errs.length) return { errs };
-  const lay = (grid) => {
+  const lay = (grid, o = opts) => {
     const c = new Canvas();
     if (book) c.accent = new Set(ir.claim);
-    const laid = book ? book.render(ir, c, opts) : ir.type === 'sequence' ? staticSequence(ir, c) : staticGrid(ir, c, grid);
+    const laid = book ? book.render(ir, c, o) : ir.type === 'sequence' ? staticSequence(ir, c) : staticGrid(ir, c, grid);
     if (laid.errs && laid.errs.length) return { errs: laid.errs };
     const W = Math.ceil(laid.W), H = Math.ceil(laid.H);
     const out = [];
@@ -1784,6 +1785,15 @@ function buildPlain(ir, opts) {
   if (opts.fit && !book && ir.type !== 'sequence' && first.minPt < MIN_PT - 1e-9) {
     const compact = lay(COMPACT_GRID);
     if (!compact.errs.length) return compact;
+  }
+  // Under --fit a layout or timeline under the book floor gets one re-layout at the frame's own width (the canvas
+  // is 640 px otherwise), used only if it passes every check and prints larger.
+  if (opts.fit && (ir.type === 'layout' || ir.type === 'timeline') && !first.errs.length && first.minPt < BOOK_PT - 1e-9) {
+    const cw = Math.floor(opts.fit.w * 4 / 3);
+    if (cw < 640) {
+      const narrow = lay(GRID, { ...opts, canvasW: cw });
+      if (!narrow.errs.length && narrow.minPt > first.minPt) return narrow;
+    }
   }
   return first;
 }

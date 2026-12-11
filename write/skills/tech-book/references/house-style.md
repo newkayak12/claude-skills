@@ -32,13 +32,13 @@ A chapter reads like a published book: topic headings, the learning sequence as 
 5. `## 이 장에서 다루지 않은 것` — the one place for limits and hedges.
 6. `## 부록: 실습 준비` — setup/fixture scripts over 5 lines (code 1-A, …).
 7. `## 풀이와 정리` (this heading, verbatim; the reader check cuts here) — compact decision rule and evidence for the exercises, then retrieval prompts that reconnect the learning goals and next chapter. Answers live only here.
-8. `## 참고 자료` — the `[^id]: <document title, section>` footnote definitions, at most 2 distinct `[^id]` definitions per `## N.M` (the same id may be marked again; a repeat does not count). URLs and capture dates go in `sources-NN.md` in the book dir (never rendered), header `| id | 제목 | URL | 수집일 |`.
+8. `## 참고 자료` — the `[^id]: <document title, section>` footnote definitions, at most 2 distinct `[^id]` definitions per `## N.M` (the same id may be marked again; a repeat does not count; a definition may name several sections of one document; an id first marked in an earlier `## N.M` and marked again later does not count for the later section). URLs and capture dates go in `sources-NN.md` in the book dir (never rendered), header `| id | 제목 | URL | 수집일 |`.
 
 Banned headings: 문제 장면, 학습 목표, 기존 모델과 실패, 작동 모델, 따라 하는 예제, 경계와 실패 진단, 스스로 적용하기, 답안과 정리 — no heading may read any of these.
 
 Sources: no parenthetical source in body or caption (don't write `(OSTEP 4장)`). A sourced fact carries a footnote mark `[^id]`; the renderer prints numbered notes at the chapter end. An observed claim names its code in prose ("코드 1-4의 결과에서…"). No `(관찰: …)` / `(관찰일 …)` tag in a body sentence.
 
-Body rules: no code before the first concept explanation; setup/fixture scripts over 5 lines go to `## 부록: 실습 준비`, the body keeps a pointer of at most 2 lines ("실습 데이터는 장 끝 부록: 실습 준비의 코드 1-A를 실행해 만듭니다"); code under a concept is at most 8 lines; a paragraph is at most 5 lines (about 200 characters at 39 characters per line); no hedging in body ("이 장이 재지 않습니다") — limits go in `## 이 장에서 다루지 않은 것`.
+Body rules: no code before the first concept explanation; setup/fixture scripts over 5 lines go to `## 부록: 실습 준비`, the body keeps a pointer of at most 2 lines ("실습 데이터는 장 끝 부록: 실습 준비의 코드 1-A를 실행해 만듭니다"); code under a concept is at most 8 lines; a paragraph is at most 5 lines (about 200 characters at 39 characters per line; count the source paragraph's characters, Latin letters, digits and code spans 1 each, dropping footnote markers `[^id]`; a `>` box line is not a paragraph, each `>` item counts on its own against 5 lines); no hedging in body ("이 장이 재지 않습니다") — limits go in `## 이 장에서 다루지 않은 것`. A fix that scopes a claim to what was observed ("이 데이터에서", "이 서버에서") is a scope, not a hedge and stays in the body; a vague hedge ("~일 수 있습니다" with no condition) goes to that section. A patch-version footnote's source is that patch's release notes page ("<product> Release Notes, Changes in <x.y.z>"), the observed `VERSION()` beside it in the box.
 
 ## 실습 환경 box
 
@@ -91,6 +91,29 @@ return text to it); the runner merges them into `review/NN-rK.md`. `counts:` clo
   the last resolution file; a fresh re-checker alone writes this file, covers every closure hunk, cuts included, ends
   with `counts:`, adds no finding outside its hunks; a rejected fix is reverted and its sentence cut or replaced by
   `[확인 필요: …]` (never in final/).
+- Stage 4 rules. Files: the brief names the real file `review/NN-rK-<check>.md` of that round, never a placeholder.
+  Chapter 1 has no N-1: labs start from an empty state, check files write `N-1: none (chapter 1)`, the stopping-round pin rule does not apply.
+  - Reader cut: N ends at the heading line `## 풀이와 정리` (not a body mention of those words); append the `## 참고 자료` footnote definitions so refs resolve.
+  - Ids: each finding keeps its id (check letter + number, e.g. F3) from its first round. A later round writes `- ✔ F3 closed`,
+    `- ✔ F3 closed wrongly-fixed → new 🟡 F3'` plus its own counted line `- 🟡 F3' …` (✔ lines are not counted, so the reopened finding must have its own severity line), `- ✔ F3 (checked, no finding)` for a verified changed sentence, or carries it open; an ignored 🟢 is carried.
+    A merged finding (same location + cause from two checks) keeps the first check's id in `review/NN-rK.md` and lists the other check's id beside it.
+  - Reader tests: round 1 writes ≤ 5 to `review/NN-r1-reader-tests.json`; later rounds reuse them for the changed regions and carry a
+    pass only when the diff of the cut leaves its region unchanged (the runner states that diff check).
+  - Timing: a run-varying timing whose sentence claims only the direction (which is faster) is not printed ≠ observed while the direction holds; digits from one run are allowed.
+  - Merge tie-break for different fixes: (1) backed by an observation or official source, else (2) changes least text, else (3) the higher-severity check's; write the reason.
+  - A process finding (rerun a check, a blind reader used tools) goes to the runner, not the reviser; the reviser skips it and the runner records the action in the next round's merged file.
+  - A reviser or closure re-checker that cannot settle a fact from the draft and its own lab marks it back to the fact check of the next round (re-run even if fact flagged only 🟢); after the cap it goes to `status-NN.md` `## 남은 항목`.
+- Stage 5 rules. Round 3 "closes by cutting" = the file's net character count does not grow; a hunk may add the words a required correction needs.
+  The 15% cap counts characters (`wc -m` before/after), not bytes. An observation sentence added without a code/output change is not a lab change
+  (no chain re-run); a changed code block, printed output, or lab script is. A pure rewording is labelled `reworded` (no new fact). A cause read off a log is
+  `observed` only when the log line is printed in the chapter; else it needs a source or `[확인 필요]`.
+  Closure re-check (`review/NN-closure.md`) covers the closure pass's hunks, or the round-3 reviser's hunks if no closure pass ran (then the file is still written, after round 3); it re-runs labs whose code/output a hunk touched,
+  and a hunk's dependency outside the draft (a figure still drawing removed content) is a finding on that file.
+  Resume: a draft changed but no `review/NN-rK-resolution.md` → a fresh reviser writes it from the diff (labelled reconstructed), checks it against the merged findings, then continues;
+  a lab dir with outputs but no `counts:` line in its check file → tear it down by name and re-run.
+- Stage 6a roles. A second editor pass counts as edited: the diff re-checker neither drafted nor ran any edit pass. The editor fixes a known-false 🟡 and a 🟡 whose fix is
+  one local sentence (no structure, answer key, or tested-text change); other 🟡 → `status-NN.md`. The writer-verification pass runs inline in one agent (not the editor); the editor routes its 🟡
+  by that rule, the diff re-checker only reports, and the 6a runner writes `status-NN.md`. A meaning hunk = answer key, sources, or any hunk outside the answer that narrows or broadens a claim.
 
 ## Callouts
 
@@ -101,8 +124,8 @@ The renderer also styles `> **실습 환경**`, `> **정리**` / `> **정의**`,
 
 - No code → result → two-sentence repetition in a row. Vary the unit: a table, a box, a figure, a counterexample.
 - At least 1 of every 3 code blocks shows its result as an in-block comment (`// 결과` in code, `-- 결과` in SQL) instead of a separate output block. A separate output block keeps the `코드 N-M의 관찰 결과` caption; the in-block comment needs none.
-- Each shown result gets at least 3 sentences: why it came out so, and what it means for the reader.
-- Each `## N.M` ends with a bold one-line conclusion or a `> **정리**` / `> **정의**` box (not a callout).
+- Each shown result in the body gets at least 3 sentences: why it came out so, and what it means for the reader; a result inside `## 풀이와 정리` needs 1.
+- Each `## N.M` ends with a bold one-line conclusion (one markdown line, at most about 78 characters = 2 rendered lines) or a `> **정리**` / `> **정의**` box (not a callout).
 - At least 1 non-code element (table, box, figure) per about 4 pages — about 5,000 body characters.
 - Shell wrappers (`docker exec … mysql -e`) appear only in `## 부록: 실습 준비`; the body prints the statement itself.
 
@@ -114,7 +137,9 @@ The renderer also styles `> **실습 환경**`, `> **정리**` / `> **정의**`,
 - Density: at least 1 figure per 3 pages — about 3,000 body characters.
   Estimate: B5 text, 10.5 pt, about 1,290 characters per full page, less with code and headings.
 - Size: `diagram.mjs check fig.json --fit 414x359pt` must print smallest text at least 9.0 pt (`write:diagram`'s own 7.5 pt floor is unchanged). A figure is at most 60% of a page tall; the canvas width equals the print width.
-- Grammar: at least 1 annotated figure per chapter (an IR with a `pointers`/`marks` entry onto a cell holding code text or a memory/byte slot: `layout`, `tree`, `timeline`); box-only figures (`architecture`, `dataflow`, `workflow`, `lifecycle`, `er` without such an annotation) are at most half of the chapter's figures.
+- Grammar: at least 1 annotated figure per chapter (a `layout` IR with a `pointers` or `marks` entry onto a cell holding code text or a memory/byte slot, or a `timeline` IR with a `waits` entry carrying `holder`/resume); box-only figures (`architecture`, `dataflow`, `workflow`, `lifecycle`, `er` without such an annotation) are at most half of the chapter's figures. An annotated figure reaches 9.0 pt only under `--fit 414x359pt` (without it the 640 px canvas prints 8.1 pt), so check it AND draw it with that same `--fit` frame (`diagram.mjs figure <ir> <out-base> --fit 414x359pt`), so the file is the layout the check measured.
+- `sequence` is neither annotated nor box-only: a temporal figure that counts toward density only.
+- Figure density and the 5,000-character non-code rule count body characters = text before `## 부록: 실습 준비`, excluding code blocks (so the appendix, `## 풀이와 정리` and `## 참고 자료` are out).
 - A concept whose diagram is judged a table takes a markdown table in the `표 N-M` sequence instead. It fills that slot and counts as a non-code element, not toward figure density. Renumber the later `그림` labels so they stay contiguous, and fix their in-text references.
 - Figure text is Korean: title, labels, legend (identifiers such as `B+Tree` stay as written). The IR sets `"lang":"ko"`; the title is Korean, never English, and is the caption text after `그림 N-M` (the check refuses a `ko` title without Hangul).
 - A figure image is a file in `final/` named `fig-N-M.svg` or `.png`, referenced `![설명](fig-N-M.svg)` on its own
@@ -132,7 +157,7 @@ The renderer also styles `> **실습 환경**`, `> **정리**` / `> **정의**`,
 - Each chapter starts with a chapter cover page (`N장`, the title, its `N.M` list); the text begins on the next page. The book cover shows brief.md's first `#` heading; a contents page follows it, listing chapters and N.M sections.
 - Running header on text pages: book title top left, chapter title top right; none on the book cover, contents, or chapter cover.
 - Labels `그림|표|코드|예제 N-M` are coloured, one colour per kind. Boxes are styled by their first bold word (see Callouts).
-- A code or output block whose longest line is wider than the page column (Hangul counts as 2 columns) prints as `wide`: smaller font (floor 7.5 pt), no wrapping. Keep output lines short anyway.
+- A code or output block whose longest line is wider than the page column (Hangul counts as 2 columns) prints as `wide`: smaller font, wraps at 7.5 pt (long lines break, `wide` keeps the page column). Keep output lines short anyway.
 - An image is capped at 126 mm tall (60% of the text height); the canvas width equals the print width (146 mm).
 - The converter reads only what this file defines: headings, paragraphs, lists (one nesting level), pipe tables,
   `>` boxes (one item per line), fenced code (``` or ~~~), inline code/bold/italic/links, images on their own line,

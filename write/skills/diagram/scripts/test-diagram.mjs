@@ -2152,6 +2152,9 @@ test('theme from the IR must be an inline object and --theme (opts.theme) wins o
 // ---------- --fit (frame check) and IR lang "ko" ----------
 
 const FIT_IR = blocks('figures.md')[0];
+// A layout or timeline under 9.0 pt is laid out again under --fit (the annotated-figures test below); the two
+// tests that say "a frame never changes the SVG" run on the tree example, which a frame never redraws.
+const FIT_TREE = blocks('figures.md').find((b) => b.type === 'tree');
 const withIr = (ir, fn) => {
   const dir = scratch();
   try { const p = join(dir, 'ir.json'); writeFileSync(p, JSON.stringify(ir)); return fn(p, dir); } finally { rmSync(dir, { recursive: true, force: true }); }
@@ -2178,18 +2181,18 @@ test('check --fit: a tiny frame fails (exit 1) with the pt it would print at; th
 }));
 
 test('--fit maths: minPt = smallest text px x min(w/W, h/H); no fit leaves checkFigure alone; fit never changes the SVG', () => {
-  const { svg } = fig.renderFigure(FIT_IR);
+  const { svg } = fig.renderFigure(FIT_TREE);
   const [W, H] = svgSize(svg);
-  const sizes = fig.figureItems(FIT_IR).filter((i) => i.kind === 'text').map((i) => i.size);
+  const sizes = fig.figureItems(FIT_TREE).filter((i) => i.kind === 'text').map((i) => i.size);
   const px = Math.min(...sizes);
   assert.ok(Number.isFinite(px), 'text items carry a size');
   for (const [w, h] of [[400, 300], [60, 40], [900, 100]]) {
-    const got = fig.figureMinPt(FIT_IR, { fit: { w, h } });
+    const got = fig.figureMinPt(FIT_TREE, { fit: { w, h } });
     assert.ok(Math.abs(got - px * Math.min(w / W, h / H)) < 1e-6, `${w}x${h}: ${got}`);
-    assert.equal(fig.renderFigure(FIT_IR, { fit: { w, h } }).svg, svg, `${w}x${h}`);
+    assert.equal(fig.renderFigure(FIT_TREE, { fit: { w, h } }).svg, svg, `${w}x${h}`);
   }
-  assert.deepEqual(fig.checkFigure(FIT_IR), []);
-  assert.ok(fig.checkFigure(FIT_IR, { fit: { w: 60, h: 40 } }).length > 0);
+  assert.deepEqual(fig.checkFigure(FIT_TREE), []);
+  assert.ok(fig.checkFigure(FIT_TREE, { fit: { w: 60, h: 40 } }).length > 0);
 });
 
 test('--fit usage errors exit 2 on stderr and write nothing', () => withIr(FIT_IR, (p, dir) => {
@@ -2210,7 +2213,10 @@ test('figure --fit: the ok message carries the min pt before "now Read the PNG";
   const bad = cli(['figure', p, join(dir, 'b'), '--fit', '60x40']);
   assert.equal(bad.status, 1, bad.stdout + bad.stderr);
   assert.ok(!existsSync(join(dir, 'b.svg')) && !existsSync(join(dir, 'b.png')));
-  assert.equal(readFileSync(join(dir, 'a.svg'), 'utf8'), fig.renderFigure(FIT_IR).svg);
+  // the file is the figure that was checked: a layout under 9.0 pt in the frame is laid out again at the frame's
+  // width (400 pt = 533 px), where a plain render keeps the 640 px canvas
+  assert.equal(svgSize(readFileSync(join(dir, 'a.svg'), 'utf8'))[0], 533);
+  assert.equal(svgSize(fig.renderFigure(FIT_IR).svg)[0], 640);
 }));
 
 // ---------- --fit: compact grid for small frames ----------
@@ -2336,5 +2342,23 @@ test('lang other than "ko" is refused with the repair', () => {
   for (const lang of ['en', 'KO', null]) {
     const errs = fig.checkFigure({ ...KO_ARCH, lang });
     assert.ok(errs.some((m) => m.includes(`set "lang" to "ko" or leave it out (got ${JSON.stringify(lang)})`)), JSON.stringify([lang, errs]));
+  }
+});
+
+test('annotated figures print >= 9.0 pt at --fit 414x359pt', () => {
+  const ex = ['layout', 'timeline'].map((type) => blocks('figures.md').find((b) => b.type === type));
+  assert.ok(ex[0].pointers.length >= 1 && ex[0].marks.length >= 1, 'layout example is annotated');
+  assert.ok(ex[1].waits.some((w) => w.holder), 'timeline example has a wait with holder');
+  for (const ir of ex) {
+    assert.equal(ir.lang, 'ko', ir.type);
+    const opts = { fit: { w: 414, h: 359 } };
+    assert.deepEqual(fig.checkFigure(ir, opts), [], ir.type);
+    const pt = fig.figureMinPt(ir, opts);
+    assert.ok(pt >= 9.0, `${ir.type} prints at ${pt} pt`);
+    withIr(ir, (p) => {
+      const r = cli(['check', p, '--fit', '414x359pt']);
+      assert.equal(r.status, 0, r.stdout + r.stderr);
+      assert.ok(Number(r.stdout.match(/smallest text (\d+\.\d) pt/)[1]) >= 9.0, r.stdout);
+    });
   }
 });

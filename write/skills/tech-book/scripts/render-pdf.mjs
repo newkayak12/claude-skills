@@ -102,7 +102,7 @@ export function boxClass(firstLine) {
 
 // Wide output. Text column = 182 − 2×18 = 146 mm = 413.8 pt; pre padding 4 mm a side leaves 138 mm = 391.2 pt.
 // NanumGothicCoding is half-width 0.5 em, so at the 9.5 pt code font a column is 4.75 pt: 391.2 / 4.75 = 82 columns
-// (Hangul and other full-width = 2 columns). A pre with a longer line gets class `wide`: 7.5 pt (the floor), no wrap.
+// (Hangul and other full-width = 2 columns). A pre with a longer line gets class `wide`: 7.5 pt (the floor), wraps.
 export const PRE_COLS = 82;
 export const displayWidth = (s) => [...s].reduce((w, ch) => w + (/[ᄀ-ᅟ⺀-꓏가-힣豈-﫿︰-﹯＀-｠￠-￦]/.test(ch) ? 2 : 1), 0);
 export const isWide = (lines) => lines.some((l) => displayWidth(l) > PRE_COLS);

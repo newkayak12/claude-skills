@@ -58,7 +58,7 @@ weights findings by genre.
 **1. Review mode.** Count characters.
 
 - **< 300 chars — inline:** read `references/passes.md`, run all five passes in order.
-- **≥ 300 chars — parallel:** dispatch all five in one turn, wait, aggregate.
+- **≥ 300 chars — parallel:** dispatch all five in one turn, wait, aggregate. Inside `write:tech-book` (stages 4 and 6a) the five passes run inline in one agent at any length, genre `doc`; required book structure (numbered exercises, tables) is not a [shape] finding.
 
 | Pass | Agent | Looks for |
 |---|---|---|

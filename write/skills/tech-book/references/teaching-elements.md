@@ -4,7 +4,7 @@ Every non-trivial chapter carries all six, each once by default (a second instan
 it, said in `## 풀이와 정리`), all on the chapter's one running example except the transfer task. A chapter where one cannot apply (a purely conceptual chapter with no
 runnable failure, say) writes `해당 없음: <element> — <reason>` in `## 풀이와 정리`; the reader check judges
 the reason. Each element is checked by the reader check (house-style "Review file"): missing → 🔴; present but its
-answer is readable from the task text → 🟡.
+answer is readable from the task text (the task's own sentences plus text before the task in reading order) → 🟡.
 
 | # | element | what makes it count | does not count |
 |---|---|---|---|
