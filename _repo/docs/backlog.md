@@ -100,9 +100,9 @@ toasts).
 
 ### lifestyle plugin
 
-207. **trip-research: brief and checks agree — phone facts, subagent schema, source count**
-    - Why: card 203 rerun 2026-12-10 (Seoul 2027-03-15, 3 stops) passed `check` and `privacy` only after a hand fix: the research brief asks for `{"field":"phone","value":…}` facts, but `privacy` flags them (it exempts only `stops[].phone`/`facilities[].phone`). Also seen: subagents returned `issue` as a string and `src` as "none"; `check` does not list 미확인/unsourced values or check `home`; the template's `출처 <n>` has no way to be counted; no guidance when no fixed-departure leg exists.
-    - Acceptance: `privacy` exempts phone facts (or the brief forbids them), with a test; `check` reports unsourced facts, a malformed `issue`, and the distinct source count; test-trip passes with counts; one real rerun clean with no hand fix.
+211. **trip-research: the brief returns day names in the trip.json form, and weather gets researched**
+    - Why: card 207 rerun 2026-12-14 (Seoul 2027-03-15, 3 stops) passed `check` and `privacy` first time. Left over: the brief's JSON template does not say `closed_days` is `Mon`..`Sun`, so a subagent returned "Tuesday" and the merge step converted it; nobody is told to research step 3's weather and sunset, so `check` is ok with them missing; a district's phone (tourism office, a nearby mall) sits in the stop's `phone` and `privacy` excuses it; one fare was given from memory and another stop's fact disagreed with it. Also inferred by E-4634f517 D3, not run: a number right after a leading escaped `\n` or `\t` may be missed by `privacy`.
+    - Acceptance: the brief template names the day form, and says `phone` is the venue's own or empty; SKILL.md names who researches weather and sunset; the escaped-whitespace case has a test; test-trip passes with counts; one real run where no value needs converting.
 
 ### Repo and rules
 
@@ -352,7 +352,7 @@ Design: `_repo/docs/plans/2026-11-19-knowledge-*` (PRDs F1–F4, shipped in know
 | EPIC | Date | Cards | Result |
 |---|---|---|---|
 | E-4b833bd6 | 2026-12-10 | 204, 205, 206 | partial: P1-P3 accepted 92-93, goal gate 90, QA never ran (budget, $41.14 of $40); merged `d7fbc14b`; 205 (aws) and 206 (teams) closed, 204 (database) narrowed and now 210, 208 new; aws 318/314/0, database 123/99/0 plus live docker, teams 3006/3002/2 fail (card 209, also before the merge); validate 18/18, check-copies ok |
-| E-4634f517 | 2026-12-10 | 207 | partial: P1, P2, D1-D5 accepted, integrate failed on D1/D5 editing one sample line, no goal gate ($42.64 of $40); merged by hand `1f4daaee` with D1's wording; test-trip 56/0, `privacy lifestyle/` clean |
+| E-4634f517 | 2026-12-10 | 207 | partial: P1, P2, D1-D5 accepted, integrate failed on D1/D5 editing one sample line, no goal gate ($42.64 of $40); merged by hand `1f4daaee` with D1's wording; test-trip 56/0, `privacy lifestyle/` clean; Seoul rerun 2026-12-14 passed both checks first time; 207 closed, 211 new |
 | E-41fb1982 | 2026-12-10 | 202, 204, 205, 206 | partial: P1, P2 accepted, goal gate 40, P3-P5 cut by budget ($42.05 of $40); merged `86f6ff94`; 202 closed; trophy 328/0 |
 | E-131cef79 | 2026-11-19 | 156, 129 D2 | cancelled; 156 shipped `25abee20` (P1 accepted 93; repo-rules split() reads a backslash outside quotes as an escape; test-repo-rules 285 ok / 0 FAIL, red 281 / 4 before); D2 not done: P2 killed twice by the stall check while running the suite, $32; validate 17/17, check-copies ok |
 | E-df46dbb4 | 2026-11-19 | 166, 164 (plan + proof) | cancelled after PLAN + 4 failed/stuck packages on budget ($41.15 of $40; P1-P3 `reduce unreachable`/adapter exit, P4 asked for host files its sandbox could not read); uncommitted P1/P2/P4 work pinned to `rescue/df46dbb4-*`, finished by hand in a worktree: incremental graph build, one Korean particle list (`결제 승인서` red first), OpenAI-compatible embeddings with e5 prompts and 460-char windows, lexical fallback when the query cannot be embedded, compose index no longer needs `KNOWLEDGE_LLM_URL` (1.22.0 regression); knowledge tests 111 → 125; real runs: noah copy recall@10 0.792 via TEI vs noah-server 0.762/0.683, medium vs small graph (card 167), incremental rerun 232 s vs 5170 s, uid 1001 refused / `--user` indexed, Codex refused / `approval_mode="approve"` wrote; card 166 closed, 164 left with gaps + cut-over |
