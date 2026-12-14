@@ -300,6 +300,19 @@ test('old types on the static path: Korean 2-column architecture, 3-column archi
   assert.ok(fig.checkFigure(wide).some((e) => /pt at the 552 px book width/.test(e)), 'four columns print too small');
 });
 
+test('lang ko: a title with no Hangul is refused with a repair line, on every static type', () => {
+  for (const ir of [ARCH3, SEQ4]) {
+    const errs = fig.checkFigure({ ...ir, lang: 'ko', title: 'Leaf scan' });
+    assert.equal(errs.length, 1, errs.join('\n'));
+    assert.ok(/in Korean/.test(errs[0]) && /그림 N-M/.test(errs[0]), errs[0]);
+  }
+});
+
+test('lang ko: a Korean title holding an identifier passes; no lang with an English title passes unchanged', () => {
+  assert.deepEqual(fig.checkFigure({ ...ARCH3, lang: 'ko', title: 'B+Tree 리프 탐색' }), []);
+  assert.deepEqual(fig.checkFigure({ ...ARCH3, title: 'Leaf scan' }), []);
+});
+
 test('figure CLI writes a self-contained SVG and a 2x PNG rasterized through an <img>', needsBrowser, () => {
   const dir = scratch();
   try {
