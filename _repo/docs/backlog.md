@@ -105,6 +105,10 @@ toasts).
 
 ### teams plugin bugs
 
+209. **test-broker's balanced-routing tests pass on every machine**
+   - Why: 2026-12-14, full teams suite 3006 / 3002 / 2 fail, repeated alone twice: "with a second native model, the review of a host-written draft is routed to the other model" and "with only one native model the review still runs…" (`teams/scripts/test-broker.mjs:1709`, `:1743`) stop at "balanced node must be assigned to a native executor by team_next before submit" after 23-34 s. Not from E-4b833bd6: the second also fails on `222c3747`, before its merge, where the first passed, so the result varies. Cause unverified; the tests open with `vendor: 'auto'`, so a node may be going to a vendor CLI installed on this machine.
+   - Acceptance: cause named; both tests pass 5 runs in a row here and in CI without calling a real vendor; teams suite counts reported.
+
 
 
 Order (user, 2026-11-06: "125, 130, 129 128순으로"): 125 → 130 → 129 → 128's leftovers.
@@ -262,16 +266,14 @@ ahead of the order above.
 ### database plugin
 
 204. **database MCP `query` errors: top error class reproduced and fixed**
-   - Why: PostHog `diag_*` 2026-11-10..12-09 (user, 2026-12-10: "posthog에서 문제점 수집해서 다음 백로그로"): database `query` mcp_error 59 times on 9 days (0.9.2 → 0.10.0, still on 12-09), `profile` 2, `login` 1. E-41fb1982 shipped the error class in trophy's diag_mcp_error (`86f6ff94`, trophy 328/0); the fix half (P3) was cut by budget. Real classes appear in PostHog once trophy is bumped and used.
-   - Acceptance: after the trophy bump, `diag-report.mjs` shows the class split; the top `query` class reproduced on a disposable DB and fixed or clearly messaged; database tests pass with counts.
+   - Why: PostHog `diag_*` 2026-11-10..12-09 (user, 2026-12-10: "posthog에서 문제점 수집해서 다음 백로그로"): database `query` mcp_error 59 times on 9 days (0.9.2 → 0.10.0, still on 12-09), `profile` 2, `login` 1. Shipped: the error class in trophy's diag_mcp_error (E-41fb1982, `86f6ff94`) and a next-step line for connection, auth, timeout and SQL errors (E-4b833bd6, `d7fbc14b`, live on mysql/mariadb/postgres/oracle). Which class is really on top is still unmeasured: it shows in PostHog only once trophy is bumped and used. Trophy's code lists also miss what the server handles: MariaDB 1969, Oracle DPY-4024, NJS-503, NJS-511, ORA-12541, ORA-00936 count as `other`.
+   - Acceptance: trophy files those codes under the right class (test); after the trophy bump `diag-report.mjs` shows the class split, and the top `query` class drops or has its own card.
 
-205. **aws MCP `login` and `query`: top error class fixed or clearly messaged**
-   - Why: same PostHog pull: aws `login` 13 on 2 days, `query` 12 on 4 days, the only errors on 2 installs. E-41fb1982 P4 was killed by budget mid-run, unaccepted; its partial work is on branch `teams/develop-frontend-developer-gains/P4-aws-reproduce-top` (`a9954625`, "say what to do on credential, permission and sign-in errors").
-   - Acceptance: start from that branch; credential/permission/sign-in errors give a next step; aws tests pass with counts.
+### aws plugin
 
-206. **teams MCP errors on tm_retry, tm_post, tm_clean, tm_submit**
-   - Why: same PostHog pull: tm_retry 3, tm_post 2, tm_clean 1, tm_submit 1 (0.65.0 → 0.69.1). One seen here: `tm_clean` with a short id fails "unknown task" (2026-12-08); the full id works.
-   - Acceptance: `tm_clean`/`tm_status` accept the 8-char id prefix (test); the other three checked against the error class from card 204, fixed or noted as user error.
+208. **aws MCP: expired-session message checked against the real AWS CLI and macOS Keychain**
+   - Why: E-4b833bd6 (2026-12-10) shipped next steps for credential, permission, sign-in and expired-token errors, tested only with a fake `aws` on Linux. The real CLI's expired-token text is assumed; Keychain cases (expired MFA, stored keys) ran on stubs. `aws login failed` also repeats the CLI's last stderr line unscrubbed.
+   - Acceptance: the real expired-session stderr recorded (no ids) and matched by a test; one macOS run of the Keychain cases; that stderr line scrubbed, with a test.
 
 ### write plugin
 
@@ -338,6 +340,9 @@ Design: `_repo/docs/plans/2026-11-19-knowledge-*` (PRDs F1–F4, shipped in know
 
 | EPIC | Date | Cards | Result |
 |---|---|---|---|
+| E-4b833bd6 | 2026-12-10 | 204, 205, 206 | partial: P1-P3 accepted 92-93, goal gate 90, QA never ran (budget, $41.14 of $40); merged `d7fbc14b`; 205 and 206 closed, 204 narrowed, 208 new; aws 318/314/0, database 123/99/0 plus live docker, teams 3006/3002/2 fail (card 209, also before the merge); validate 18/18, check-copies ok |
+| E-4634f517 | 2026-12-10 | 207 | partial: P1, P2, D1-D5 accepted, integrate failed on D1/D5 editing one sample line, no goal gate ($42.64 of $40); merged by hand `1f4daaee` with D1's wording; test-trip 56/0, `privacy lifestyle/` clean |
+| E-41fb1982 | 2026-12-10 | 202, 204, 205, 206 | partial: P1, P2 accepted, goal gate 40, P3-P5 cut by budget ($42.05 of $40); merged `86f6ff94`; 202 closed; trophy 328/0 |
 | E-131cef79 | 2026-11-19 | 156, 129 D2 | cancelled; 156 shipped `25abee20` (P1 accepted 93; repo-rules split() reads a backslash outside quotes as an escape; test-repo-rules 285 ok / 0 FAIL, red 281 / 4 before); D2 not done: P2 killed twice by the stall check while running the suite, $32; validate 17/17, check-copies ok |
 | E-df46dbb4 | 2026-11-19 | 166, 164 (plan + proof) | cancelled after PLAN + 4 failed/stuck packages on budget ($41.15 of $40; P1-P3 `reduce unreachable`/adapter exit, P4 asked for host files its sandbox could not read); uncommitted P1/P2/P4 work pinned to `rescue/df46dbb4-*`, finished by hand in a worktree: incremental graph build, one Korean particle list (`결제 승인서` red first), OpenAI-compatible embeddings with e5 prompts and 460-char windows, lexical fallback when the query cannot be embedded, compose index no longer needs `KNOWLEDGE_LLM_URL` (1.22.0 regression); knowledge tests 111 → 125; real runs: noah copy recall@10 0.792 via TEI vs noah-server 0.762/0.683, medium vs small graph (card 167), incremental rerun 232 s vs 5170 s, uid 1001 refused / `--user` indexed, Codex refused / `approval_mode="approve"` wrote; card 166 closed, 164 left with gaps + cut-over |
 | E-f20f1c65 | 2026-11-18 | 129 item 4 | shipped `6d2bd41e`; size L on installed 0.64.0; gate 90; partial: D2 (suite hermeticity) skipped on budget grace, $63.58 of $60; P1 attempt 1 blocked (adapter exit 1), auto-resume after the usage limit worked; teams 2499 / 2498 / 0 fail / 1 skip in a clean env, validate 17/17, check-copies ok |
