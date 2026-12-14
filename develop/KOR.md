@@ -711,4 +711,5 @@ optional로 붙습니다.
 
 ## 상태
 
+- 2.4.0 — 역할 스킬을 2026년 12월 기준으로 갱신(Spring Boot 4, JDK 25, Next.js 16 `proxy.ts` / Turbopack / `'use cache'`, MySQL 8.4 / 9.7, JUnit 6 등). Java 작업은 `spring-boot-engineer` 아래로 모았고, bug-diagnoser·clean-code·spec-driven-development·test-master의 배경 설명은 `references/`로 옮겼습니다.
 - 2.2.1 — Codex: Claude 전용 trophy 시작 훅이 Codex에서 더 이상 돌지 않음(Codex가 args를 버리고 맨 `sh`에 훅 JSON을 넘겨 exit 127); Codex overlay(`.codex-plugin/`, `hooks/codex.json`)를 함께 배포.

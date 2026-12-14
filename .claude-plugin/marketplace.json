@@ -12,7 +12,7 @@
     {
       "name": "develop",
       "description": "Engineering skills: SQL, clean architecture, clean code, DDD, database optimization, chaos engineering, Spring Boot, Kotlin, TDD, testing, bug diagnosis, security audit, architecture review, deprecation & migration, SRE, performance profiling & optimization, incident response, documentation strategy, like-my-code (a repo's style as harness conventions, each rule with evidence and a cited source). ADR drafting moved to write:plans (ADR format); diagram moved to write:diagram.",
-      "version": "2.3.0",
+      "version": "2.4.0",
       "author": {
         "name": "newkayak12"
       },
@@ -25,7 +25,7 @@
     {
       "name": "database",
       "description": "Read-only database access for MySQL, MariaDB, PostgreSQL and Oracle: one MCP server per vendor (readonly-mysql/-mariadb/-postgres/-oracle, own profiles; read-only transactions the database enforces, statement whitelist, row cap, timeout) and skills login (macOS password dialog into Keychain, 1Password op:// optional), logout, profile (local/dev/stage/prod; no confirmation, read-only) and query (personal-data columns hidden, prod capped at 200 rows / 10 s, local query log without values). Bundled: no npm install.",
-      "version": "0.10.0",
+      "version": "0.11.0",
       "author": {
         "name": "newkayak12"
       },
@@ -35,7 +35,7 @@
     {
       "name": "aws",
       "description": "Read-only AWS access through the aws CLI: one MCP server (readonly-aws, own profiles; IAM user name and password, optional MFA session) and skills login (username and password from 1Password, else a macOS hidden dialog into Keychain), logout, profile and query (describe-/list-/get-/lookup-/search-* only; secret reads, credential minting, writes and global flags refused by the server; 1 MiB / 60 s caps, local query log without values). macOS only. Bundled: no npm install.",
-      "version": "0.3.4",
+      "version": "0.4.0",
       "author": {
         "name": "newkayak12"
       },
@@ -189,7 +189,7 @@
     {
       "name": "teams",
       "description": "Sibling of graph for requests too big for one pass: a TaskManager MCP sizes the request; L is planned, split into worktree packages, integrated, QA'd and gated by a daemon; S goes to the development harness. Entry skills teams:orchestrate/develop/document/plan/qa/sprint; board view tm_board, teams:board. Runs are kept in .teams_output/ and ~/.harness/tasks/.",
-      "version": "0.70.0",
+      "version": "0.71.0",
       "author": {
         "name": "newkayak12"
       },
@@ -203,7 +203,7 @@
     {
       "name": "trophy",
       "description": "Steam-style achievements for using this marketplace's skills: a toast on unlock, an /achievements pane, trophy:list in conversation, and a view of which skills your prompts should have triggered, and a local record of skill failures. Opt-in anonymous daily counts and error codes (off by default).",
-      "version": "0.11.1",
+      "version": "0.12.0",
       "author": {
         "name": "newkayak12"
       },
@@ -226,7 +226,7 @@
     {
       "name": "lifestyle",
       "description": "Everyday-life skills, starting with trip research: an itinerary turned into checked data (door-to-door days, stops open on their date, transfer fallbacks, sourced facts, booking data kept out of shared files).",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "author": {
         "name": "newkayak12"
       },

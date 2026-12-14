@@ -93,3 +93,4 @@ The plugin starts `plugin:aws:readonly-aws` from one bundled file; no npm and no
 0.3.2: a profile with an MFA serial or a 1Password item (given or saved) keeps the access-key path even on a CLI with `aws login`.
 0.3.3: a 1Password item whose username is the console email (not AKIA/ASIA) gives its key in the fields `access key id` and `secret access key`.
 0.3.4: without 1Password, a key file `~/.config/aws-readonly-mcp/keys/<profile>` (`aws_access_key_id`, `aws_secret_access_key`) is read into Keychain and deleted; aws:login guides 1Password fields when `op` is installed, else the key file.
+0.4.0: an expired session, a failed browser sign-in, and credential and permission errors each say the next step (which aws:login to run, or which permission is missing).
