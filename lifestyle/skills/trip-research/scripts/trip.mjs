@@ -14,12 +14,22 @@ function weekdayOf(date) {
   return WEEKDAYS[d.getUTCDay()];
 }
 
+// Case-sensitive and untrimmed: a source is the link exactly as written.
+const isUrl = (src) => typeof src === 'string' && /^https?:\/\//.test(src);
+
+const ISSUE_LEVELS = ['high', 'mid', 'info'];
+const ISSUE_VERDICTS = ['move', 'remove', 'keep', 'check'];
+const isIssue = (v) => ISSUE_LEVELS.includes(v.level) && ISSUE_VERDICTS.includes(v.verdict) && typeof v.text === 'string';
+
 function checkStop(stop) {
   const problems = [];
   const unknown = stop?.lat === null && stop?.lng === null;
   if (!unknown && (!Number.isFinite(stop?.lat) || !Number.isFinite(stop?.lng))) problems.push('no coordinates');
   const sourced = (f) => typeof f?.src === 'string' && f.src.trim() !== '' && weekdayOf(f.checked) !== null;
   if (!Array.isArray(stop?.facts) || !stop.facts.some(sourced)) problems.push('no source with a checked date');
+  (Array.isArray(stop?.facts) ? stop.facts : []).forEach((f, i) => {
+    if (!isUrl(f?.src)) problems.push(`fact ${i + 1} src not a URL: ${JSON.stringify(f?.src ?? null)}`);
+  });
   const weekday = weekdayOf(stop?.date);
   if (!weekday) problems.push('no date');
 
@@ -35,6 +45,7 @@ function checkStop(stop) {
     if (!weekdayOf(v) || !Array.isArray(stop.closed_dates)) bad('closed_dates', v);
     else if (v === stop.date) problems.push(`closed on ${v}`);
   }
+  if (stop?.issue != null && !isIssue(stop.issue)) bad('issue', stop.issue);
   return problems;
 }
 
@@ -59,6 +70,20 @@ export function checkTrip(trip) {
   });
   if (stops === 0) throw new Error('no stops to check');
   return { stops, problems, unconfirmed };
+}
+
+// Every "src" at any depth counts, checked section or not.
+// An explicit stack: recursion would overflow on deep nesting that JSON.parse accepts.
+function sourceUrls(trip) {
+  const found = new Set();
+  const stack = [trip];
+  while (stack.length) {
+    for (const [key, v] of Object.entries(stack.pop())) {
+      if (key === 'src' && isUrl(v)) found.add(v);
+      else if (typeof v === 'object' && v !== null) stack.push(v);
+    }
+  }
+  return found;
 }
 
 const OCTET = String.raw`\.(?:25[0-5]|2[0-4]\d|1?\d?\d)`;
@@ -86,10 +111,12 @@ function isPriceOrPathNumber({ 0: code, index, input }) {
     || /https?:\/\/[^\s?#]*\/$/.test(before);
 }
 
-// A venue's number is public only in these two fields, so they are found by path, never by value.
+// A venue's number is public only in its "phone" field, or as the "value" of its fact whose "field"
+// is "phone", so both are found by path, never by value.
 const VENUE_PHONE_PATHS = new Set(['["days",0,"stops",0,"phone"]', '["facilities",0,"phone"]']);
+const VENUE_FACT_PATHS = new Set(['["days",0,"stops",0,"facts",0]', '["facilities",0,"facts",0]']);
 
-// [start, end) offsets of those fields' string values; none unless the text parses as a trip.
+// [start, end) offsets of those string values; none unless the text parses as a trip.
 function venuePhoneSpans(text) {
   try {
     if (!isTrip(JSON.parse(text))) return [];
@@ -98,7 +125,12 @@ function venuePhoneSpans(text) {
   }
   const open = []; // one path segment per open container: 0 in an array, the latest key in an object
   const starts = []; // the offset of each open container
-  const spans = new Map(); // by object, so a repeated "phone" key drops the earlier value as JSON.parse does
+  // All three are by object. A repeated key drops everything under its earlier value, as JSON.parse does.
+  const spans = new Map();
+  const factValues = new Map();
+  const phoneFacts = new Set(); // matched to factValues only at the end: "field" may follow "value"
+  const keyAt = (depth) => `${starts[depth]} ${open[depth]}`; // one key of one object
+  const found = (start, end) => ({ span: [start, end], under: new Set(starts.map((_, depth) => keyAt(depth))) });
   for (const { 0: token, index } of text.matchAll(/"(?:[^"\\]|\\.)*"|[[\]{}]/g)) {
     const end = index + token.length;
     if (token === '[' || token === '{') {
@@ -109,17 +141,34 @@ function venuePhoneSpans(text) {
       starts.pop();
     } else if (/^\s*:/.test(text.slice(end))) {
       open[open.length - 1] = JSON.parse(token);
-      if (open.at(-1) === 'phone') spans.delete(starts.at(-1));
-    } else if (VENUE_PHONE_PATHS.has(JSON.stringify(open))) spans.set(starts.at(-1), [index, end]);
+      const key = keyAt(open.length - 1);
+      for (const map of [spans, factValues]) {
+        for (const [object, { under }] of map) if (under.has(key)) map.delete(object);
+      }
+      if (open.at(-1) === 'field') phoneFacts.delete(starts.at(-1));
+    } else if (VENUE_PHONE_PATHS.has(JSON.stringify(open))) spans.set(starts.at(-1), found(index, end));
+    else if (VENUE_FACT_PATHS.has(JSON.stringify(open.slice(0, -1)))) {
+      if (open.at(-1) === 'value') factValues.set(starts.at(-1), found(index, end));
+      if (open.at(-1) === 'field' && JSON.parse(token) === 'phone') phoneFacts.add(starts.at(-1));
+    }
   }
-  return [...spans.values()];
+  const facts = [...phoneFacts].flatMap((fact) => (factValues.has(fact) ? [factValues.get(fact)] : []));
+  return [...spans.values(), ...facts].map(({ span }) => span);
 }
 
 export function scanLine(line, venueSpans = []) {
   // Excused only when the match is the whole quoted value, so a second number in the field stays a hit.
   const venue = (m) => venueSpans.some(([start, end]) => {
     const after = m.index + m[0].length;
-    return m.index > start && after < end && !line.slice(start + 1, m.index).trim() && !line.slice(after, end - 1).trim();
+    // The line is raw JSON, so a newline or tab beside the number is still its escape here.
+    const blank = (frag) => {
+      try {
+        return !JSON.parse(`"${frag}"`).trim();
+      } catch {
+        return false;
+      }
+    };
+    return m.index > start && after < end && blank(line.slice(start + 1, m.index)) && blank(line.slice(after, end - 1));
   });
   const hits = PATTERNS.flatMap(([kind, re]) => [...line.matchAll(re)]
     .filter((m) => kind !== 'phone' || !venue(m))
@@ -169,8 +218,11 @@ function main([command, ...args]) {
   let found;
   let clean;
   let notes = [];
+  let tail = []; // printed last whether or not there are findings
   if (command === 'check' && args.length === 1) {
-    const { stops, problems, unconfirmed } = checkTrip(JSON.parse(readFileSync(args[0], 'utf8')));
+    const trip = JSON.parse(readFileSync(args[0], 'utf8'));
+    const { stops, problems, unconfirmed } = checkTrip(trip);
+    tail = [`sources: ${sourceUrls(trip).size} distinct URLs`];
     found = problems;
     notes = unconfirmed.map((u) => `unconfirmed: ${u}`);
     clean = `ok: ${stops} stops checked${notes.length ? `, ${notes.length} unconfirmed` : ''}`;
@@ -181,7 +233,7 @@ function main([command, ...args]) {
   } else {
     throw new Error('usage: trip.mjs check <trip.json> | trip.mjs privacy <path...>');
   }
-  console.log((found.length ? [...found, ...notes] : [...notes, clean]).join('\n'));
+  console.log([...(found.length ? [...found, ...notes] : [...notes, clean]), ...tail].join('\n'));
   return found.length ? 1 : 0;
 }
 

@@ -14,7 +14,10 @@ Rules:
 - Never invent a phone number, coordinates, price or time. Unknown stays empty with a note.
 - Unknown coordinates: write `lat` and `lng` as `null` explicitly; never omit them.
 - One value per field (`phone` is one number and nothing else; extras go in the note).
-- `facts`: one entry per field value preferred, `field` naming it, each with its source URL and the date you checked it.
+- `facts`: one entry per field value preferred, `field` naming it, each with its source URL and the date you checked it. The venue's number may be a fact (`"field": "phone"`, the number alone as `value`).
+- `src` is a URL starting with `http://` or `https://`, never "none" or empty.
+- An [추정] fact cites the URL it was estimated from. An estimate with no URL goes in `note`, not in `facts`.
+- `issue` is `null` or an object as below, never a string.
 Return exactly this JSON, nothing else:
 { "id": "<slug>", "name_ko": "", "name_local": "", "lat": null, "lng": null,
   "hours": "", "closed_days": [], "closed_dates": [], "phone": "", "url": "",
@@ -22,12 +25,13 @@ Return exactly this JSON, nothing else:
   "pay": { "onsite": "", "cash_only": false },
   "issue": null | { "level": "high|mid|info", "verdict": "move|remove|keep|check", "text": "" },
   "alts": [ { "id": "", "why": "" } ],
+  "note": "",
   "facts": [ { "field": "", "value": "", "tag": "확인|미확인|추정", "src": "", "checked": "YYYY-MM-DD" } ],
   "confidence": "high|mid|low" }
 ```
 
 ## trip.json
-The trip data shape. `scripts/trip.mjs check` reads the stops and each day's `weather`; other fields are kept and ignored.
+The trip data shape. `scripts/trip.mjs check` reads the stops and each day's `weather`, and counts the distinct `src` URLs over the whole file (`sources: <n> distinct URLs`); other fields are kept and ignored.
 ```json
 { "home": { "name": "Sample Home", "lat": null, "lng": null,
     "facts": [ { "field": "name", "value": "Sample Home", "src": "https://example.com/home", "checked": "2029-12-01" } ] },
@@ -39,7 +43,8 @@ The trip data shape. `scripts/trip.mjs check` reads the stops and each day's `we
       "id": "sample-museum", "name": "Sample Museum", "date": "2030-01-01",
       "lat": 0.0, "lng": 0.0, "phone": "",
       "closed_days": ["Mon"], "closed_dates": ["2030-01-02"],
-      "facts": [ { "field": "closed_days", "value": "Mon", "src": "https://example.com/museum", "checked": "2029-12-01" } ]
+      "facts": [ { "field": "closed_days", "value": "Mon", "src": "https://example.com/museum", "checked": "2029-12-01" },
+        { "field": "phone", "value": "02-XXX-XXXX", "src": "https://example.com/museum", "checked": "2029-12-01" } ]
     } ] } ],
   "facilities": [ {
     "id": "sample-clinic", "kind": "clinic",
@@ -52,9 +57,10 @@ The trip data shape. `scripts/trip.mjs check` reads the stops and each day's `we
 - Merging a brief result into a stop adds `date` (the visit date) and `name`.
 - `lat`, `lng`: numbers, not strings, or both `null` when unknown (`check` lists the stop as `unconfirmed`, not a failure). Omitted or only one `null` fails.
 - Day `weather`: `forecast` or `normal`, plus `sunset`, `src`, `checked`. A day without it is listed `unconfirmed`.
-- `home` and the day's `return` leg are kept, not checked.
-- `phone` on a stop or facility: the venue's public number, alone. `privacy` hits a number anywhere else.
+- `home` and the day's `return` leg are kept, not checked (their `src` included).
+- `phone` on a stop or facility: the venue's public number, alone. `privacy` does not hit it there, or as the whole value of a `phone` fact on a stop or facility, in a trip `.json`; a number anywhere else is a hit.
 - `closed_days`: array of `Mon` `Tue` `Wed` `Thu` `Fri` `Sat` `Sun` (any case; full names are rejected). Convert at merge.
 - `closed_dates`: array of `YYYY-MM-DD`. Both closure arrays may be omitted.
-- `facts`: at least one with a non-empty `src` and a `checked` date, on every stop.
-- `facilities` is optional; `check` ignores it (kept, not checked).
+- `facts`: on every stop, at least one with a `checked` date; `check` reports each stop fact whose `src` is not an `http://` or `https://` URL.
+- `issue` on a stop: absent, `null` or `{ level, verdict, text }` as in the brief, never a string; `check` reports any other shape.
+- `facilities` is optional; `check` does not check it (kept; its `src` URLs are still counted).

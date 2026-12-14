@@ -48,8 +48,8 @@ Booking numbers, seats, guest names, passport data and e-tickets live only in th
 Back up before every bulk change (dedupe, import, name matching) and diff after.
 
 ### 7. Close
-1. Run the kit's checks, or `node <skill>/scripts/trip.mjs check <trip.json>` (coordinates, sources, closures); fix or flag every line. The script's `unconfirmed:` lines are only `null` coordinates and days without `weather`; it does not list unsourced or 미확인 values.
-2. Before any commit or share: `node <skill>/scripts/trip.mjs privacy <paths to be shared>`. Review each hit; it does not find names or passport data, so read for those. A venue number is not a hit only when it is the whole value of `days[].stops[].phone` or `facilities[].phone` in a trip `.json`.
+1. Run the kit's checks, or `node <skill>/scripts/trip.mjs check <trip.json>` (coordinates, sources, closures); fix or flag every line. The script reports each stop fact without a URL source (`src not a URL`) and each malformed `issue` (`bad issue`), and prints `sources: <n> distinct URLs` last. Its `unconfirmed:` lines are only `null` coordinates and days without `weather`; it does not list 미확인 values.
+2. Before any commit or share: `node <skill>/scripts/trip.mjs privacy <paths to be shared>`. Review each hit; it does not find names or passport data, so read for those. A venue number is not a hit only when, in a trip `.json`, it is the whole value of `days[].stops[].phone` or `facilities[].phone`, or of a `phone` fact (`"field": "phone"`) on a stop or facility.
 3. Refresh weather and risks about 3 days before departure.
 
 ## Output Template
@@ -63,7 +63,8 @@ Back up before every bulk change (dedupe, import, name matching) and diff after.
 다음: <what the person does next>
 ```
 Plain words; always say which status applies.
-- `출처 <n>`: number of distinct source URLs.
+- `출처 <n>`: the number `check` prints (`sources: <n> distinct URLs`); with a kit's checks instead, still the number of distinct source URLs.
+- No fixed-departure leg (shuttle, last bus, ferry): keep the 🔁 line and say there is none, e.g. `🔁 실패 대비: 해당 없음 (고정 출발 구간 없음)`.
 - 조사 완료: researched. 빌드 됨: the kit built it. 확인 됨: every stop's hours and closures tagged 확인. 사용자 결정 대기: a ⚑ choice is open.
 
 ## What Claude Does / What You Do
