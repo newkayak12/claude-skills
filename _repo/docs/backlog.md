@@ -272,7 +272,7 @@ ahead of the order above.
 
 ### database plugin
 
-204. **database MCP `query` errors: top error class reproduced and fixed**
+210. **database MCP `query` errors: the real top error class measured and cut** (was 204 until 2026-12-14; another card had the number)
    - Why: PostHog `diag_*` 2026-11-10..12-09 (user, 2026-12-10: "posthog에서 문제점 수집해서 다음 백로그로"): database `query` mcp_error 59 times on 9 days (0.9.2 → 0.10.0, still on 12-09), `profile` 2, `login` 1. Shipped: the error class in trophy's diag_mcp_error (E-41fb1982, `86f6ff94`) and a next-step line for connection, auth, timeout and SQL errors (E-4b833bd6, `d7fbc14b`, live on mysql/mariadb/postgres/oracle). Which class is really on top is still unmeasured: it shows in PostHog only once trophy is bumped and used. Trophy's code lists also miss what the server handles: MariaDB 1969, Oracle DPY-4024, NJS-503, NJS-511, ORA-12541, ORA-00936 count as `other`.
    - Acceptance: trophy files those codes under the right class (test); after the trophy bump `diag-report.mjs` shows the class split, and the top `query` class drops or has its own card.
 
@@ -351,7 +351,7 @@ Design: `_repo/docs/plans/2026-11-19-knowledge-*` (PRDs F1–F4, shipped in know
 
 | EPIC | Date | Cards | Result |
 |---|---|---|---|
-| E-4b833bd6 | 2026-12-10 | 204, 205, 206 | partial: P1-P3 accepted 92-93, goal gate 90, QA never ran (budget, $41.14 of $40); merged `d7fbc14b`; 205 and 206 closed, 204 narrowed, 208 new; aws 318/314/0, database 123/99/0 plus live docker, teams 3006/3002/2 fail (card 209, also before the merge); validate 18/18, check-copies ok |
+| E-4b833bd6 | 2026-12-10 | 204, 205, 206 | partial: P1-P3 accepted 92-93, goal gate 90, QA never ran (budget, $41.14 of $40); merged `d7fbc14b`; 205 (aws) and 206 (teams) closed, 204 (database) narrowed and now 210, 208 new; aws 318/314/0, database 123/99/0 plus live docker, teams 3006/3002/2 fail (card 209, also before the merge); validate 18/18, check-copies ok |
 | E-4634f517 | 2026-12-10 | 207 | partial: P1, P2, D1-D5 accepted, integrate failed on D1/D5 editing one sample line, no goal gate ($42.64 of $40); merged by hand `1f4daaee` with D1's wording; test-trip 56/0, `privacy lifestyle/` clean |
 | E-41fb1982 | 2026-12-10 | 202, 204, 205, 206 | partial: P1, P2 accepted, goal gate 40, P3-P5 cut by budget ($42.05 of $40); merged `86f6ff94`; 202 closed; trophy 328/0 |
 | E-131cef79 | 2026-11-19 | 156, 129 D2 | cancelled; 156 shipped `25abee20` (P1 accepted 93; repo-rules split() reads a backslash outside quotes as an escape; test-repo-rules 285 ok / 0 FAIL, red 281 / 4 before); D2 not done: P2 killed twice by the stall check while running the suite, $32; validate 17/17, check-copies ok |
