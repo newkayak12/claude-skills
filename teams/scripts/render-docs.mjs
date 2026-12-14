@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // render-docs.mjs - re-render one task's docs with this code, backfilling the cost first.
 //
-//   node teams/scripts/render-docs.mjs <E-xxxxxxxx | task id | task dir>
+//   node teams/scripts/render-docs.mjs <E-xxxxxxxx | task id or its first 8+ characters | task dir>
 //
 // A task opened under an older daemon (0.64.0) has a cost_recorded without by_stage, so its
 // 80-report.md has no per-stage Cost section and the installed daemon cannot add one. This reads
@@ -10,11 +10,12 @@
 // (the streams go with the worktrees). Exit 0 and the report path on success; non-zero with the
 // key on stderr when the task is unknown, its daemon is still running, or it has no report to render.
 
-import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadRunAt } from '../mcp/graph-runfile.mjs';
-import { driverAlive, record, taskDir, taskPath, tasksRoot } from '../mcp/taskstate.mjs';
+import { driverAlive, record, taskDir, taskPath } from '../mcp/taskstate.mjs';
+import { resolveTaskRef, unknownTask } from '../mcp/taskmanager-handlers.mjs';
 import { collectTaskCosts, costByStage, latestCostEvent, spendFigure } from '../mcp/drivercost.mjs';
 import { writeDocs } from '../mcp/docs.mjs';
 import { docPaths } from '../mcp/tickets.mjs';
@@ -25,19 +26,18 @@ function resolveId(key) {
     process.env.HARNESS_TASKS_DIR = dirname(p);
     return basename(p);
   }
-  const m = /^E-([0-9a-f]{8})$/.exec(key);
-  if (m) {
-    let ids = [];
-    try { ids = readdirSync(tasksRoot()); } catch { /* no root */ }
-    return ids.find((id) => id.startsWith(m[1])) || null;
+  try {
+    return resolveTaskRef(key);
+  } catch (e) {
+    if (e.code === 'TASK_AMBIGUOUS') throw e;
+    return null;
   }
-  return key;
 }
 
 export function renderDocs(key) {
   const id = resolveId(key);
   const task = id ? loadRunAt(taskPath(id)) : null;
-  if (!task) throw new Error(`unknown task ${key}`);
+  if (!task) throw unknownTask(key);
   // A live daemon still writes cost_recorded; an early one here would disagree with its stream-derived stage lines.
   if (driverAlive(task.daemon)) throw new Error(`the daemon is still running (pid ${task.daemon.pid}); render after daemon_done`);
   let events = [];

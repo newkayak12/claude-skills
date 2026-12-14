@@ -382,6 +382,45 @@ test('an aws error is returned verbatim with the header, isError, and logged as 
   assert.deepEqual(s.log().map((l) => l.outcome), ['error']);
 });
 
+const CRED_HINT = 'AWS says these credentials are expired or not valid. Run aws:login, then retry.';
+const PERM_HINT = 'The signed-in identity lacks permission for this call. Ask for the IAM permission; logging in again will not help.';
+const EXPIRED_HINT = 'the session has expired; to sign in, run aws:login again';
+const awsError = (code) => `An error occurred (${code}) when calling the DescribeInstances operation: nope`;
+const failedQuery = async (stderr) => {
+  const s = setup({ behavior: () => ({ error: Object.assign(new Error('Command failed'), { code: 254 }), stderr }) });
+  const r = await run(s, 'ec2', 'describe-instances');
+  assert.equal(r.isError, true);
+  return text(r);
+};
+
+for (const [hint, codes] of [
+  [EXPIRED_HINT, ['ExpiredToken', 'ExpiredTokenException']],
+  [CRED_HINT, ['InvalidClientTokenId', 'UnrecognizedClientException', 'SignatureDoesNotMatch', 'AuthFailure']],
+  [PERM_HINT, ['AccessDenied', 'AccessDeniedException', 'UnauthorizedOperation']],
+]) {
+  test(`an aws error with ${codes.join(', ')} keeps the stderr and appends: ${hint}`, async () => {
+    for (const code of codes) assert.equal(await failedQuery(`${awsError(code)}\n`), `${HEADER}\n${awsError(code)}\n${hint}`, code);
+  });
+}
+
+test('an aws error with another code, or no code, gets no hint', async () => {
+  for (const stderr of [awsError('ValidationError'), awsError('ExpiredTokenX'), 'Could not connect to the endpoint URL', 'AccessDenied', 'The security token has expired']) {
+    assert.equal(await failedQuery(stderr), `${HEADER}\n${stderr}`);
+  }
+});
+
+test('the hint comes after the scrubbed stderr, so no credential value shows', async () => {
+  const out = await failedQuery(`${awsError('ExpiredToken')} ${FAKE.secret}`);
+  assert.equal(out, `${HEADER}\n${awsError('ExpiredToken')} ***\n${EXPIRED_HINT}`);
+});
+
+test('keys stored in Keychain (stubbed) that AWS says have expired get the expired-session step', async () => {
+  const s = setup({ mode: 'keys', behavior: () => ({ error: Object.assign(new Error('Command failed'), { code: 254 }), stderr: awsError('ExpiredToken') }) });
+  const r = await run(s, 'ec2', 'describe-instances');
+  assert.equal(r.isError, true);
+  assert.equal(text(r), `${HEADER}\n${awsError('ExpiredToken')}\n${EXPIRED_HINT}`);
+});
+
 test('an aws error over the cap is trimmed to 1 MiB', async () => {
   const s = setup({ behavior: () => ({ error: Object.assign(new Error('x'), { code: 1 }), stderr: 'E'.repeat(3 * 1024 * 1024) }) });
   const r = await run(s, 'ec2', 'describe-instances');

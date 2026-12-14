@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // readonly-aws MCP server, bundled by build.mjs — do not edit; edit the sources and run npm run build.
-// sources: 87d8ec21608eeedc
+// sources: d92af50d41ed9dcd
 import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);
 var __create = Object.create;
 var __defProp = Object.defineProperty;
@@ -17655,6 +17655,11 @@ var parseKeys = (raw) => {
   return isStr(o?.AccessKeyId) && isStr(o?.SecretAccessKey) ? { AccessKeyId: o.AccessKeyId, SecretAccessKey: o.SecretAccessKey } : null;
 };
 var awsCode = (stderr) => String(stderr ?? "").match(/An error occurred \(([A-Za-z]+)\)/)?.[1];
+var EXPIRED_CODES = ["ExpiredToken", "ExpiredTokenException"];
+var EXPIRED_HINT = "the session has expired; to sign in, run aws:login again";
+var SIGN_IN_AGAIN = "run aws:login again";
+var SIGN_IN_IAM = `ask for IAM permission to use the sign-in API (aws login) on this user or role, then ${SIGN_IN_AGAIN}`;
+var signInNext = (code) => code === "AccessDenied" ? SIGN_IN_IAM : SIGN_IN_AGAIN;
 function deps(ctx) {
   return {
     dialog: ctx.dialog ?? hiddenDialog,
@@ -17690,10 +17695,18 @@ async function runEnv(d, argv, env, opts) {
     throw new Fail(e?.code === "ENOENT" ? "aws CLI not installed \u2192 aws:login installs it" : "aws CLI could not run");
   }
 }
-async function whoami(d, creds, region, env) {
+var CHECK_KEYS = ". Check that the access key is active and its secret is correct, then run aws:login again.";
+var replaceStored = (profile) => ` The stored keys are reused on every retry; to replace them, run aws:logout for profile ${profile} with forget: true, then aws:login.`;
+async function whoami(d, creds, region, env, replaceHint = "") {
   const r = env ? await runEnv(d, ["sts", "get-caller-identity", "--output", "json"], env) : await aws(d, ["sts", "get-caller-identity", "--output", "json"], creds, region);
   if (r.timedOut) throw new Fail("aws sts get-caller-identity timed out");
-  if (r.code !== 0) throw new Fail(`AWS rejected the ${env ? "browser sign-in" : "username and password"} (${awsCode(r.stderr) ?? `exit ${r.code}`})`);
+  if (r.code !== 0) {
+    const code = awsCode(r.stderr);
+    if (!code) throw new Fail(`could not verify the sign-in with AWS (aws sts get-caller-identity exit ${r.code}); check the network and region, then run aws:login again`);
+    const expired = EXPIRED_CODES.includes(code);
+    if (env) throw new Fail(`AWS rejected the browser sign-in (${code}); ${expired ? EXPIRED_HINT : signInNext(code)}`);
+    throw new Fail(`AWS rejected the username and password (${code})${expired ? `; ${EXPIRED_HINT}.` : CHECK_KEYS}${replaceHint}`);
+  }
   const id = safeJson(r.stdout);
   if (!/^\d{12}$/.test(String(id?.Account ?? ""))) throw new Fail("sts get-caller-identity returned no account id");
   return id;
@@ -17804,8 +17817,8 @@ var login = defineTool({
         const r = await runEnv(d, ["login", "--profile", profile, "--region", region], env, { timeoutMs: 3e5, bin: cli.bin });
         if (r.timedOut) throw new Fail("browser sign-in was not finished within 5 minutes; nothing saved. Run aws:login again and finish the sign-in in the browser");
         if (r.code !== 0) {
-          const last = String(r.stderr ?? "").trim().split("\n").pop() || `exit ${r.code}`;
-          throw new Fail(`aws login failed: ${last}; nothing saved`);
+          const last = String(r.stderr ?? "").trim().split("\n").pop() || `exit ${String(r.code)}`;
+          throw new Fail(`aws login failed: ${last}; nothing saved; ${signInNext(awsCode(r.stderr))}`);
         }
         const identity2 = await whoami(d, null, region, env);
         const expected2 = args?.account ?? old?.account;
@@ -17863,7 +17876,7 @@ var login = defineTool({
       d.secrets.push(keys.AccessKeyId, keys.SecretAccessKey);
       let identity;
       try {
-        identity = await whoami(d, keys, region);
+        identity = await whoami(d, keys, region, void 0, !ref && !written ? replaceStored(profile) : "");
       } catch (e) {
         if (written) await keychain.del(keyAccount(profile)).catch(() => {
         });
@@ -18251,6 +18264,13 @@ function createAudit({ dir = configDir(), max = 5 * 1024 * 1024, onError = () =>
 var CAP = 1048576;
 var TIMEOUT_S = 60;
 var NARROW = "narrow the call with --query, --max-items or --page-size";
+var CRED_HINT = "AWS says these credentials are expired or not valid. Run aws:login, then retry.";
+var PERM_HINT = "The signed-in identity lacks permission for this call. Ask for the IAM permission; logging in again will not help.";
+var HINTS = new Map([
+  ...EXPIRED_CODES.map((c) => [c, EXPIRED_HINT]),
+  ...["InvalidClientTokenId", "UnrecognizedClientException", "SignatureDoesNotMatch", "AuthFailure"].map((c) => [c, CRED_HINT]),
+  ...["AccessDenied", "AccessDeniedException", "UnauthorizedOperation"].map((c) => [c, PERM_HINT])
+]);
 var sharedAudit;
 var cut = (s) => {
   const b = Buffer.from(s);
@@ -18353,8 +18373,10 @@ ${cut(scrub2(res.stdout ?? ""))}
       if (res.code !== 0) {
         log2("error");
         const body = String(res.stderr ?? "").trim() || String(res.stdout ?? "").trim() || `aws exited with ${res.code === null ? "no status" : `code ${res.code}`}`;
+        const hint = HINTS.get(awsCode(res.stderr));
         return err(`${hd}
-${cut(scrub2(body))}`);
+${cut(scrub2(body))}${hint ? `
+${hint}` : ""}`);
       }
       log2("ok");
       return ok(`${hd}

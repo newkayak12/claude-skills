@@ -86,12 +86,12 @@ test('bound: 7 named tables call describeTable at most 5 times', async () => {
   assert.deepEqual(calls.describe, ['t1', 't2', 't3', 't4', 't5']);
 });
 
-test('no hint: an error that is not an unknown column is today\'s text and describes nothing', async () => {
+test('no column hint: a missing table gets the SQL next step and describes nothing', async () => {
   for (const err of [{ errno: 1146, code: 'ER_NO_SUCH_TABLE', message: "Table 'x.orders' doesn't exist" }, { code: '42P01', message: 'relation "orders" does not exist' }]) {
     const { db, calls } = fake({ vendor: 'mysql', check: mysql, err });
     const r = await run({ vendor: 'mysql', db });
     assert.equal(r.isError, true);
-    assert.equal(r.content[0].text, `error: ${err.code}: ${err.message}`);
+    assert.equal(r.content[0].text, `error: ${err.code}: ${err.message}\nnext step: fix the SQL, or check the table name (list_tables shows what exists)`);
     assert.deepEqual(calls.describe, []);
   }
 });

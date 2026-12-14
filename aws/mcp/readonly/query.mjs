@@ -6,11 +6,20 @@ import { ok, err, header, defineTool, READ_ONLY } from './contract.mjs';
 import { check } from './policy.mjs';
 import { createAudit } from './audit.mjs';
 import { execAws, childEnv } from './awsexec.mjs';
-import { ensureSession } from './login.mjs';
+import { ensureSession, awsCode, EXPIRED_CODES, EXPIRED_HINT } from './login.mjs';
 
 const CAP = 1_048_576; // bytes of an answer; must match awsexec's default cap
 const TIMEOUT_S = 60; // must match awsexec's default timeout
 const NARROW = 'narrow the call with --query, --max-items or --page-size';
+
+// What to do next, for the AWS error codes whose cause is the person's AWS setup.
+const CRED_HINT = 'AWS says these credentials are expired or not valid. Run aws:login, then retry.';
+const PERM_HINT = 'The signed-in identity lacks permission for this call. Ask for the IAM permission; logging in again will not help.';
+const HINTS = new Map([
+  ...EXPIRED_CODES.map((c) => [c, EXPIRED_HINT]),
+  ...['InvalidClientTokenId', 'UnrecognizedClientException', 'SignatureDoesNotMatch', 'AuthFailure'].map((c) => [c, CRED_HINT]),
+  ...['AccessDenied', 'AccessDeniedException', 'UnauthorizedOperation'].map((c) => [c, PERM_HINT]),
+]);
 
 let sharedAudit;
 
@@ -118,7 +127,8 @@ export const queryTool = defineTool({
       if (res.code !== 0) {
         log('error');
         const body = String(res.stderr ?? '').trim() || String(res.stdout ?? '').trim() || `aws exited with ${res.code === null ? 'no status' : `code ${res.code}`}`;
-        return err(`${hd}\n${cut(scrub(body))}`);
+        const hint = HINTS.get(awsCode(res.stderr));
+        return err(`${hd}\n${cut(scrub(body))}${hint ? `\n${hint}` : ''}`);
       }
       log('ok');
       return ok(`${hd}\n${cut(scrub(res.stdout ?? '')) || '(no output)'}`);
