@@ -14,6 +14,8 @@ Rules:
 - Never invent a phone number, coordinates, price or time. Unknown stays empty with a note.
 - Unknown coordinates: write `lat` and `lng` as `null` explicitly; never omit them.
 - One value per field (`phone` is one number and nothing else; extras go in the note).
+- `phone` is the venue's own public number or empty; a neighbour's number (district, tourism office, mall) goes in `note`.
+- `closed_days` values are Mon Tue Wed Thu Fri Sat Sun only, no full or local names.
 - `facts`: one entry per field value preferred, `field` naming it, each with its source URL and the date you checked it. The venue's number may be a fact (`"field": "phone"`, the number alone as `value`).
 - `src` is a URL starting with `http://` or `https://`, never "none" or empty.
 - An [추정] fact cites the URL it was estimated from. An estimate with no URL goes in `note`, not in `facts`.

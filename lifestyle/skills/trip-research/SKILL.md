@@ -35,6 +35,7 @@ One subagent per place, area or topic with the brief in `references/research-bri
 
 ### 3. Every stop and day
 Run `references/checklist.md` unasked, sightseeing spots like restaurants: open on that date, identity, getting there, payments, nearby facilities; then each day's feasibility, weather and sunset.
+- One research subagent, under the brief's sourcing rules, researches each day's weather (`forecast` or `normal`) and sunset with `src` and `checked`; do not leave them for `check` to list as `unconfirmed`.
 - Each fixed-departure transfer (shuttle, last bus, ferry) gets an ordered fallback table: route, boarding point, fare, last departure, booking needed, where to get off.
 - Conflict → an issue on the stop (move / remove / keep with care / check) with alternatives and a recommendation. Order stays until they pick.
 

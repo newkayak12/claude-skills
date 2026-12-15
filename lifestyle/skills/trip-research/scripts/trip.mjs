@@ -92,7 +92,8 @@ const PRIVATE_IP = String.raw`(?<![\d.])(?:(?:10|127)(?:${OCTET}){3}|192\.168(?:
 const PATTERNS = [
   ['email', /[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}/g],
   // +cc form, then grouped digits. No dot separators: decimals and coordinates must not match.
-  ['phone', /(?<![\w.+-])(?:\+\d{1,3}[ -]?(?:\(\d{1,4}\)[ -]?)?\d(?:[ -]?\d){6,11}|\d{2,4}-\d{3,4}-\d{4}|0\d{1,3} \d{3,4} \d{4}|\d{3} \d{3} \d{4}|\(\d{2,4}\) ?\d{3,4}[ -]\d{4})(?![\w-]|\.\d)/g],
+  // Lines are raw JSON, so the letter of an escaped \n, \t or \r may touch the number.
+  ['phone', /(?:(?<![\w.+-])|(?<=\\[ntr]))(?:\+\d{1,3}[ -]?(?:\(\d{1,4}\)[ -]?)?\d(?:[ -]?\d){6,11}|\d{2,4}-\d{3,4}-\d{4}|0\d{1,3} \d{3,4} \d{4}|\d{3} \d{3} \d{4}|\(\d{2,4}\) ?\d{3,4}[ -]\d{4})(?![\w-]|\.\d)/g],
   ['private-ip', new RegExp(PRIVATE_IP, 'g')],
   ['private-host', /(?<![\w.-])(?:[A-Za-z0-9-]+\.)+(?:local|internal|lan)(?![\w-]|\.\w)/gi],
 ];

@@ -442,6 +442,39 @@ test('privacy: a trailing newline excuses nothing outside a venue phone of a par
   hit(privacy(JSON.stringify(factTrip(phoneFact(value))), 'outside/trip.txt'), 'trip.txt');
 });
 
+test('privacy: a number right after a leading escaped newline, tab or carriage return is a hit', () => {
+  for (const space of ['\n', '\t', '\r']) {
+    for (const number of [personal, intl]) {
+      // JSON.stringify leaves the escape in the raw line, its letter touching the number.
+      const r = privacy(JSON.stringify({ note: `${space}${number}` }));
+      assert.equal(r.status, 1, JSON.stringify(space) + r.stdout + r.stderr);
+      assert.equal(r.stdout, `${r.path}:1: phone: ${number}\n`, JSON.stringify(space));
+    }
+  }
+});
+
+test('privacy: an escaped backslash before an n neither hides a number nor excuses a venue phone', () => {
+  const value = String.raw`\n` + personal;
+  for (const t of [{ note: value }, factTrip(phoneFact(value))]) {
+    const r = privacy(JSON.stringify(t));
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.equal(r.stdout, `${r.path}:1: phone: ${personal}\n`);
+  }
+});
+
+test('privacy: a leading newline or tab on a venue phone is still the whole value', () => {
+  for (const space of ['\n', '\t', '\r\n']) {
+    const value = `${space}${intl}`;
+    const t = factTrip(phoneFact(value), phoneFact(value));
+    t.days[0].stops[0].phone = value;
+    t.facilities[0].phone = value;
+    for (const indent of [0, 2]) {
+      const r = privacy(JSON.stringify(t, null, indent));
+      assert.equal(r.status, 0, JSON.stringify(space) + r.stdout + r.stderr);
+    }
+  }
+});
+
 test('privacy: a phone fact is excused whatever its key order, the last repeated key deciding', () => {
   for (const pairs of [
     `"value":"${venue}","field":"phone"`,
