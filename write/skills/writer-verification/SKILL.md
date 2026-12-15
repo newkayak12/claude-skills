@@ -30,6 +30,7 @@ compatibility:
 - NEVER, in draft mode, hand over a prose wall either: why inside the first 30 words, no paragraph past ~80 words, and a flat list when there are three or more parallel concrete items. Reviewers skim; scannable is the human shape.
 - NEVER write a PR description that lists files or opens with "This PR …". Open with why; the diff shows what.
 - NEVER invent a fact while drafting or fixing. Every number, cause, name, and expanded acronym comes from the material or from the author — `PG` stays `PG` unless the material says what it stands for. A pass that "clarifies" a term it cannot verify has introduced an error, not fixed one.
+- ALWAYS run the fact check after any rewrite: numbers, names, quotes and facts must survive unchanged.
 - ALWAYS write in the language the user asked in, unless they say otherwise. A Korean request gets a Korean PR description, code identifiers untouched.
 - ALWAYS stop the draft loop on 🔴🟡 = 0 or after three rounds, and say which — a fourth round is polishing, not fixing.
 - Goal: a reader cannot tell this was reviewed or drafted by a model, and a reviewer of a PR knows where to look and what the author was unsure about.
@@ -67,12 +68,25 @@ weights findings by genre.
 | 4. Reader Perspective | `agents/reader.md` | assumed knowledge, logic gaps, core message |
 | 5. Humanizer | `agents/humanizer.md` | machine tells: shape, register, what-without-why |
 
-Uncertain Korean spelling → `references/korean-spelling.md`. Genre `pr`/`commit` →
-`references/pr-description.md` is loaded by pass 5.
+Uncertain Korean spelling → `references/korean-spelling.md`. Pass 5 loads `references/tells.md`,
+and for genre `pr`/`commit` also `references/pr-description.md`.
 
 Aggregation: deduplicate by span, keep the higher severity and note both sources; conflicting fixes
 are shown side by side with attribution. If `mcp-reasoner` is available, use it when two passes
 flag one span for incompatible reasons.
+
+Review mode returns findings. When the user asks for revised text ("글 다듬어줘"), apply every 🔴
+and 🟡, then run the fact check before handing it over.
+
+**Fact check** (every rewrite, both modes). Compare each number, name, quote and factual claim in
+the text before the rewrite with the text after. A claim's strength is part of the claim: hedges and
+scope ("확인한 바로는", "appears"), quantifiers ("the remaining", "only", "most"), generic vs
+definite ("a" vs "the"). Firming or dropping one is a change. Restore whatever changed or was
+dropped. Only a deliberate cut (a redundant sentence, say) may stand, and it is reported: in Review
+mode as one `Cut: …` line after the revised text, in Draft mode in the delivery note. A cut sentence
+that carries a claim found nowhere else also goes to the author list to decide: quoted under the
+`Cut:` line in Review mode, under "left for you" in Draft mode. Add no number, name or quote that
+neither the earlier text nor the material holds.
 
 **2. Draft mode.**
 
@@ -82,7 +96,8 @@ flag one span for incompatible reasons.
 2. Write the first draft as the author would say it to a colleague — in the language the user
    asked in, at the length the material earns, no scaffolding.
 3. Run the five passes on the draft (inline or parallel by length, as above).
-4. Apply every 🔴 and 🟡. Rewrite the affected sentences; do not patch words in.
+4. Apply every 🔴 and 🟡. Rewrite the affected sentences; do not patch words in. Then run the
+   fact check.
 5. Repeat 3–4 until 🔴🟡 = 0 or three rounds have run. From round 2 on, re-run only the passes that
    returned 🔴🟡 in the previous round, plus the reader pass on any rewritten paragraph — a pass that
    came back clean stays clean. The exception is the material check: a rewrite that answers a
@@ -95,7 +110,7 @@ flag one span for incompatible reasons.
    in and stops counting toward 🔴🟡; re-flagging it three times is what ran a 172-word draft to
    the round cap.
 6. Deliver the final text, then a three-line note: rounds run, what the loop caught, what 🟢
-   remains for the author to decide.
+   remains for the author to decide, plus any deliberate cut.
 
 **3. Summary (review mode).** If `think-tool` is available, use it here to pick the one or two
 findings that most change the reader's experience; those lead the summary.

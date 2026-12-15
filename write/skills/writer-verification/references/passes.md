@@ -81,10 +81,13 @@ Find the tells that make a reader think "a model wrote this" and replace them wi
 - **Register:** "not X but Y" more than once, em-dash chains, uniform hedged sentence length, stacked hedges, delve/robust/leverage/seamless/streamline, 번역투 ("~에 있어서", "~을 진행하다", "~하는 것이 가능하다"), every sentence ending "~할 수 있습니다".
 - **Why:** describes what changed but not why, or what trade-off was weighed; lists files the diff already shows; no number/error/example; nothing the author is unsure about.
 - **Padding:** restating, announcing, padding to a count.
+- **Seven more** (`references/tells.md`, load it): one-line closers and clipped closing fragments after the point is made, plausible maxims, answering an objection nobody raised, chatbot residue, knowledge-limit hedges, the document describing itself, re-explaining background the reader already knows.
+
+For those seven the strength mark overrides the tag's default severity: `fix-alone` ≥ 🟡 even alone; `weak-alone` 🟢 when it is the only non-`[why]` tell, 🟡 with another; a closer that restates the opening stays 🟡, even alone. One sentence = one tell; an overlap is reported once, under the more specific pattern. Informal text (by register: 반말, chat, DM; not a formal 존댓말 email): report only with 2 or more non-`[why]` tells, else `(none)`, `[why]` included.
 
 `[why]` is judged once on the whole text — (1) does it say what broke or what pressure caused the change? (2) is the author unsure about anything *in this change*? — not per sentence. Missing (1) is 🔴 for `pr`/`commit`; missing (2) alone is 🟡. The fix for (1) quotes the reason the material gives; if it gives none, the fix is "ask the author" — never a cause you supplied.
 
-Not tells (measured on real PR descriptions): typos, run-ons, emoji, greetings; a list of three things that really are three; a repo's PR-template checklist; headers a screen-long text needs. Ask of every finding: would the fix make it read *more* human, or only tidier? Drop the tidier ones.
+Not tells (measured on real PR descriptions): typos, run-ons, emoji, greetings, thanks, a name sign-off (offers of further help and wishes that the text helped are not exempt: chatbot residue in any genre); a list of three things that really are three; a repo's PR-template checklist; headers a screen-long text needs. Ask of every finding: would the fix make it read *more* human, or only tidier? Drop the tidier ones.
 
 For `pr` / `commit` genre, also apply `references/pr-description.md`.
 
