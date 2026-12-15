@@ -27,7 +27,7 @@ COPY . .
 | `slim` Debian variant | glibc compatibility without full Debian |
 | Full official image | Build stages only |
 
-Avoid `latest` in production. Pin a digest or at least a minor version: `node:20.11-alpine3.19`.
+Avoid `latest` in production. Pin a digest or at least a minor version: `node:24.24-alpine3.25`.
 
 ## 2. Multi-stage builds
 
@@ -35,7 +35,7 @@ A fat builder image with compilers, then only the artifact copied into a minimal
 
 ```dockerfile
 # Stage 1: build
-FROM node:20-alpine AS builder
+FROM node:24-alpine AS builder
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci
@@ -43,7 +43,7 @@ COPY . .
 RUN npm run build
 
 # Stage 2: runtime — built output only, no source
-FROM node:20-alpine AS runtime
+FROM node:24-alpine AS runtime
 WORKDIR /app
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/node_modules ./node_modules

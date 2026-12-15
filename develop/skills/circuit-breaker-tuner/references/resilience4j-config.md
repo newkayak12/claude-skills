@@ -4,6 +4,17 @@ Full YAML templates and configuration details for circuit breaker, bulkhead, and
 
 ---
 
+## Dependency: Starter by Boot Major
+
+| Spring Boot | Artifact |
+|-------------|----------|
+| 3 | `io.github.resilience4j:resilience4j-spring-boot3` |
+| 4 | `io.github.resilience4j:resilience4j-spring-boot4` (from 2.4.0) |
+
+Source: https://github.com/resilience4j/resilience4j/releases/tag/v2.4.0
+
+---
+
 ## Circuit Breaker: Full YAML Template
 
 ```yaml

@@ -53,7 +53,7 @@ compatibility:
 7. **Recount** — count dependencies, those with all five parts (config, fallback, bulkhead, alert, recovery test) and
    open `[확인 필요]` items; fix the tally if the table differs.
 
-Templates: `references/resilience4j-config.md` (also the state machine and common mistakes); fallback code:
+Templates: `references/resilience4j-config.md` (also the dependency section, state machine and common mistakes); fallback code:
 `references/fallback-patterns.md`; metrics: `references/metrics-alerting.md`.
 
 ## Setting Each Threshold

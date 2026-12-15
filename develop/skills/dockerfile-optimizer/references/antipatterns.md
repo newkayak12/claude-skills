@@ -8,7 +8,7 @@ Common antipatterns mapped to their fixes, organized by the 8-check framework.
 
 | Antipattern | Fix |
 |-------------|-----|
-| `FROM ubuntu:latest` or `FROM node:latest` | Pin to minor version: `node:20.11-alpine3.19` |
+| `FROM ubuntu:latest` or `FROM node:latest` | Pin to minor version: `node:24.24-alpine3.25` |
 | Full official image in production/runtime stage | Use `-alpine`, `-slim`, or `distroless` for runtime |
 | `latest` tag in any stage | Pin to digest or version; automate updates via Dependabot/Renovate |
 

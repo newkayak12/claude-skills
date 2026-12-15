@@ -47,8 +47,8 @@ production deployment and health checks (`develop:sre-engineer`).
 
 ## Process
 
-1. **Pass 1, findings only.** Run the 8 checks in order and list every finding before changing anything. Details and
-   code: `references/eight-checks.md`, `references/antipatterns.md`.
+1. **Pass 1, findings only.** Run the 8 checks in order and list every finding before changing anything. Read
+   `references/eight-checks.md` and `references/antipatterns.md` first: the base-image pins are there.
 
    | # | Check | Look for |
    |---|-------|----------|

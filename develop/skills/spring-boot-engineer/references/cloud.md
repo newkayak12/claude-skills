@@ -130,12 +130,12 @@ On Kubernetes Boot detects the platform and exposes `/actuator/health/liveness` 
 Two-stage image with a non-root user:
 
 ```dockerfile
-FROM eclipse-temurin:21-jdk AS build
+FROM eclipse-temurin:25-jdk AS build
 COPY . /src
 WORKDIR /src
 RUN ./mvnw -q -DskipTests package
 
-FROM eclipse-temurin:21-jre
+FROM eclipse-temurin:25-jre
 RUN useradd -r app
 USER app
 COPY --from=build /src/target/*.jar /app/app.jar

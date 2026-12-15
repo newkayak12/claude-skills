@@ -41,13 +41,13 @@ metadata:
   transaction starts. Put the boundary on a public method of a separate bean.
 - NEVER use Boot 2.x idioms (`WebSecurityConfigurerAdapter`, `antMatchers`, `javax.*`): they were removed or moved in
   Spring Security 6 and Boot 3, so the code does not compile.
-- On Boot 4 (Spring Framework 7, Security 7, Jakarta EE 11; Java 17 minimum, 25 recommended), NEVER carry these over:
-  - Jackson is 3 (`tools.jackson.*`); annotations stay `com.fasterxml.jackson.annotation`. Jackson 2 only through the
-    deprecated `spring-boot-jackson2`.
+- On Boot 4 (Spring Framework 7, Security 7, Jakarta EE 11; Java 17 minimum), NEVER carry these over:
+  - Jackson is 3 (`tools.jackson.*`); annotations stay `com.fasterxml.jackson.annotation`. `spring-boot-jackson2` is a
+    deprecated stop-gap, not the default.
   - `@MockBean`/`@SpyBean` are removed: use `@MockitoBean`/`@MockitoSpyBean`.
 - Missing facts (Boot and Java version, database, token issuer, who may call what) are read from `pom.xml` /
-  `build.gradle` / `application*.yml` first; the rest is `[확인 필요: ○○]`. Never invent an issuer URI, a secret or a
-  role name, and never commit a secret.
+  `build.gradle` / `application*.yml` first; the rest is `[확인 필요: ○○]` (an unreadable Boot version is asked for:
+  Process, Version notes). Never invent an issuer URI, a secret or a role name, and never commit a secret.
 - Goal: every endpoint has `@Valid` input, a security rule and a test; the build is green with the output quoted; the
   closing tally recounts to the controller files.
 
@@ -63,6 +63,7 @@ Plain Java (no Spring): follow `references/java.md` instead of steps 1-7, the Ou
 `references/testing.md`. Of the mandates, only the build-and-test run and the missing-facts/secrets rule apply.
 
 1. **Analyze** — read the build file and config; pin API contracts, data model, security needs; list `[확인 필요]`.
+   On a Spring Boot project, pick and read the version file (Version notes, below) before step 2.
 2. **Design** — persistence, remote-call and security approach in a few lines; get agreement before writing code.
 3. **Implement** — layers with constructor injection (final fields; no field `@Autowired`); `@ConfigurationProperties`
    for settings; secrets from environment or a secret store.
@@ -72,6 +73,29 @@ Plain Java (no Spring): follow `references/java.md` instead of steps 1-7, the Ou
 6. **Operate** — Actuator health endpoints on; with the app running, `/actuator/health` reports `UP`.
 7. **Recount** — count controllers' endpoints, those with `@Valid` bodies, a security rule, and a test; fix the tally if
    it differs.
+
+### Version notes (Spring Boot projects only; plain Java has no version step)
+
+Read the Spring Boot version the project declares in `build.gradle`, `build.gradle.kts` or `pom.xml`, then open
+exactly one file under `references/versions/`, or none. Read it whole, never a truncated excerpt such as `head`.
+Never open a second one.
+
+| Declared | Open | Say |
+|---|---|---|
+| 3.5.x | `references/versions/3.5.md` | nothing extra |
+| 4.0.x | `references/versions/4.0.md` | nothing extra |
+| 4.1.x | `references/versions/4.0.md` | there is no 4.1 file: 4.1 changes are not covered |
+| 4.2.x | `references/versions/4.2.md` | nothing extra |
+| below 3.5 (e.g. 3.3.x) | none | there are no version notes below 3.5 |
+| unreadable | none until answered | ask which Boot version the project uses |
+
+- Another minor opens the nearest lower file of the same major, and you say which file you opened.
+- A major with no file (e.g. 5.x) gets none; say so.
+- A version that is not a literal there is followed inside the project (`gradle/libs.versions.toml`,
+  `gradle.properties`, parent POM, BOM property); ask only if it is still unresolved.
+- Patch and qualifier are ignored: `4.2.0-SNAPSHOT` is 4.2.
+- Modules that differ: the version of the module being worked on decides.
+- A request to upgrade still opens the file for the declared version.
 
 ## Output Template
 
@@ -102,6 +126,7 @@ Build: <command> → <pass>/<total> | not run: <command>
 
 | Need | Read | Covers |
 |------|------|--------|
+| Boot version differences | `references/versions/` (only the one file Version notes picks) | APIs, properties, starters, defaults on 3.5 / 4.0 / 4.2 |
 | Worked example | `references/example-book.md` | Entity to controller for one resource |
 | Controllers and API errors | `references/web.md` | DTOs, validation, problem details, outbound clients, CORS |
 | Persistence | `references/data.md` | Entity mapping, repositories, fetching, transactions, migrations |
