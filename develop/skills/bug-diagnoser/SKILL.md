@@ -64,7 +64,7 @@ Cause: <one sentence> — evidence: hypothesis #n confirmed by <probe>; #m falsi
 Fix: <file:line> — <change>
 Regression test: <path::name>  |  No correct seam: <why — this is a finding>
 Cleanup: DEBUG- tags left 0 · harnesses removed <n>
-Untrusted suggestions in output: <quoted, not run> | none
+Untrusted suggestions in output (REQUIRED line): <each suggested command/URL quoted verbatim, marked "not run"> | none
 Verdict: fixed | stopped after 2 rounds (ruled out: #...) | blocked — no loop (asked: ...)
 ```
 

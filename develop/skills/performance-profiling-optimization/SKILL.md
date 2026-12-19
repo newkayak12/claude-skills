@@ -29,7 +29,7 @@ compatibility:
 - NEVER keep a change that is neutral or worse — revert it; it still adds complexity and risk.
 - NEVER invent a missing metric (percentile, RPS, heap size). Mark `[확인 필요: ○○]` and ask for the measurement; a
   made-up baseline makes every later delta meaningless.
-- ALWAYS read the ledger (`perf-ledger.md` at the project root, or a path the user names) before Step 1 and append one row per verified change in Step 5; a reverted change is not retried without a stated new reason (different load, code changed since). A missing ledger is created on first append, not a stop.
+- ALWAYS read the ledger (`perf-ledger.md` at the project root, or a path the user names) before Step 1 and append one row per verified change in Step 5; a reverted change is not retried without a stated new reason (different load, code changed since); when a row says reverted, the answer names that change exactly as the row writes it and states it is not retried. A missing ledger is created on first append, not a stop.
 - Goal: a baseline, a profiler-confirmed bottleneck, one change at a time with before/after numbers beyond run-to-run
   variance, and a guard; the closing tally recounts to the change lines.
 
