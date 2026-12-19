@@ -29,6 +29,7 @@ compatibility:
 - NEVER keep a change that is neutral or worse — revert it; it still adds complexity and risk.
 - NEVER invent a missing metric (percentile, RPS, heap size). Mark `[확인 필요: ○○]` and ask for the measurement; a
   made-up baseline makes every later delta meaningless.
+- ALWAYS read the ledger (`perf-ledger.md` at the project root, or a path the user names) before Step 1 and append one row per verified change in Step 5; a reverted change is not retried without a stated new reason (different load, code changed since). A missing ledger is created on first append, not a stop.
 - Goal: a baseline, a profiler-confirmed bottleneck, one change at a time with before/after numbers beyond run-to-run
   variance, and a guard; the closing tally recounts to the change lines.
 
@@ -43,6 +44,7 @@ Measure first. Hypothesize second. Profile third. Fix fourth. Verify always. Gua
 ## Process
 
 ### Step 1 — Establish a Baseline
+First read the ledger and list the prior kept/reverted rows for this target.
 Before touching anything, capture current state:
 - P50 / P95 / P99 latency (not just average)
 - Error rate and error types
@@ -77,6 +79,7 @@ Re-run the same load, same conditions, same duration, that reproduced the proble
 - Correctness first; revert neutral or worse (see Mandates).
 - **Beat the noise**: repeat the runs and compare the delta to run-to-run variance, not one mean. A 3% gain
   inside ±5% variance is a different sample, not a gain.
+- Append one ledger row: date, metric, change, before, after, variance, kept/reverted, reason. A reverted row is still written.
 If the fix holds: document it. If not: return to Step 2.
 
 ### Step 6 — Guard
@@ -97,6 +100,7 @@ Bottleneck: <profiler evidence: tool, file/graph, top frame>
 | # | Change | Correctness | Before | After | Variance | Kept / reverted |
 |---|--------|-------------|--------|-------|----------|-----------------|
 
+Ledger: <path> — <n> rows read, <m> appended
 Guard: <CI budget or alert, metric and threshold>
 Gaps: [확인 필요: ○○] ...
 
@@ -111,6 +115,7 @@ Gaps: [확인 필요: ○○] ...
 | Forms hypotheses and guides profiling to confirm the bottleneck | Run the profiler in your environment and share the output |
 | Proposes one targeted change at a time | Apply the change |
 | Verifies the improvement with before/after numbers | Provide post-fix metrics |
+| Reads and appends the ledger (`perf-ledger.md`) | Keep the ledger file in the repo |
 
 ## Related Skills
 

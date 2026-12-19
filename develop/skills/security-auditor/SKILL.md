@@ -50,9 +50,9 @@ configuration how-to (`develop:spring-boot-engineer`, `references/security.md`);
    boundaries. Find where authentication and authorization are enforced — router-level middleware, filter chains,
    base controllers — before calling any route unprotected.
 3. **Sweep** the areas the code touches with [`references/checklist.md`](references/checklist.md): auth, input,
-   secrets, payment trust boundary, config and dependencies. Each hit is a candidate, not a finding.
+   secrets, LLM output, destructive file ops, payment trust boundary, config and dependencies. Each hit is a candidate, not a finding.
 4. **Triage** every candidate with four questions:
-   1. Is the input attacker-controlled? (Constant, enum, allowlist, or trusted config is not a source.)
+   1. Is the input attacker-controlled? (Constant, enum, allowlist, or trusted config is not a source; model output is, when its prompt includes attacker input.)
    2. Does it reach the sink past existing controls (validation, ORM binding, middleware)?
    3. What is the blast radius — who triggers it, what do they get, which boundary does it cross?
    4. Can the attacker perform every step from their position?

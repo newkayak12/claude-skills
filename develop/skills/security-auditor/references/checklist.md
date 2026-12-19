@@ -40,7 +40,8 @@ IDs: OWASP Top 10:2025 (verified 2026-10-06 against https://owasp.org/Top10/2025
 - Output rendered into HTML is escaped or sanitised (XSS); a CSP exists for user-generated content.
 - Uploads: size, type by content (not extension), stored outside the web root, served with a fixed content type.
 - Deserialisation of untrusted data uses a schema, never native object deserialisers.
-- Path parameters joined into file paths are normalised and checked against a base directory.
+- Path parameters joined into file paths are normalised and checked against a base directory. Input-built paths reaching `rm`/`rm -rf`/`fs.rm`/`fs.unlink`/`shutil.rmtree`/`os.remove`/`mv`/`fs.rename`/`shutil.move` are resolved (realpath) and checked against a base directory; `..`, absolute paths, symlinks and empty values (`rm -rf "$DIR/"` with `DIR` empty) are rejected.
+- LLM output is untrusted when any prompt input is attacker-influenced (user text, fetched pages, files, tool results; prompt injection): never into `eval`/`Function`/`exec`/shell subprocess, never concatenated into SQL, never unescaped into `innerHTML`/`dangerouslySetInnerHTML`/`v-html`; model-chosen tool calls are checked against an allowlist.
 
 ## Secrets (A02, A04)
 
