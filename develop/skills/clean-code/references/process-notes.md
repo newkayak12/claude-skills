@@ -57,7 +57,7 @@ Pick the mode from the stage you were called in and the output the caller asks f
 5. **G5 Map onto the caller's contract** when one is given (teams `gate`: `accept`,
    `match_pct`, `checks`, `gaps`, `observations`, `reason`):
    - each blocking finding → one `gaps[]` entry
-     `"<id> <file>:<line> — <severity> — threatens <acceptance> — <fix>"`;
+     `"<id> <file>:<line> — <severity> — <origin> — threatens <acceptance> — <fix>"`;
    - each major/minor finding → one `observations[]` entry in the same shape;
    - `accept: false` iff any blocking finding;
    - every other required field is still filled as the caller defines it — `match_pct`
@@ -87,6 +87,14 @@ Returning the steps instead of the code is a failed stage.
    `assumption: … — what would settle it`, blocking if an acceptance item turns on it.
    Scope finding: a changed behaviour no spec item asks for, or one the spec puts out of
    scope — quote the spec line; blocking if the spec explicitly excludes it, major otherwise.
+   **Origin.** Every finding carries `introduced` or `pre-existing`. introduced = on lines the
+   diff adds or changes, or made reachable by it; pre-existing = present at base, checked with
+   `git blame` or `git show <base>:<file>`. The label is informational: G4 severity rules are
+   unchanged and a pre-existing finding is rated by the same rubric.
+   **Guard drop.** Before recording a candidate, look for an existing guard: a type or schema
+   check, upstream validation, a failing test, a lint rule or hook, a DB constraint. If one
+   already blocks it, drop the candidate and note `dropped: <defect> — guarded by <file:line>`.
+   A guard that cannot be cited is not a guard.
 1. **I1 Pin the requirement.** List the behaviours, the acceptance items and the error
    cases. Ambiguity → write the assumption into the handoff. *Leaves:* case list +
    assumptions (handoff / notes).

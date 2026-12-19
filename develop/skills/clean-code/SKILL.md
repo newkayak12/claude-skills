@@ -48,9 +48,13 @@ Not for: architectural layers (clean-architecture), domain modeling (domain-driv
 2. **G2 Read the diff, dimension by dimension.** Check changed lines and what they call; a comment stating behaviour the code lacks is a finding; run and keep checks (process-notes.md).
 3. **G3 Record findings.** One row per defect (`file:line`, dimension, severity blocking/major/minor, `fail`, threatened
    acceptance, fix); clean dimension → one `pass` row; unclear intent or out-of-scope change → finding (process-notes.md).
+   Origin: label each finding `introduced` (lines the diff adds/changes or makes reachable) or `pre-existing` (at base,
+   checked by `git blame` / `git show <base>:<file>`); a label only, G4 unchanged. Guard drop: a candidate an existing
+   guard already blocks (type/schema, upstream validation, failing test, lint/hook, DB constraint) is dropped with
+   `dropped: <defect> — guarded by <file:line>`; a guard you cannot cite is not a guard.
 4. **G4 Verdict.** FAIL iff any blocking finding; else PASS. A 0–10 score is never the verdict.
 5. **G5 Map onto the caller's contract** (teams `gate`: `accept`, `match_pct`, `checks`, `gaps`, `observations`, `reason`):
-   blocking → `gaps[]` `"<id> <file>:<line> — <severity> — threatens <acceptance> — <fix>"`;
+   blocking → `gaps[]` `"<id> <file>:<line> — <severity> — <origin> — threatens <acceptance> — <fix>"`;
    major/minor → `observations[]` same shape; `accept: false` iff any blocking; fill every
    other field as the caller defines (`match_pct` 0–100, `checks`, `reason`, `evidence`).
 6. **G6 Interactive only:** before/after snippets per fix; 0–10 score only if asked.
@@ -73,9 +77,12 @@ files you actually changed, `checks` = test output). Returning the steps instead
 
 ## Output Template
 
-Used when no caller fixes the output shape. Gate: findings table (ID, file:line, Dimension,
-Severity, Verdict, Threatens, Fix) + `Verdict: PASS | FAIL`. Implement: step table + files
-changed, test command → output. Templates: [references/process-notes.md](references/process-notes.md).
+Used when no caller fixes the output shape. Gate: findings table + `Verdict: PASS | FAIL`:
+
+| ID | file:line | Dimension | Severity | Origin | Verdict | Threatens | Fix |
+|----|-----------|-----------|----------|--------|---------|-----------|-----|
+
+Implement: step table + files changed, test command → output. Templates: [references/process-notes.md](references/process-notes.md).
 
 ## What Claude Does / What You Do
 

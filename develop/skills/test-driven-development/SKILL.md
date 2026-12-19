@@ -50,6 +50,8 @@ Unsure → solo, and defer to stage boundaries if a pipeline owns the run.
 
 ## Process
 
+**1. Find the test command (once, before the first test).** Read in order: `package.json` scripts, `Makefile`/`justfile` targets, CI config (`.github/workflows/*`, `.gitlab-ci.yml`), then language build files (`pyproject.toml`/`tox.ini`/`pytest.ini`, `build.gradle`/`pom.xml`, `Cargo.toml`, `go.mod`). Pick the command CI runs plus its single-test form, run it once, and record it with a baseline (N passed, M failed). Never invent a runner: if none is found, say so and ask; in headless mode record the assumption.
+
 Cycle: RED → falsifiability probe → verify failure → GREEN → verify pass → REFACTOR → repeat. Before the first RED, skim `references/testing-anti-patterns.md` (asserting on mocks, test-only production methods, tautological expectations).
 
 **RED.** One behavior per test, named as a sentence about that behavior (an "and" in the name means split it; `test1`/`works` are not names), real collaborators (mock only what cannot run in the test).
@@ -78,11 +80,11 @@ A test you cannot name a breaking change for is not understood yet; do not run i
 | Breaking change named (pre-GREEN) | removing the failure counter increment |
 | Observed failure reason | `TypeError: breaker.isOpen is not a function` — missing implementation, as predicted |
 
-**Verify RED (mandatory).** Run it. With think-tool: does the failure text match the recorded reason, or is it a typo, bad import, syntax slip? Only the former is a valid RED. Passes immediately → you are exercising existing code, rewrite the test. Errors instead of failing → fix the error and rerun until the failure is the predicted one.
+**Verify RED (mandatory).** Run it with the recorded command. With think-tool: does the failure text match the recorded reason, or is it a typo, bad import, syntax slip? Only the former is a valid RED. Passes immediately → you are exercising existing code, rewrite the test. Errors instead of failing → fix the error and rerun until the failure is the predicted one.
 
 **GREEN.** Only enough code for the test in front of you; no options, generality, or cleanup yet.
 
-**Verify GREEN (mandatory).** Run it. With think-tool: passed because the behavior is implemented, or because an assertion was loosened on the way?
+**Verify GREEN (mandatory).** Run it with the recorded command. With think-tool: passed because the behavior is implemented, or because an assertion was loosened on the way?
 
 **REFACTOR on green only.** Classify each planned edit as structure-only (rename, extract, dedupe) or behavior-changing; do the first kind, and give the second its own RED. A test going red mid-refactor means the edit was not structure-only.
 
@@ -104,6 +106,12 @@ A bug report is a missing test: reproduce it as a failing test, name the probe, 
 Writing implementation before the test · a test that passed on the first run · unable to say why a test failed · "I'll add tests once this works" · "already checked it manually" · "tests-after get the same place" · "I'm honoring the spirit of it" · "too much time invested to throw this away" · "strict TDD is dogma".
 
 ## Output Template
+
+Once at the top:
+
+```
+Test command: <cmd> (from <file>) · baseline: <N passed, M failed>
+```
 
 Per cycle:
 

@@ -46,10 +46,14 @@ work through the multi-agent graph (`teams:develop`). A one-line fix → say so 
    `AC-n` criteria in Given/When/Then (each cites its `US-n`), out of scope, `[확인 필요]` items. Before the gate,
    sweep for criteria the request implies but never states (inputs that count as the same, resource bounds,
    behaviour while a state holds): each becomes an AC or a `[확인 필요]`. **Gate:** show the spec and wait for approval. No design or code before it.
+   **Shipped feature:** find its current spec (or the code doing the current behaviour) and write `spec-delta.md`
+   (or a `## Delta` section) instead of a fresh spec: ADDED (new IDs continue the numbering), MODIFIED (old and new text),
+   REMOVED (with reason). Unchanged ACs are cited by ID, never restated. Behaviour with no spec is a baseline AC marked
+   `(current)`; what the code cannot confirm is `[확인 필요]`. Same gate.
 2. **Design.** `design.md`: interface contracts, data model, decisions in one line each. Every item names the `AC-n` it serves; an item serving none is cut.
 3. **Tasks.** `tasks.md`: one task per AC (or a tight group), each with its failing test first and its IDs. Order by dependency.
 4. **Implement.** Take tasks in order. A needed change the spec lacks goes spec first (amend, re-approve), then code. Anything already changed outside the spec is logged, not hidden.
-5. **Verify.** For each `AC-n`, run the check and record the test name or output. An AC with no evidence is unfinished. List every out-of-spec change. Then write the tally.
+5. **Verify.** For each `AC-n`, run the check and record the test name or output. An AC with no evidence is unfinished. List every out-of-spec change. For a delta, every ADDED and MODIFIED AC needs evidence, and the existing tests for the unchanged ACs are re-run as regression; a failure is an unmet row. Then write the tally.
 
 Templates: `references/templates.md`. Store under `specs/<feature>/`, or where the project already keeps specs.
 
@@ -65,7 +69,7 @@ Per step, the file named above. The closing report is only what follows; design.
 Out-of-spec changes: file — what changed — why — spec amended? (or "none"). Open: each `[확인 필요: …]` with who
 can answer.
 
-Tally: `<n>` stories · `<m>` AC, `<k>` met with evidence · `<j>` out-of-spec changes · `<o>` open facts.
+Tally: `<n>` stories · `<m>` AC, `<k>` met with evidence · `<j>` out-of-spec changes · `<o>` open facts. A delta adds: `+<a> ~<m> -<r>` AC.
 
 ## What Claude Does / What You Do
 

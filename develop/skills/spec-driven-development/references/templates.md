@@ -16,6 +16,25 @@
 - [확인 필요: <fact>] — who can answer
 ```
 
+## spec-delta.md
+
+```markdown
+# <feature> — spec delta
+Base: <path of current spec, or code read>
+## ADDED
+- AC-4 (US-1): Given <state>, When <action>, Then <observable result>
+## MODIFIED
+- AC-2: was "<old text>" → now "<new text>"
+## REMOVED
+- AC-3: <reason>
+## Unchanged
+- AC-1 (cited, not restated)
+## Baseline
+- AC-5 (current): Given <state>, When <action>, Then <behaviour the code does today, no spec>
+## Open
+- [확인 필요: <fact>] — who can answer
+```
+
 ## design.md
 
 ```markdown
