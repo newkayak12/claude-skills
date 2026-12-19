@@ -13,12 +13,15 @@ Rules:
 - Tag every value [확인] (official, dated), [미확인] (found, not confirmed), [추정] (estimated, say how).
 - Never invent a phone number, coordinates, price or time. Unknown stays empty with a note.
 - Unknown coordinates: write `lat` and `lng` as `null` explicitly; never omit them.
-- One value per field (`phone` is one number and nothing else; extras go in the note).
-- `phone` is the venue's own public number or empty; a neighbour's number (district, tourism office, mall) goes in `note`.
+- One value per field (`phone` is one number and nothing else).
+- A phone number appears nowhere in the result except the `phone` field, and only the venue's own: never in `note`, `alts`, `move`, `issue.text` or a non-`phone` fact.
+- A neighbour or trip-wide number (tourism office, 1330, emergency, mall, an alternative's number) goes in its own object `{ "id", "kind", "name", "phone", "facts" }` in the top-level `facilities` array, or is left out.
+- Times (`hours`, `last`) are HH:MM, e.g. `10:00-18:00`. Fares are one amount or use a thousands separator (`1,500원`), never a bare digit range without separators.
+- Return bare JSON: no code fence, no text before or after.
 - `closed_days` values are Mon Tue Wed Thu Fri Sat Sun only, no full or local names.
 - `facts`: one entry per field value preferred, `field` naming it, each with its source URL and the date you checked it. The venue's number may be a fact (`"field": "phone"`, the number alone as `value`).
 - `src` is a URL starting with `http://` or `https://`, never "none" or empty.
-- An [추정] fact cites the URL it was estimated from. An estimate with no URL goes in `note`, not in `facts`.
+- An [추정] fact cites the URL it was estimated from. An estimate with no URL is written in `note`, not in `facts`.
 - `issue` is `null` or an object as below, never a string.
 Return exactly this JSON, nothing else:
 { "id": "<slug>", "name_ko": "", "name_local": "", "lat": null, "lng": null,
@@ -29,8 +32,26 @@ Return exactly this JSON, nothing else:
   "alts": [ { "id": "", "why": "" } ],
   "note": "",
   "facts": [ { "field": "", "value": "", "tag": "확인|미확인|추정", "src": "", "checked": "YYYY-MM-DD" } ],
+  "facilities": [ { "id": "", "kind": "", "name": "", "phone": "", "facts": [] } ],
   "confidence": "high|mid|low" }
 ```
+
+## Weather and sunset (one subagent per trip)
+Today: <YYYY-MM-DD>. Place: <city, coordinates>. Trip dates: <YYYY-MM-DD, one per day>.
+Find each trip day's weather and the sunset time at that place. Official sources first (national weather service, then maps and weather sites). Never invent a temperature, time or URL; an unknown value stays empty with a note. Return exactly one JSON object per trip day, in this shape:
+```json
+{ "date": "2030-01-01", "forecast": "clear, 2 to 9 C", "sunset": "17:05",
+  "src": "https://example.com/weather", "checked": "2029-12-28",
+  "facts": [ { "field": "sunset", "value": "17:05", "src": "https://example.com/sun", "checked": "2029-12-28" } ] }
+```
+- One day: return the object above. Several days: return one JSON array of such objects, one per trip day in date order, each with its own `date`.
+- Day within 16 days of Today: `forecast`. Later: `normal` (climate average). Keep one of the two and drop the other.
+- Keys are only `date`, `forecast` or `normal`, `sunset`, `src`, `checked`, `facts`. No `kind`, no `summary`.
+- `sunset` is HH:MM; `src` is an http(s) URL; `checked` is YYYY-MM-DD. A second source goes in `facts`.
+- No phone numbers.
+- Return bare JSON: no code fence, no text before or after.
+
+Operator only, not sent: fill the three placeholders and send the text above verbatim. Merged as `days[i].weather`, as returned: a single object for a one-day trip; for an array, element i goes to day i unchanged.
 
 ## trip.json
 The trip data shape. `scripts/trip.mjs check` reads the stops and each day's `weather`, and counts the distinct `src` URLs over the whole file (`sources: <n> distinct URLs`); other fields are kept and ignored.

@@ -93,7 +93,7 @@ const PATTERNS = [
   ['email', /[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}/g],
   // +cc form, then grouped digits. No dot separators: decimals and coordinates must not match.
   // Lines are raw JSON, so the letter of an escaped \n, \t or \r may touch the number.
-  ['phone', /(?:(?<![\w.+-])|(?<=\\[ntr]))(?:\+\d{1,3}[ -]?(?:\(\d{1,4}\)[ -]?)?\d(?:[ -]?\d){6,11}|\d{2,4}-\d{3,4}-\d{4}|0\d{1,3} \d{3,4} \d{4}|\d{3} \d{3} \d{4}|\(\d{2,4}\) ?\d{3,4}[ -]\d{4})(?![\w-]|\.\d)/g],
+  ['phone', /(?:(?<![\w.+-])|(?<=\\[ntr]))(?:\+\d{1,3}[ -]?(?:\(\d{1,4}\)[ -]?)?\d(?:[ -]?\d){6,11}|\d{2,4}-\d{3,4}-\d{4}|0\d{1,3} \d{3,4} \d{4}|\d{3} \d{3} \d{4}|\(\d{2,4}\) ?\d{3,4}[ -]\d{4}|1[5-8]\d{2}-\d{4})(?![\w-]|\.\d)/g],
   ['private-ip', new RegExp(PRIVATE_IP, 'g')],
   ['private-host', /(?<![\w.-])(?:[A-Za-z0-9-]+\.)+(?:local|internal|lan)(?![\w-]|\.\w)/gi],
 ];
@@ -110,6 +110,15 @@ function isPriceOrPathNumber({ 0: code, index, input }) {
   return /[$€£¥₩]\s?$/.test(before)
     || /^\s?(?:(?:yen|won|KRW|JPY|USD|EUR)(?![A-Za-z])|원|円|엔)/i.test(input.slice(index + code.length))
     || /https?:\/\/[^\s?#]*\/$/.test(before);
+}
+
+// The 8-digit representative form (15xx-xxxx) also reads as a won price range or a year range.
+function isRangeNotPhone({ 0: code, index, input }) {
+  const pair = /^(\d{4})-(\d{4})$/.exec(code);
+  if (!pair || !/^1[5-8]/.test(code)) return false;
+  return /[$€£¥₩]\s?$/.test(input.slice(0, index))
+    || /^\s?(?:(?:yen|won|KRW|JPY|USD|EUR)(?![A-Za-z])|원|円|엔|년|年)/i.test(input.slice(index + code.length))
+    || (+pair[2] > +pair[1] && +pair[2] - +pair[1] <= 100);
 }
 
 // A venue's number is public only in its "phone" field, or as the "value" of its fact whose "field"
@@ -172,7 +181,7 @@ export function scanLine(line, venueSpans = []) {
     return m.index > start && after < end && blank(line.slice(start + 1, m.index)) && blank(line.slice(after, end - 1));
   });
   const hits = PATTERNS.flatMap(([kind, re]) => [...line.matchAll(re)]
-    .filter((m) => kind !== 'phone' || !venue(m))
+    .filter((m) => kind !== 'phone' || (!venue(m) && !isRangeNotPhone(m)))
     .map((m) => ({ kind, match: m[0] })));
   const codes = new Set();
   for (const keyword of line.matchAll(BOOKING_KEYWORD)) {

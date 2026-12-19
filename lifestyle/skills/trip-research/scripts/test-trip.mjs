@@ -695,6 +695,50 @@ test('privacy: booking prose is not a hit', () => {
   }
 });
 
+const repNumbers = [['1588', '1234'], ['1577', '0001'], ['1644', '1234'], ['1855', '1234'], ['1544', '7788']]
+  .map((parts) => parts.join('-'));
+
+test('privacy: a representative number (15xx/16xx/18xx-xxxx) is a phone', () => {
+  for (const number of repNumbers) {
+    assert.deepEqual(kinds(`call ${number} today`), [`phone: ${number}`]);
+  }
+});
+
+test('privacy: a neighbour number in note or a non-phone fact of a trip.json is a hit', () => {
+  for (const number of repNumbers) {
+    for (const add of [
+      (t) => { t.days[0].stops[0].note = `tourist office ${number}`; },
+      (t) => { t.days[0].stops[0].facts.push({ field: 'hours', value: number, src: 'https://example.com/h', checked: '2026-12-01' }); },
+    ]) {
+      const t = venueTrip();
+      add(t);
+      const r = privacy(JSON.stringify(t));
+      assert.equal(r.status, 1, `${add}\n${r.stdout}${r.stderr}`);
+      assert.equal(r.stdout, `${r.path}:1: phone: ${number}\n`, String(add));
+    }
+  }
+});
+
+test("privacy: a representative number as the venue's own phone is not a hit", () => {
+  for (const number of repNumbers) {
+    const t = venueTrip();
+    t.days[0].stops[0].phone = number;
+    t.facilities[0].phone = number;
+    const r = privacy(JSON.stringify(t));
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+  }
+});
+
+test('privacy: HH:MM ranges, dates, won price ranges and year ranges are not representative-number hits', () => {
+  for (const line of [
+    'open 15:00-18:00', 'last entry 16:00', 'code 1600', 'checked 2027-04-10',
+    'ticket 1500-2000원', 'ticket ₩1500-2000', 'ticket 1500-2000 won', 'ticket 1500-2000 KRW',
+    'built 1592-1598', 'war 1592-1598년', 'war 1592-1598年',
+  ]) {
+    assert.deepEqual(kinds(line), [], line);
+  }
+});
+
 test('privacy: ISO date and coordinates are not phone hits', () => {
   for (const line of [
     'checked 2026-12-07, again 2026-12-08T09:00:00+09:00',
@@ -720,4 +764,35 @@ test('privacy: clean files pass; recurses, skips .git, node_modules and binaries
   const hit = run(['privacy', join(TMP, 'tree')]);
   assert.equal(hit.status, 1);
   assert.equal(hit.stdout, `${nested}:1: email: ${email}\n`);
+});
+
+const briefText = () => readFileSync(join(dirname(CLI), '..', 'references', 'research-brief.md'), 'utf8');
+
+test("the research brief's weather template is the shape check documents", () => {
+  const section = briefText().split(/^## Weather and sunset.*$/m)[1];
+  const template = section?.match(/^```json\n([\s\S]*?)^```/m)?.[1];
+  assert.ok(template, 'no ```json block under "## Weather and sunset"');
+  const w = JSON.parse(template);
+  const allowed = ['date', 'forecast', 'normal', 'sunset', 'src', 'checked', 'facts'];
+  assert.deepEqual(Object.keys(w).filter((k) => !allowed.includes(k)), []);
+  assert.equal(['forecast', 'normal'].filter((k) => k in w).length, 1);
+  assert.match(w.sunset, /^\d\d:\d\d$/);
+  assert.match(w.src, /^https?:\/\//);
+  assert.match(w.checked, /^\d{4}-\d\d-\d\d$/);
+  const path = file(JSON.stringify({ days: [{ weather: w, stops: [stop()] }] }), `w${++n}.json`);
+  const checked = run(['check', path]);
+  assert.equal(checked.status, 0, checked.stdout + checked.stderr);
+  assert.ok(!checked.stdout.includes('unconfirmed: day 1: weather'), checked.stdout);
+  const priv = run(['privacy', path]);
+  assert.equal(priv.status, 0, priv.stdout + priv.stderr);
+});
+
+test('the research brief allows a phone number only in phone', () => {
+  const brief = briefText();
+  assert.ok(!brief.includes('extras go in the note'));
+  assert.ok(!brief.includes('goes in `note`'));
+  const sentence = 'A phone number appears nowhere in the result except the `phone` field, and only the venue\'s own: never in `note`, `alts`, `move`, `issue.text` or a non-`phone` fact.';
+  const first = brief.match(/^```\n([\s\S]*?)^```/m)?.[1];
+  assert.ok(first, 'no fenced block');
+  assert.ok(first.includes(sentence), 'phone-only rule is not inside the first fenced block');
 });
