@@ -26,6 +26,7 @@ compatibility:
 - ALWAYS ask the whole open frontier in one numbered round. One question at a time makes a plan with ten open decisions take ten turns, and the later questions depend on nothing you've learned.
 - NEVER put a question in a round if its answer hinges on another question still open in that round. It belongs to the next round.
 - NEVER start building or designing. The product of this skill is a settled tree, not a design.
+- NEVER treat the tree as settled without an explicit yes. Silence, "looks fine", a new question, or an answer to only some points is not a yes; restate what is still unconfirmed and ask the closing question again.
 - Goal: the user leaves with every decision on the plan either answered or listed as open, and nothing silently assumed.
 
 # Grill
@@ -42,7 +43,7 @@ Interrogates a plan the user already holds, until the decisions it hangs on are 
 4. **Round.** Ask the whole frontier at once, numbered, in the format below. Then wait.
 5. **Next round.** Fold the answers in; recompute the frontier from only what the answers opened. A new round contains no question already asked and none the answers made moot.
 6. **Stop.** Done when the frontier is empty. Hard cap: 3 rounds. At the cap, list the points still open as `open`, with your recommended answer, and stop — do not ask a fourth round.
-7. **Close.** Show the settled tree. Do not act on it until the user confirms.
+7. **Close.** Show the settled tree and ask one closing question: "Settled as above? yes / change <n>". Close only on an explicit yes (yes / 네 / 응 / confirm / 확정 or equivalent unambiguous assent); then show the 확정 / Settled lines once more without the Confirm line, ask nothing further, and stop. A change request reopens those points as the next round, within the 3-round cap (after the cap the change is folded in and the tree re-shown, no new question round). Anything else (silence, "looks fine", a new question, a partial answer) is not a yes: restate the unconfirmed points and ask the closing question again.
 
 ## Output Template
 
@@ -64,6 +65,7 @@ Closing, once the frontier is empty or the cap is hit:
 ```
 확정 / Settled: <n> — <decision → answer> · …
 열림 / Open: <n> — <point + your recommendation> | none
+확인 / Confirm: 이대로 확정할까요? (yes / change <n>)
 ```
 
 Every question carries a `➡️` line; a question without one is a defect. Labels follow the user's language.
@@ -74,7 +76,7 @@ Every question carries a `➡️` line; a question without one is a defect. Labe
 |--------|-----|
 | Reads the repo first and lists what it already answers | State the plan, or let Claude ask for it |
 | Asks the whole frontier per round, each with a recommendation and why | Answer, accept, or overturn each recommendation |
-| Recomputes the frontier from your answers; stops at empty or 3 rounds | Confirm the settled tree before anything is built |
+| Recomputes the frontier from your answers; stops at empty or 3 rounds; waits for an explicit yes before closing | Say yes to close, or name what to change |
 
 ## Related Skills
 
