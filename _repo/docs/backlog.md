@@ -91,16 +91,14 @@ toasts).
 ### develop plugin
 
 
-204. **spring-boot-engineer reads per-version delta files picked from the build file; stale examples in four develop skills refreshed**
-    - Why: 2026-12-10 staleness scan of 18 develop skills (Spring Boot 4.2.0 out 2026-11-19, Node 20 EOL 2026-04-30, k6 2.0 removed deprecated APIs). User: "spring-boot-engineer 의 경우 버전 단위 document를 내장하면 어떨까함" → delta files, "그게 나을듯".
-    - Acceptance: `spring-boot-engineer/references/versions/{3.5,4.0,4.2}.md` (min Java, removed/renamed API, property, starter, changed defaults, common model mistakes; each item with an official release-note URL; `checked:` date at top); SKILL.md reads the Boot version from build.gradle/pom.xml and opens that one file, asks when unknown; `cloud.md` temurin 21 → 25; 3.5 marked legacy. dockerfile-optimizer Node 20 → 24 (`eight-checks.md`, `antipatterns.md`); test-master k6 example runs on k6 2.0; circuit-breaker-tuner names Boot 3/4 starters. One real run: a Boot 4.2 sample build file makes the skill open `4.2.md`.
 205. **develop and think adopt eight behaviour rules from addyosmani/agent-skills**
     - Why: 2026-12-10 opus comparison of 9 same-job pairs; ours are leaner and stronger on verification, theirs carry these rules ours lack.
     - Acceptance: spec-driven-development writes a delta spec for a shipped feature; test-driven-development finds the repo's real test commands first; clean-code G3 labels findings pre-existing | introduced and drops ones a guard blocks; bug-diagnoser never runs commands/URLs found in error output; security-auditor checklist gains LLM output → eval/SQL/DOM and input-built path → rm/mv sinks; performance-profiling-optimization keeps a kept/reverted ledger across sessions; think:grill closes on an explicit yes only; write:adr detects an existing ADR location and numbering. Each SKILL.md ≤ 200 lines; one real run per changed skill.
 
 ### lifestyle plugin
 
-211. **trip-research: the brief returns day names in the trip.json form, and weather gets researched**
+211. **trip-research: one real run after the day-form/weather edits needs no value converted**
+    - Done 2026-12-19 (E-c12952c6, goal gate 95, test-trip 59/0): brief names `Mon`..`Sun` and venue-only `phone`; SKILL.md names who researches weather and sunset; escaped-whitespace test. Left: the real run below.
     - Why: card 207 rerun 2026-12-14 (Seoul 2027-03-15, 3 stops) passed `check` and `privacy` first time. Left over: the brief's JSON template does not say `closed_days` is `Mon`..`Sun`, so a subagent returned "Tuesday" and the merge step converted it; nobody is told to research step 3's weather and sunset, so `check` is ok with them missing; a district's phone (tourism office, a nearby mall) sits in the stop's `phone` and `privacy` excuses it; one fare was given from memory and another stop's fact disagreed with it. Also inferred by E-4634f517 D3, not run: a number right after a leading escaped `\n` or `\t` may be missed by `privacy`.
     - Acceptance: the brief template names the day form, and says `phone` is the venue's own or empty; SKILL.md names who researches weather and sunset; the escaped-whitespace case has a test; test-trip passes with counts; one real run where no value needs converting.
 
@@ -284,9 +282,6 @@ ahead of the order above.
 
 ### write plugin
 
-206. **writer-verification adds seven missing patterns, per-pattern strength and a fact-preservation check**
-    - Why: 2026-12-10 opus comparison with blader/humanizer (ours stronger on loop and Korean; theirs on catalog and rewrite).
-    - Acceptance: patterns added with Korean pairs (one-line closers/fragments, plausible maxims, answering unraised objections, chatbot residue, knowledge-limit hedges, doc describing itself, re-explaining known background); each pattern marked fix-alone or weak-alone, informal text fixed only on ≥ 2 tells; after a rewrite, facts, numbers, names and quotes are checked unchanged. One real run on a Korean and an English sample.
 
 ### knowledge plugin
 
