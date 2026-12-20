@@ -1,7 +1,7 @@
 {
   "name": "lifestyle",
   "description": "Everyday-life skills, starting with trip research: an itinerary turned into checked data (door-to-door days, stops open on their date, transfer fallbacks, sourced facts, booking data kept out of shared files).",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "author": {
     "name": "newkayak12"
   },

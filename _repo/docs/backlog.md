@@ -91,15 +91,11 @@ toasts).
 ### develop plugin
 
 
-212. **clean-code references carry the Origin column SKILL.md now has; TDD says what to do when the CI command errors at baseline**
-    - Why: card 205 part A (E-76bd7c49, 2026-12-19, gate 94) carryover: `clean-code/references/modes.md` (table at line 27, G5 gaps at 47-49) and `references/process-notes.md` (Output Template table, line 118) lack the Origin (pre-existing | introduced) field; on Node 24 `npm test` errored at baseline and test-driven-development step 1 has no rule for that.
-    - Acceptance: both references show Origin like SKILL.md; TDD step 1 names the fallback when the CI command itself fails at baseline; check-skeleton 0 problems.
-
 ### lifestyle plugin
 
-213. **trip-research: privacy and check close the gaps the brief alone guards**
-    - Why: card 211 closed 2026-12-20 (E-a95b0841, gate 92, test-trip 65/0, real run 0 hand fixes). Its known limits: bare hotlines (1330, 120, 112) and dotted numbers (051.123.4567) are not privacy hits; `check` accepts any weather object; any number at `facilities[].phone` is excused; the facilities path never ran on real data.
-    - Acceptance: privacy flags dotted numbers outside `phone`; `check` rejects a weather object without `normal`/`forecast` and `sunset` (tests); one real run where a neighbour number lands in `facilities[]`.
+214. **trip-research: stop subagents return nearby facilities themselves**
+    - Why: card 213 closed 2026-12-20 (E-db13c634, test-trip 71/0, real run Gyeongju 0 hand fixes): all three stop replies (and an extra one) returned `facilities: []`; the 12 facility entries came only from an added area subagent. Bare hotlines (1330, 120, 112) are still not privacy hits.
+    - Acceptance: the brief makes a stop subagent list walkable facilities (or SKILL.md names the area subagent as the step); one real run where a stop reply fills `facilities[]`.
 
 ### Repo and rules
 
@@ -109,9 +105,6 @@ toasts).
 
 ### teams plugin bugs
 
-209. **test-broker's balanced-routing tests pass on every machine**
-   - Why: 2026-12-14, full teams suite 3006 / 3002 / 2 fail, repeated alone twice: "with a second native model, the review of a host-written draft is routed to the other model" and "with only one native model the review still runs…" (`teams/scripts/test-broker.mjs:1709`, `:1743`) stop at "balanced node must be assigned to a native executor by team_next before submit" after 23-34 s. Not from E-4b833bd6: the second also fails on `222c3747`, before its merge, where the first passed, so the result varies. Cause unverified; the tests open with `vendor: 'auto'`, so a node may be going to a vendor CLI installed on this machine.
-   - Acceptance: cause named; both tests pass 5 runs in a row here and in CI without calling a real vendor; teams suite counts reported.
 
 
 
