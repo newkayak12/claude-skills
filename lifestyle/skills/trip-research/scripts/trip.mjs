@@ -60,6 +60,10 @@ export function checkTrip(trip) {
     const { weather } = day;
     if (typeof weather !== 'object' || weather === null || Array.isArray(weather)) {
       unconfirmed.push(`day ${d + 1}: weather`);
+    } else {
+      const filled = (v) => typeof v === 'string' && v.trim() !== '';
+      if (!filled(weather.forecast) && !filled(weather.normal)) problems.push(`day ${d + 1}: weather has no forecast or normal`);
+      if (!filled(weather.sunset)) problems.push(`day ${d + 1}: weather has no sunset`);
     }
     day.stops.forEach((stop, s) => {
       stops += 1;
@@ -91,9 +95,12 @@ const PRIVATE_IP = String.raw`(?<![\d.])(?:(?:10|127)(?:${OCTET}){3}|192\.168(?:
 
 const PATTERNS = [
   ['email', /[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}/g],
-  // +cc form, then grouped digits. No dot separators: decimals and coordinates must not match.
+  // +cc form, then grouped digits. A dotted form needs at least 3 groups and a final group of 4
+  // digits, so decimals, coordinates, IPs, dates and dot-thousands prices do not match.
+  // Known misses: 1588.1234 (reads as a decimal), bare hotlines, a number glued to a label dot
+  // (T.051.123.4567), 1.202.555.0100 without a plus, (051).123.4567.
   // Lines are raw JSON, so the letter of an escaped \n, \t or \r may touch the number.
-  ['phone', /(?:(?<![\w.+-])|(?<=\\[ntr]))(?:\+\d{1,3}[ -]?(?:\(\d{1,4}\)[ -]?)?\d(?:[ -]?\d){6,11}|\d{2,4}-\d{3,4}-\d{4}|0\d{1,3} \d{3,4} \d{4}|\d{3} \d{3} \d{4}|\(\d{2,4}\) ?\d{3,4}[ -]\d{4}|1[5-8]\d{2}-\d{4})(?![\w-]|\.\d)/g],
+  ['phone', /(?:(?<![\w.+-])|(?<=\\[ntr]))(?:\+\d{1,3}[ -]?(?:\(\d{1,4}\)[ -]?)?\d(?:[ -]?\d){6,11}|\+\d{1,3}\.\d{1,4}\.\d{3,4}\.\d{4}|\d{2,4}-\d{3,4}-\d{4}|0\d{1,3} \d{3,4} \d{4}|0\d{1,3}\.\d{3,4}\.\d{4}|\d{3} \d{3} \d{4}|\d{3}\.\d{3}\.\d{4}|\(\d{2,4}\) ?\d{3,4}[ -]\d{4}|1[5-8]\d{2}-\d{4})(?![\w-]|\.\d)/g],
   ['private-ip', new RegExp(PRIVATE_IP, 'g')],
   ['private-host', /(?<![\w.-])(?:[A-Za-z0-9-]+\.)+(?:local|internal|lan)(?![\w-]|\.\w)/gi],
 ];

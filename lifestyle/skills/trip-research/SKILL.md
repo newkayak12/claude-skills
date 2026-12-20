@@ -49,8 +49,8 @@ Booking numbers, seats, guest names, passport data and e-tickets live only in th
 Back up before every bulk change (dedupe, import, name matching) and diff after.
 
 ### 7. Close
-1. Run the kit's checks, or `node <skill>/scripts/trip.mjs check <trip.json>` (coordinates, sources, closures); fix or flag every line. The script reports each stop fact without a URL source (`src not a URL`) and each malformed `issue` (`bad issue`), and prints `sources: <n> distinct URLs` last. Its `unconfirmed:` lines are only `null` coordinates and days without `weather`; it does not list 미확인 values.
-2. Before any commit or share: `node <skill>/scripts/trip.mjs privacy <paths to be shared>`. Review each hit; it does not find names or passport data, so read for those. A venue number is not a hit only when, in a trip `.json`, it is the whole value of `days[].stops[].phone` or `facilities[].phone`, or of a `phone` fact (`"field": "phone"`) on a stop or facility.
+1. Run the kit's checks, or `node <skill>/scripts/trip.mjs check <trip.json>` (coordinates, sources, closures); fix or flag every line. The script reports each stop fact without a URL source (`src not a URL`) and each malformed `issue` (`bad issue`), and prints `sources: <n> distinct URLs` last. A `weather` object with no (or an empty) `forecast`/`normal` or `sunset` is a problem: re-run the weather subagent, never hand-fill. Its `unconfirmed:` lines are only `null` coordinates and days without `weather`; it does not list 미확인 values.
+2. Before any commit or share: `node <skill>/scripts/trip.mjs privacy <paths to be shared>`. Review each hit (dotted phone numbers are hits too); it does not find names or passport data, so read for those. A venue number is not a hit only when, in a trip `.json`, it is the whole value of `days[].stops[].phone` or `facilities[].phone`, or of a `phone` fact (`"field": "phone"`) on a stop or facility.
 3. Refresh weather and risks about 3 days before departure.
 
 ## Output Template

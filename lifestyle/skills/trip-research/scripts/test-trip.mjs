@@ -131,7 +131,7 @@ test('check: an absent, null or well-formed issue passes, extra keys included', 
 const from = (name) => ({ src: `https://example.com/${name}`, checked: '2026-12-01' });
 const sourcedTrip = (stopFacts) => ({
   home: { facts: [from('home')] },
-  days: [{ weather: from('weather'), return: { facts: [from('return')] }, stops: [stop({ facts: stopFacts })] }],
+  days: [{ weather: { ...weather, ...from('weather') }, return: { facts: [from('return')] }, stops: [stop({ facts: stopFacts })] }],
   facilities: [{ id: 'clinic', facts: [from('clinic')] }],
 });
 const checkOf = (t) => run(['check', file(JSON.stringify(t), `s${++n}.json`)]);
@@ -245,6 +245,27 @@ test('check: a day without a weather object is unconfirmed, next to any real pro
   assert.equal(r.stdout, `day 1 stop museum: no source with a checked date\nunconfirmed: day 1: weather\n${sources(0)}`);
 });
 
+test('check: weather shape — an object without forecast/normal or sunset is a problem', () => {
+  const noSky = 'day 1: weather has no forecast or normal';
+  const noSunset = 'day 1: weather has no sunset';
+  for (const [bad, lines] of [
+    [{ forecast: 'clear', ...from('w') }, [noSunset]],
+    [{ sunset: '17:15', ...from('w') }, [noSky]],
+    [{}, [noSky, noSunset]],
+    [{ forecast: '', sunset: '17:00' }, [noSky]],
+    [{ normal: '5 C', sunset: ' ' }, [noSunset]],
+  ]) {
+    const r = run(['check', file(JSON.stringify({ days: [{ weather: bad, stops: [stop()] }] }), `ws${++n}.json`)]);
+    assert.equal(r.status, 1, JSON.stringify(bad) + r.stdout + r.stderr);
+    assert.equal(r.stdout, `${lines.join('\n')}\n${sources(bad.src ? 2 : 1)}`, JSON.stringify(bad));
+  }
+});
+
+test('check: weather shape — a climate normal with a sunset passes', () => {
+  const t = { days: [{ weather: { normal: '5 C', sunset: '17:15' }, stops: [stop()] }] };
+  assert.deepEqual(checkTrip(t), { stops: 1, problems: [], unconfirmed: [] });
+});
+
 test('check: unparsable JSON, missing file, wrong shape and usage errors exit 2', () => {
   for (const args of [
     ['check', file('{ not json', 'bad.json')],
@@ -285,6 +306,28 @@ test('privacy: finds a phone number', () => {
     ['(000)', '000', '0000'].join(' '),
   ]) {
     assert.deepEqual(kinds(`call ${phone} today`), [`phone: ${phone}`]);
+  }
+});
+
+const dottedNumbers = [
+  ['051', '123', '4567'], ['02', '123', '4567'], ['010', '1234', '5678'], ['0507', '1234', '5678'],
+  ['+82', '51', '123', '4567'], ['202', '555', '0100'],
+].map((parts) => parts.join('.'));
+
+test('privacy: a dotted phone number is a hit, also before a full stop', () => {
+  for (const number of dottedNumbers) {
+    for (const line of [`call ${number} today`, `call ${number}.`]) {
+      assert.deepEqual(kinds(line), [`phone: ${number}`], line);
+    }
+  }
+});
+
+test('privacy: decimals, versions, addresses and dot-thousands are not dotted phone hits', () => {
+  for (const line of [
+    '37.5665, 126.9780', '2026.12.07', 'v1.2.3', '10.0.1234', '8.8.8.8', '203.0.113.45',
+    '1.234.567원', '€1.234.567', '12.345.678', 'version 2.10.1234',
+  ]) {
+    assert.deepEqual(kinds(line), [], line);
   }
 });
 
@@ -736,6 +779,31 @@ test('privacy: HH:MM ranges, dates, won price ranges and year ranges are not rep
     'built 1592-1598', 'war 1592-1598년', 'war 1592-1598年',
   ]) {
     assert.deepEqual(kinds(line), [], line);
+  }
+});
+
+test('privacy: a dotted phone in a venue phone field or phone fact of a trip.json is not a hit', () => {
+  for (const number of dottedNumbers) {
+    const t = factTrip(phoneFact(number), phoneFact(number));
+    t.days[0].stops[0].phone = number;
+    t.facilities[0].phone = number;
+    const r = privacy(JSON.stringify(t));
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+  }
+});
+
+test('privacy: a dotted phone in note or a non-phone fact of a trip.json is a hit', () => {
+  for (const number of dottedNumbers) {
+    for (const add of [
+      (t) => { t.days[0].stops[0].note = `call ${number}`; },
+      (t) => { t.days[0].stops[0].facts.push({ ...phoneFact(number), field: 'hours' }); },
+    ]) {
+      const t = factTrip();
+      add(t);
+      const r = privacy(JSON.stringify(t));
+      assert.equal(r.status, 1, `${add}\n${r.stdout}${r.stderr}`);
+      assert.equal(r.stdout, `${r.path}:1: phone: ${number}\n`, String(add));
+    }
   }
 });
 

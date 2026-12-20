@@ -79,7 +79,7 @@ The trip data shape. `scripts/trip.mjs check` reads the stops and each day's `we
 ```
 - Merging a brief result into a stop adds `date` (the visit date) and `name`.
 - `lat`, `lng`: numbers, not strings, or both `null` when unknown (`check` lists the stop as `unconfirmed`, not a failure). Omitted or only one `null` fails.
-- Day `weather`: `forecast` or `normal`, plus `sunset`, `src`, `checked`. A day without it is listed `unconfirmed`.
+- Day `weather`: `forecast` or `normal`, plus `sunset`, `src`, `checked`. An object missing (or with an empty) `forecast`/`normal` or `sunset` fails `check`; a day without the object is listed `unconfirmed`.
 - `home` and the day's `return` leg are kept, not checked (their `src` included).
 - `phone` on a stop or facility: the venue's public number, alone. `privacy` does not hit it there, or as the whole value of a `phone` fact on a stop or facility, in a trip `.json`; a number anywhere else is a hit.
 - `closed_days`: array of `Mon` `Tue` `Wed` `Thu` `Fri` `Sat` `Sun` (any case; full names are rejected). Convert at merge.
