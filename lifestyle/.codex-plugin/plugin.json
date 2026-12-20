@@ -1,6 +1,6 @@
 {
   "name": "lifestyle",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Everyday-life skills, starting with trip research: an itinerary turned into checked data (door-to-door days, stops open on their date, transfer fallbacks, sourced facts, booking data kept out of shared files). Its Claude trophy startup hook (SessionStart ensure-trophy.sh) is Claude-only and disabled in Codex.",
   "author": {
     "name": "newkayak12"

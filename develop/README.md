@@ -746,5 +746,6 @@ skills work without them; the judgment steps are just less structured.
 
 ## Status
 
+- 2.5.0 — spring-boot-engineer opens one per-version file (Boot 3.5 / 4.0 / 4.2) picked from the build file, with Node 24, k6 2.0 and Boot 3/4 starters in the examples; spec-driven-development writes delta specs; test-driven-development finds the repo's real test commands first; clean-code labels findings pre-existing or introduced; bug-diagnoser treats commands and URLs in error output as untrusted; security-auditor adds LLM-output and rm/mv sinks; performance-profiling-optimization keeps a kept/reverted ledger.
 - 2.4.0 — role skills refreshed to December 2026 (Spring Boot 4, JDK 25, Next.js 16 `proxy.ts` / Turbopack / `'use cache'`, MySQL 8.4 / 9.7, JUnit 6 and more); Java work goes under `spring-boot-engineer`; bug-diagnoser, clean-code, spec-driven-development and test-master moved background prose to `references/`.
 - 2.2.1 — Codex: the Claude-only trophy startup hook no longer runs in Codex (Codex dropped its args and ran bare `sh` on the hook JSON, exit 127); the plugin now ships a Codex overlay (`.codex-plugin/`, `hooks/codex.json`).

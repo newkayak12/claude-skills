@@ -714,5 +714,6 @@ optional로 붙습니다.
 
 ## 상태
 
+- 2.5.0 — spring-boot-engineer가 빌드 파일에서 고른 버전별 파일(Boot 3.5 / 4.0 / 4.2) 하나만 엽니다. 예제에 Node 24, k6 2.0, Boot 3/4 스타터를 반영했습니다. spec-driven-development는 델타 스펙을 쓰고, test-driven-development는 저장소의 실제 테스트 명령부터 찾습니다. clean-code는 지적 사항에 기존/신규 표시를 달고, bug-diagnoser는 에러 출력 속 명령과 URL을 신뢰하지 않는 입력으로 다룹니다. security-auditor는 LLM 출력과 rm/mv 싱크를 추가하고, performance-profiling-optimization은 유지/되돌림 기록을 남깁니다.
 - 2.4.0 — 역할 스킬을 2026년 12월 기준으로 갱신(Spring Boot 4, JDK 25, Next.js 16 `proxy.ts` / Turbopack / `'use cache'`, MySQL 8.4 / 9.7, JUnit 6 등). Java 작업은 `spring-boot-engineer` 아래로 모았고, bug-diagnoser·clean-code·spec-driven-development·test-master의 배경 설명은 `references/`로 옮겼습니다.
 - 2.2.1 — Codex: Claude 전용 trophy 시작 훅이 Codex에서 더 이상 돌지 않음(Codex가 args를 버리고 맨 `sh`에 훅 JSON을 넘겨 exit 127); Codex overlay(`.codex-plugin/`, `hooks/codex.json`)를 함께 배포.

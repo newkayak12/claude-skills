@@ -42,5 +42,6 @@ patterns only: names and passport data still need your own read before you share
 
 ## Status
 
+- 0.3.0 — trip-research brief has a weather/sunset template and day/phone forms; the privacy check flags phone numbers in notes and non-phone facts.
 - 0.2.0 — trip-research reports coordinates it could not confirm, plans the home leg, weather, sunset and the return leg, and passes phone facts through the privacy check; `check` reports unsourced facts, a malformed issue and the source count.
 - 0.1.0 — first release: trip-research.

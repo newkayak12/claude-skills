@@ -158,7 +158,7 @@ first: facts get looked up, only decisions are asked. The whole open frontier co
 question with a recommended answer and a one-line why; the next round asks only what your answers opened, at most
 three rounds, then whatever is left is listed as open. Not a `brainstorming` mode — that skill asks one question
 at a time and diverges on options; this one presses on a plan. One vague question to sharpen goes to
-`cognition:question-upgrader`.
+`cognition:question-upgrader`. From 1.10.0 it closes only on an explicit yes from you.
 
 ```
 새 기능 설계하기 전에 나 좀 빡세게 질문해줘 — 알림 기능 추가하려고

@@ -12,7 +12,7 @@
     {
       "name": "develop",
       "description": "Engineering skills: SQL, clean architecture, clean code, DDD, database optimization, chaos engineering, Spring Boot, Kotlin, TDD, testing, bug diagnosis, security audit, architecture review, deprecation & migration, SRE, performance profiling & optimization, incident response, documentation strategy, like-my-code (a repo's style as harness conventions, each rule with evidence and a cited source). ADR drafting moved to write:plans (ADR format); diagram moved to write:diagram.",
-      "version": "2.4.0",
+      "version": "2.5.0",
       "author": {
         "name": "newkayak12"
       },
@@ -45,7 +45,7 @@
     {
       "name": "think",
       "description": "Thinking and ideation skills: mentor (any-field mentoring — takes a position, tests yours, hands over the judgment rule), brainstorming (≥3 options before judgment, kill-criteria convergence, hands off to write:plans), grill (a held plan interrogated: repo read first, one numbered round with recommended answers), devils-advocate (steel-man first, core vulnerability + reversibility), redefine-problem, back-to-basics, untangle-thoughts, and negotiate (counsel on your side).",
-      "version": "1.9.0",
+      "version": "1.10.0",
       "author": {
         "name": "newkayak12"
       },
@@ -58,7 +58,7 @@
     {
       "name": "write",
       "description": "Writing skills: plans (gate-ready implementation plans and ticket breakdowns with production-time gap/ambiguity checks + per-step pass bars; technical blog posts; SBI feedback), prd (PRDs, design docs, RFCs and proposals co-written section by section with reader testing), adr (ADRs and fixed-template design reviews), requirements (a requirement or 기획서 split into actors, rules, open questions with defaults, and items with Given/When/Then criteria),spec (a settled conversation synthesised into a spec, open points marked, no re-interview), skill writing, and writer verification (v2 — five passes incl. a humanizer for machine tells, draft loop that rewrites until 🔴🟡 = 0, PR descriptions from a diff as first-class input), and tech-book (performance-based book arc, cumulative examples, transfer practice, six required teaching elements within a chapter length budget, staged review loops with defined severities, lab-running fact checks, pinned chapter end states and a cap closure pass, and PDF in bundled NanumGothic), diagram (checked self-contained SVG + PNG figures: page layout, B-tree, lock timeline, ER, chart, architecture, sequence; moved from develop). Knowledge-base, graph, RAG, and query skills moved to the knowledge plugin.",
-      "version": "1.17.1",
+      "version": "1.18.0",
       "author": {
         "name": "newkayak12"
       },
@@ -226,7 +226,7 @@
     {
       "name": "lifestyle",
       "description": "Everyday-life skills, starting with trip research: an itinerary turned into checked data (door-to-door days, stops open on their date, transfer fallbacks, sourced facts, booking data kept out of shared files).",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "author": {
         "name": "newkayak12"
       },
