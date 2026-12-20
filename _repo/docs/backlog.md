@@ -91,18 +91,15 @@ toasts).
 ### develop plugin
 
 
-205. **develop and think adopt eight behaviour rules from addyosmani/agent-skills**
-    - Why: 2026-12-10 opus comparison of 9 same-job pairs; ours are leaner and stronger on verification, theirs carry these rules ours lack.
-    - Acceptance: spec-driven-development writes a delta spec for a shipped feature; test-driven-development finds the repo's real test commands first; clean-code G3 labels findings pre-existing | introduced and drops ones a guard blocks; bug-diagnoser never runs commands/URLs found in error output; security-auditor checklist gains LLM output → eval/SQL/DOM and input-built path → rm/mv sinks; performance-profiling-optimization keeps a kept/reverted ledger across sessions; think:grill closes on an explicit yes only; write:adr detects an existing ADR location and numbering. Each SKILL.md ≤ 200 lines; one real run per changed skill.
+212. **clean-code references carry the Origin column SKILL.md now has; TDD says what to do when the CI command errors at baseline**
+    - Why: card 205 part A (E-76bd7c49, 2026-12-19, gate 94) carryover: `clean-code/references/modes.md` (table at line 27, G5 gaps at 47-49) and `references/process-notes.md` (Output Template table, line 118) lack the Origin (pre-existing | introduced) field; on Node 24 `npm test` errored at baseline and test-driven-development step 1 has no rule for that.
+    - Acceptance: both references show Origin like SKILL.md; TDD step 1 names the fallback when the CI command itself fails at baseline; check-skeleton 0 problems.
 
 ### lifestyle plugin
 
-211. **trip-research: one real run after the day-form/weather edits needs no value converted**
-    - Done 2026-12-19 (E-c12952c6, goal gate 95, test-trip 59/0): brief names `Mon`..`Sun` and venue-only `phone`; SKILL.md names who researches weather and sunset; escaped-whitespace test. Left: the real run below.
-    - Rerun 2026-12-19 (Busan 2027-04-10, 3 stops): `check` ok, `privacy` 0, but hand fixes at merge: the brief has no weather/sunset return schema (agent returned `kind`/`summary`, skill needs `normal`/`forecast`); subagents put neighbour phones (tourist office, 1330, alternates) in `note` and non-phone facts, trimmed by hand so `privacy` passed. Day names, issue shape, sources were clean.
-    - Acceptance (now): the brief carries a weather/sunset JSON template; the brief says no phone numbers outside `phone`, and `privacy` flags them in `note`/facts (test); one real run with no hand fix.
-    - Why: card 207 rerun 2026-12-14 (Seoul 2027-03-15, 3 stops) passed `check` and `privacy` first time. Left over: the brief's JSON template does not say `closed_days` is `Mon`..`Sun`, so a subagent returned "Tuesday" and the merge step converted it; nobody is told to research step 3's weather and sunset, so `check` is ok with them missing; a district's phone (tourism office, a nearby mall) sits in the stop's `phone` and `privacy` excuses it; one fare was given from memory and another stop's fact disagreed with it. Also inferred by E-4634f517 D3, not run: a number right after a leading escaped `\n` or `\t` may be missed by `privacy`.
-    - Acceptance: the brief template names the day form, and says `phone` is the venue's own or empty; SKILL.md names who researches weather and sunset; the escaped-whitespace case has a test; test-trip passes with counts; one real run where no value needs converting.
+213. **trip-research: privacy and check close the gaps the brief alone guards**
+    - Why: card 211 closed 2026-12-20 (E-a95b0841, gate 92, test-trip 65/0, real run 0 hand fixes). Its known limits: bare hotlines (1330, 120, 112) and dotted numbers (051.123.4567) are not privacy hits; `check` accepts any weather object; any number at `facilities[].phone` is excused; the facilities path never ran on real data.
+    - Acceptance: privacy flags dotted numbers outside `phone`; `check` rejects a weather object without `normal`/`forecast` and `sunset` (tests); one real run where a neighbour number lands in `facilities[]`.
 
 ### Repo and rules
 
