@@ -50,7 +50,7 @@ Unsure → solo, and defer to stage boundaries if a pipeline owns the run.
 
 ## Process
 
-**1. Find the test command (once, before the first test).** Read in order: `package.json` scripts, `Makefile`/`justfile` targets, CI config (`.github/workflows/*`, `.gitlab-ci.yml`), then language build files (`pyproject.toml`/`tox.ini`/`pytest.ini`, `build.gradle`/`pom.xml`, `Cargo.toml`, `go.mod`). Pick the command CI runs plus its single-test form, run it once, and record it with a baseline (N passed, M failed). Never invent a runner: if none is found, say so and ask; in headless mode record the assumption.
+**1. Find the test command (once, before the first test).** Read in order: `package.json` scripts, `Makefile`/`justfile` targets, CI config (`.github/workflows/*`, `.gitlab-ci.yml`), then language build files (`pyproject.toml`/`tox.ini`/`pytest.ini`, `build.gradle`/`pom.xml`, `Cargo.toml`, `go.mod`). Pick the command CI runs plus its single-test form, run it once, and record it with a baseline (N passed, M failed). If it errors before reporting any test, record that baseline as `errored: <first error line>` and do not repair unrelated tooling as part of the TDD change. Fall back to the narrowest form that runs (the single-test form, or the runner invoked directly on a test file), record it as the working command with its own baseline, and use it for every RED/GREEN verify (headless: record the assumption). If no form runs, stop and report. Never invent a runner: if none is found, say so and ask; in headless mode record the assumption.
 
 Cycle: RED → falsifiability probe → verify failure → GREEN → verify pass → REFACTOR → repeat. Before the first RED, skim `references/testing-anti-patterns.md` (asserting on mocks, test-only production methods, tautological expectations).
 
@@ -110,7 +110,7 @@ Writing implementation before the test · a test that passed on the first run ·
 Once at the top:
 
 ```
-Test command: <cmd> (from <file>) · baseline: <N passed, M failed>
+Test command: <cmd> (from <file>) · baseline: <N passed, M failed | errored: <first error line> · fallback: <cmd> · baseline: <N passed, M failed>>
 ```
 
 Per cycle:

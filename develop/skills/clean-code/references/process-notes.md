@@ -115,10 +115,10 @@ stage note apply instead).
 
 **Gate / review**
 
-| ID | file:line | Dimension | Severity | Verdict | Threatens | Fix |
-|----|-----------|-----------|----------|---------|-----------|-----|
-| F1 | path:line | errors | blocking | fail | A2 … | … |
-| P1 | path:start-end | names | — | pass | — | — |
+| ID | file:line | Dimension | Severity | Origin | Verdict | Threatens | Fix |
+|----|-----------|-----------|----------|--------|---------|-----------|-----|
+| F1 | path:line | errors | blocking | introduced | fail | A2 … | … |
+| P1 | path:start-end | names | — | — | pass | — | — |
 
 Verdict: PASS | FAIL — `<n>` blocking (`<ids>`); assumptions: `<list or none>`.
 

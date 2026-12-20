@@ -24,14 +24,14 @@ Rules:
 
 ## Finding row — worked example
 
-| ID | file:line | Dimension | Severity | Verdict | Threatens | Fix |
-|----|-----------|-----------|----------|---------|-----------|-----|
-| F1 | src/discount.js:23 | errors | blocking | fail | A2 pricing-API error reaches caller | rethrow as `PricingUnavailableError(cause)`; delete empty catch |
-| F2 | src/discount.js:31 | errors | blocking | fail | A3 no null to callers | throw `UnknownUserError(userId)` or return `NO_DISCOUNT` |
-| F3 | src/discount.js:12 | comments | blocking | fail | A1 never negative | comment says "clamped at zero" but no clamp: add `Math.max(0, …)` and a test |
-| F4 | src/discount.js:8 | smells | minor | fail | — | `0.15` → `LOYALTY_RATE` |
-| F5 | src/discount.js:40 | functions | major | fail | — | split `format(isPrint)` into `formatForPrint` / `formatForScreen` |
-| P1 | src/discount.js:1-45 | names | — | pass | — | — |
+| ID | file:line | Dimension | Severity | Origin | Verdict | Threatens | Fix |
+|----|-----------|-----------|----------|--------|---------|-----------|-----|
+| F1 | src/discount.js:23 | errors | blocking | introduced | fail | A2 pricing-API error reaches caller | rethrow as `PricingUnavailableError(cause)`; delete empty catch |
+| F2 | src/discount.js:31 | errors | blocking | introduced | fail | A3 no null to callers | throw `UnknownUserError(userId)` or return `NO_DISCOUNT` |
+| F3 | src/discount.js:12 | comments | blocking | introduced | fail | A1 never negative | comment says "clamped at zero" but no clamp: add `Math.max(0, …)` and a test |
+| F4 | src/discount.js:8 | smells | minor | introduced | fail | — | `0.15` → `LOYALTY_RATE` |
+| F5 | src/discount.js:40 | functions | major | introduced | fail | — | split `format(isPrint)` into `formatForPrint` / `formatForScreen` |
+| P1 | src/discount.js:1-45 | names | — | — | pass | — | — |
 
 Verdict: **FAIL** — 3 blocking (F1, F2, F3).
 
@@ -44,11 +44,11 @@ Verdict: **FAIL** — 3 blocking (F1, F2, F3).
   "match_pct": 40,
   "checks": ["read src/discount.js:20-26 -> catch (e) {} swallows fetchPrice error",
              "node --test test/discount.test.js -> 4 pass, no test for negative discount"],
-  "gaps": ["F1 src/discount.js:23 — blocking — threatens A2 pricing-API error reaches caller — rethrow as PricingUnavailableError",
-           "F2 src/discount.js:31 — blocking — threatens A3 no null to callers — throw UnknownUserError",
-           "F3 src/discount.js:12 — blocking — threatens A1 never negative — comment claims a clamp the code lacks; add Math.max(0, …) + test"],
-  "observations": ["F4 src/discount.js:8 — minor — 0.15 magic number -> LOYALTY_RATE",
-                   "F5 src/discount.js:40 — major — flag argument format(isPrint)"],
+  "gaps": ["F1 src/discount.js:23 — blocking — introduced — threatens A2 pricing-API error reaches caller — rethrow as PricingUnavailableError",
+           "F2 src/discount.js:31 — blocking — introduced — threatens A3 no null to callers — throw UnknownUserError",
+           "F3 src/discount.js:12 — blocking — introduced — threatens A1 never negative — comment claims a clamp the code lacks; add Math.max(0, …) + test"],
+  "observations": ["F4 src/discount.js:8 — minor — introduced — 0.15 magic number -> LOYALTY_RATE",
+                   "F5 src/discount.js:40 — major — introduced — flag argument format(isPrint)"],
   "reason": "3 of 3 acceptance items threatened by blocking findings",
   "evidence": "src/discount.js diff, test run above"
 }
