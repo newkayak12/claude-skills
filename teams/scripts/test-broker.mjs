@@ -1647,9 +1647,13 @@ const result = { stage_ok: true, handoff: 'read', evidence: 'e', checks: ['c'], 
 if (stage === 'draft') { writeFileSync(join(get('--cwd'), 'doc.md'), 'the note\\n'); result.changed_files = ['doc.md']; result.handoff = 'doc.md — the note'; }
 writeFileSync(out, JSON.stringify({ stage_ok: true, result }));
 `);
+  const unavailable = join(dir, 'unavailable-adapter.mjs');
+  writeFileSync(unavailable, FAKE_UNAVAILABLE_ADAPTER);
   mkdirSync(join(dir, '.claude'), { recursive: true });
+  // "auto" would otherwise probe a real codex on PATH; these tests assume no peer is installed.
   writeFileSync(join(dir, '.claude', 'broker-vendors.json'), JSON.stringify({
     ink: { command: 'node', args: [adapter], requires_binary: null, sandboxes: ['read-only', 'workspace-write'], default_sandbox: 'workspace-write' },
+    codex: { command: 'node', args: [unavailable], requires_binary: null, sandboxes: ['read-only', 'workspace-write'], default_sandbox: 'workspace-write' },
   }));
   return dir;
 }
