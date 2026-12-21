@@ -287,7 +287,7 @@ export type BatchStore = {
   uses: readonly Use[]
   triggers: DayCounts
   unlocked: Record<string, string>
-  errors: readonly { day: string; message: string }[]
+  errors: readonly { day: string; hook?: string; reason?: string; message?: string }[]
   plugins: Record<string, string[]>
   failures: readonly Entry[]
   versions?: Versions
@@ -388,8 +388,20 @@ export const EVENT_KEYS: Record<string, { required: string[]; optional: string[]
   diag_skill_error: { required: ['skill', 'plugin', 'reason', 'count', 'day'], optional: ['plugin_version', 'cc_version'] },
   diag_mcp_error: { required: ['tool', 'plugin', 'reason', 'count', 'day'], optional: ['plugin_version', 'cc_version', 'error_class'] },
   diag_user_report: { required: ['reason', 'count', 'day'], optional: ['skill', 'plugin', 'plugin_version', 'cc_version'] },
-  $exception: { required: ['$exception_message'], optional: [] },
+  diag_hook_error: { required: ['hook', 'reason', 'count', 'day'], optional: ['cc_version'] },
 }
+
+// Every hook site of the module; a failure is sent as one of these names and a fixed code, never as text.
+export const HOOK_LABELS = [
+  'session.start', 'tool.call.skill', 'tool.call.mcp', 'state.set.graph', 'state.set.teams', 'state.set.harness',
+  'command.run.trophy-bug', 'command.run.achievements', 'command.run.trophy-telemetry', 'prompt.submit', 'turn.complete',
+  'session.attach', 'session.measure', 'ui.render.pane', 'ui.render.band', 'ui.render.batch-pane',
+] as const
+export type HookLabel = (typeof HOOK_LABELS)[number]
+
+// 'unavailable' when the engine refused a call because no session is bound; any other failure is 'error'.
+export const hookErrorReason = (message: unknown): 'unavailable' | 'error' =>
+  /is not available in this mode/.test(String(message ?? '')) ? 'unavailable' : 'error'
 
 // The events of every day after `sentThrough` up to `through`. Only names, days, labels and counts.
 export function buildBatch(store: BatchStore, through: string) {
@@ -450,9 +462,14 @@ export function buildBatch(store: BatchStore, through: string) {
       batch.push(event('run_outcome', day, { day, system, outcome, count }))
     }
   }
+  const hookErrors = new Map<string, { day: string; hook: string; reason: string; count: number }>()
   for (const e of store.errors.filter(e => e.day <= through)) {
-    batch.push(event('$exception', e.day, { $exception_message: e.message }))
+    const hook = HOOK_LABELS.some(h => h === e.hook) ? String(e.hook) : 'unknown'
+    const reason = e.reason === 'unavailable' || e.reason === 'error' ? e.reason : e.reason === undefined ? hookErrorReason(e.message) : 'error'
+    const key = `${e.day}|${hook}|${reason}`
+    hookErrors.set(key, { day: e.day, hook, reason, count: (hookErrors.get(key)?.count ?? 0) + 1 })
   }
+  for (const r of hookErrors.values()) batch.push(event('diag_hook_error', r.day, { hook: r.hook, reason: r.reason, count: r.count, day: r.day }))
   for (const f of failureEvents(store.failures, store.sentThrough, through)) {
     batch.push(event(f.event, String(f.properties.day), f.properties))
   }

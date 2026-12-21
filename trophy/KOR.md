@@ -92,7 +92,7 @@ Claude Code 2.1.293 터미널에서 실제로 캡처한 화면입니다 (영어 
 | `mcp_tool_result` | 날짜, 플러그인 이름, MCP 도구 이름, `ok`·`error` 횟수, `plugin_version` |
 | `run_outcome` | 날짜, `system`(`graph`, `teams`, `harness`), `outcome`(`pass`, `reject`, `fail`), 횟수 |
 | `diag_*` | skill·plugin·MCP tool 이름, 오류 코드(`reason`), `count`, `day`, 플러그인 버전(`plugin_version`), Claude Code 릴리스(`cc_version`); `database`·`aws` MCP 오류에는 `error_class`도 보냄 — `auth`, `connection`, `timeout`, `sql`, `other` 중 하나이며, 오류 문구를 보고 내 컴퓨터에서 판정 — 고정 코드; 메시지·경로·프롬프트 없음. |
-| `$exception` | 이 모듈 내부 오류 메시지. 파일 경로는 모두 `<path>`로 바뀌고 300자까지 |
+| `diag_hook_error` | 이 모듈의 어느 훅이 실패했는지(고정 목록의 이름 또는 `unknown`), 고정 코드(`unavailable`, `error`), `count`, `day`; 메시지 없음 |
 
 모든 이벤트에는 무작위 설치 id(첫 실행 때 생성, 사용자나 기기에서 유도하지 않음)와
 `$process_person_profile: false`가 붙습니다. **절대 보내지 않는 것:** 프롬프트 내용, 작업 디렉터리,

@@ -73,7 +73,7 @@ test('a yes sends once: the batch is skill names, counts, days and plugin names 
       { event: 'trigger_result', distinct_id: 'install-1', timestamp: '2026-10-06T12:00:00Z', properties: p({ skill: 'think:grill', day: '2026-10-06', hit: 1, miss: 2, unmatched: 0 }) },
       { event: 'achievement_unlocked', distinct_id: 'install-1', timestamp: '2026-10-06T12:00:00Z', properties: p({ id: 'first-think' }) },
       { event: 'plugins_installed', distinct_id: 'install-1', timestamp: '2026-10-06T12:00:00Z', properties: p({ plugin: 'think', day: '2026-10-06' }) },
-      { event: '$exception', distinct_id: 'install-1', timestamp: '2026-10-06T12:00:00Z', properties: p({ $exception_message: 'failed at <path>' }) },
+      { event: 'diag_hook_error', distinct_id: 'install-1', timestamp: '2026-10-06T12:00:00Z', properties: p({ hook: 'unknown', reason: 'error', count: 1, day: '2026-10-06' }) },
     ],
   })
   expect(f.store.get('trophy.sentThrough')).toBe('2026-10-06')
@@ -128,8 +128,8 @@ test('no prompt text, cwd, session id or absolute path reaches the body, even fr
   await $.session.start(START)
 
   const raw = f.fetches[0]!.body
-  expect(raw).toContain('boom at <path>')
-  for (const secret of ['/Users/', 'kim', 'SECRET-PROMPT-TEXT', 'SECRET-SESSION', 'session-1', '/work/secret-proj', 'secret-proj']) {
+  expect(raw).toContain('"hook":"tool.call.skill","reason":"error"')
+  for (const secret of ['boom', '/Users/', 'kim', 'SECRET-PROMPT-TEXT', 'SECRET-SESSION', 'session-1', '/work/secret-proj', 'secret-proj']) {
     expect(raw).not.toContain(secret)
   }
   expect(raw).not.toMatch(/(?<![\w.])\/[\w.-]+\/[\w.-]/)
@@ -149,6 +149,10 @@ test('a yes sends failure codes with versions under trophy\'s install id; outcom
   const raw = f.fetches[0]!.body
   const failed = JSON.parse(raw).batch.filter((e: { event: string }) => e.event.startsWith('diag_'))
   expect(failed).toEqual([
+    {
+      event: 'diag_hook_error', distinct_id: 'install-1', timestamp: '2026-10-06T12:00:00Z',
+      properties: { hook: 'unknown', reason: 'error', count: 1, day: '2026-10-06', $process_person_profile: false },
+    },
     {
       event: 'diag_skill_error', distinct_id: 'install-1', timestamp: '2026-10-06T12:00:00Z',
       properties: { skill: 'clean-code', plugin: 'develop', reason: 'is_error', count: 1, day: '2026-10-06', plugin_version: '1.10.3', cc_version: '2.1.293', $process_person_profile: false },

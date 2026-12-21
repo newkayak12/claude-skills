@@ -12,7 +12,12 @@ const store = (): BatchStore => ({
   ],
   triggers: { [DAY]: { 'think:grill': { hit: 1, miss: 2, unmatched: 0, leak: 9 } as any } },
   unlocked: { 'first-think': DAY },
-  errors: [{ day: DAY, message: 'failed at <path>' }],
+  errors: [
+    { day: DAY, message: 'failed at /home/alice/SECRET-MESSAGE is not available in this mode' },
+    { day: DAY, hook: 'session.start', reason: 'unavailable' },
+    { day: DAY, hook: 'session.start', reason: 'unavailable' },
+    { day: DAY, hook: 'bogus-hook', reason: 'x' },
+  ],
   plugins: { [DAY]: ['think'] },
   failures: [
     { ts: 1, day: DAY, kind: 'bug', reason: 'is_error', plugin: 'develop', skill: 'clean-code', version: '1.0', cc: '2.1.1', session: 'SECRET-SESSION', local: { text: 'x', path: '/Users/x/proj' } },
@@ -30,7 +35,7 @@ const store = (): BatchStore => ({
 test('every event has exactly its EVENT_KEYS', () => {
   const { batch } = buildBatch(store(), DAY)
   const names = new Set(batch.map(e => e.event))
-  for (const n of ['skill_used', 'trigger_result', 'achievement_unlocked', 'plugins_installed', 'daily_active', 'mcp_tool_result', 'run_outcome', 'diag_skill_error', 'diag_mcp_error', 'diag_user_report', '$exception']) {
+  for (const n of ['skill_used', 'trigger_result', 'achievement_unlocked', 'plugins_installed', 'daily_active', 'mcp_tool_result', 'run_outcome', 'diag_skill_error', 'diag_mcp_error', 'diag_user_report', 'diag_hook_error']) {
     expect(names.has(n)).toBe(true)
   }
   for (const e of batch) {
@@ -45,9 +50,15 @@ test('every event has exactly its EVENT_KEYS', () => {
 
 test('seeded stray fields and secrets never appear', () => {
   const raw = JSON.stringify(buildBatch(store(), DAY))
-  for (const secret of ['cwd', 'leak', 'SECRET-SESSION', 'secret-task-123', '/Users/x', 'extra']) {
+  for (const secret of ['cwd', 'leak', 'SECRET-SESSION', 'secret-task-123', '/Users/x', 'extra', 'SECRET-MESSAGE', 'alice', 'not available', 'bogus-hook', '$exception']) {
     expect(raw).not.toContain(secret)
   }
+  const hookErrors = buildBatch(store(), DAY).batch.filter(e => e.event === 'diag_hook_error').map(e => e.properties)
+  expect(hookErrors.map(p => [p.hook, p.reason, p.count]).sort()).toEqual([
+    ['session.start', 'unavailable', 2],
+    ['unknown', 'error', 1],
+    ['unknown', 'unavailable', 1],
+  ])
   const outcomes = buildBatch(store(), DAY).batch.filter(e => e.event === 'run_outcome').map(e => e.properties)
   expect(outcomes.length).toBe(3)
   for (const p of outcomes) {

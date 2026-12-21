@@ -18,6 +18,7 @@ import {
   dayOf,
   effectiveConsent,
   evaluate,
+  hookErrorReason,
   markActive,
   matchTriggers,
   osOf,
@@ -32,7 +33,7 @@ import {
   triggerLists,
   typedCommand,
 } from './logic.ts'
-import type { Achievement, Activity, BatchStore, DayCounts, McpCalls, Os, Outcomes, System, Use, Versions } from './logic.ts'
+import type { Achievement, Activity, BatchStore, DayCounts, HookLabel, McpCalls, Os, Outcomes, System, Use, Versions } from './logic.ts'
 import {
   appendEntry, copyBody, errorClass, foldRows, marketplaceCandidates, outcomeFailure, ownedSkill,
   rowDetail, rowMeta, rowTitle, targetOf,
@@ -256,16 +257,25 @@ const closeUnasked = async ($: EngineInterface) => {
   } catch {}
 }
 
-// Every hook fails open: the event goes on, and the failure is kept (scrubbed) for the next send.
-async function failOpen($: EngineInterface, e: unknown, next: any) {
+// Every hook fails open: the event goes on, and the failure is kept for the next send as the hook's label and a
+// fixed code; the message is never stored. A `.catch` handler may not pass `$` on, so each hook's own handler
+// reads and writes the store and uses this for the pure part.
+function keepError(hook: HookLabel, stored: unknown, day: string, message: unknown): BatchStore['errors'] {
+  const errors = ((stored ?? []) as BatchStore['errors']).slice(-49)
+  return [...errors, { day, hook, reason: hookErrorReason(message) }]
+}
+
+// The three commands, trophy-bug first: a process with no session bound refuses them, and a refusal of the first
+// leaves nothing registered. False means the mod stays idle.
+async function registerAll($: EngineInterface): Promise<boolean> {
   try {
-    const errors = (((await $.store.get('trophy.errors')) ?? []) as BatchStore['errors']).slice(-49)
-    const day = dayOf(await $.clock.now())
-    await $.store.set('trophy.errors', [...errors, { day, message: scrub(String(next.error?.message ?? 'hook failed')) }])
+    await $.command.register({ name: 'trophy-bug', description: await str($, 'cmdBug'), argumentHint: '<note>' })
+    await $.command.register({ name: 'achievements', description: await str($, 'cmdAchievements') })
+    await $.command.register({ name: 'trophy-telemetry', description: await str($, 'cmdTelemetry'), argumentHint: 'on|off|status' })
+    return true
   } catch {
-    // keeping the error is best effort
+    return false
   }
-  return next(e)
 }
 
 async function readBatchStore($: EngineInterface): Promise<BatchStore> {
@@ -445,6 +455,15 @@ export const register: Register = on => {
     await closeUnasked($)
     if ((await $.session.surfaces()).length === 0) return next(e)
 
+    // Claude Code's own language setting, read once per session, before the commands are described
+    const language = ((await $.settings.read().catch(() => ({}))) as { language?: unknown }).language
+    await update($, lang, () => (typeof language === 'string' && /^(ko|korean|한국어)/i.test(language) ? 'ko' : 'en'))
+    // No session bound in this process: the commands are refused, so the mod stays idle and writes nothing.
+    if (!(await registerAll($))) {
+      await update($, active, () => false)
+      return next(e)
+    }
+
     // The stored answer first: until then the band stays hidden, so a yes never flashes the question.
     const savedVersion = (await $.store.get('trophy.consentVersion')) as number | undefined
     // An older yes reads as unasked (the band asks once more); the stored value stays until answered.
@@ -457,28 +476,11 @@ export const register: Register = on => {
     await update($, lastSkill, () => '')
     await update($, unseen, () => 0)
     await update($, lastTitle, () => '')
-    // Claude Code's own language setting, read once per session, before the commands are described
-    const language = ((await $.settings.read().catch(() => ({}))) as { language?: unknown }).language
-    await update($, lang, () => (typeof language === 'string' && /^(ko|korean|한국어)/i.test(language) ? 'ko' : 'en'))
     owned = await loadOwned($).catch(() => ({ skills: {}, servers: {}, versions: {} }))
     cc = (await $.session.version().catch(() => undefined))?.base ?? ''
     if ((await $.store.get('trophy.installId')) === undefined) {
       await $.store.set('trophy.installId', crypto.randomUUID())
     }
-    await $.command.register({
-      name: 'achievements',
-      description: await str($, 'cmdAchievements'),
-    })
-    await $.command.register({
-      name: 'trophy-telemetry',
-      description: await str($, 'cmdTelemetry'),
-      argumentHint: 'on|off|status',
-    })
-    await $.command.register({
-      name: 'trophy-bug',
-      description: await str($, 'cmdBug'),
-      argumentHint: '<note>',
-    })
     await recordPlugins($).catch(() => {})
     await safe(async () => {
       os = osOf(await $.env.get('HOME'), await $.env.get('USERPROFILE'))
@@ -494,7 +496,10 @@ export const register: Register = on => {
     await sendIfDue($).catch(() => {})
 
     return next(e)
-  }).catch(failOpen)
+  }).catch(async ($, e, next) => {
+    try { await $.store.set('trophy.errors', keepError('session.start', await $.store.get('trophy.errors'), dayOf(await $.clock.now()), next.error?.message)) } catch {}
+    return next(e)
+  })
 
   // Organization policy can skip user-tier skill.prompt, classic.PostToolUseFailure and classic.UserPromptExpansion
   // hooks (00-spike-findings), so this plugin hooks none of them: the Skill tool call, MCP results and the typed
@@ -526,7 +531,10 @@ export const register: Register = on => {
       })
     })
     return result
-  }).catch(failOpen)
+  }).catch(async ($, e, next) => {
+    try { await $.store.set('trophy.errors', keepError('tool.call.skill', await $.store.get('trophy.errors'), dayOf(await $.clock.now()), next.error?.message)) } catch {}
+    return next(e)
+  })
 
   // Counts this marketplace's MCP tools once per call: isError decides ok or error. Names only; the result goes back unchanged.
   on('tool.call', async ($, e, next) => {
@@ -548,7 +556,10 @@ export const register: Register = on => {
       await $.store.set('trophy.mcpCalls', addMcp(calls, dayOf(await $.clock.now()), hit.plugin, hit.tool, kind))
     })
     return result
-  }).catch(failOpen)
+  }).catch(async ($, e, next) => {
+    try { await $.store.set('trophy.errors', keepError('tool.call.mcp', await $.store.get('trophy.errors'), dayOf(await $.clock.now()), next.error?.message)) } catch {}
+    return next(e)
+  })
 
   // Run outcomes the graph, teams and harness mods publish: only the system and the outcome label are counted.
   on('state.set', { plugin: 'graph', key: 'outcome' }, async ($, e, next) => {
@@ -557,14 +568,20 @@ export const register: Register = on => {
       if (await read($, active)) await countOutcome($, 'graph', e.value)
     })
     return result
-  }).catch(failOpen)
+  }).catch(async ($, e, next) => {
+    try { await $.store.set('trophy.errors', keepError('state.set.graph', await $.store.get('trophy.errors'), dayOf(await $.clock.now()), next.error?.message)) } catch {}
+    return next(e)
+  })
   on('state.set', { plugin: 'teams', key: 'outcome' }, async ($, e, next) => {
     const result = await next(e)
     await safe(async () => {
       if (await read($, active)) await countOutcome($, 'teams', e.value)
     })
     return result
-  }).catch(failOpen)
+  }).catch(async ($, e, next) => {
+    try { await $.store.set('trophy.errors', keepError('state.set.teams', await $.store.get('trophy.errors'), dayOf(await $.clock.now()), next.error?.message)) } catch {}
+    return next(e)
+  })
   on('state.set', { plugin: 'harness', key: 'outcome' }, async ($, e, next) => {
     const result = await next(e)
     await safe(async () => {
@@ -573,7 +590,10 @@ export const register: Register = on => {
       await recordOutcome($, e.value)
     })
     return result
-  }).catch(failOpen)
+  }).catch(async ($, e, next) => {
+    try { await $.store.set('trophy.errors', keepError('state.set.harness', await $.store.get('trophy.errors'), dayOf(await $.clock.now()), next.error?.message)) } catch {}
+    return next(e)
+  })
 
   // `/trophy-bug <note>`: the note stays local; only the code `user_report` can be sent.
   on('command.run', { command: 'trophy-bug' }, async ($, e) => {
@@ -591,7 +611,10 @@ export const register: Register = on => {
     } catch {
       return { text: await str($, 'bugFailed') }
     }
-  }).catch(failOpen)
+  }).catch(async ($, e, next) => {
+    try { await $.store.set('trophy.errors', keepError('command.run.trophy-bug', await $.store.get('trophy.errors'), dayOf(await $.clock.now()), next.error?.message)) } catch {}
+    return next(e)
+  })
 
   // A prompt's trigger phrases are matched on the way in and judged against the skills that fired when the turn ends.
   on('prompt.submit', async ($, e, next) => {
@@ -614,7 +637,10 @@ export const register: Register = on => {
       if (hit) await update($, lastSkill, () => `${hit.plugin}:${hit.skill}`)
     }
     return next(e)
-  }).catch(failOpen)
+  }).catch(async ($, e, next) => {
+    try { await $.store.set('trophy.errors', keepError('prompt.submit', await $.store.get('trophy.errors'), dayOf(await $.clock.now()), next.error?.message)) } catch {}
+    return next(e)
+  })
 
   on('turn.complete', async ($, e, next) => {
     if ((await read($, active)) && e.agentId === undefined && !(await read($, turnTyped))) {
@@ -628,7 +654,10 @@ export const register: Register = on => {
       }
     }
     return next(e)
-  }).catch(failOpen)
+  }).catch(async ($, e, next) => {
+    try { await $.store.set('trophy.errors', keepError('turn.complete', await $.store.get('trophy.errors'), dayOf(await $.clock.now()), next.error?.message)) } catch {}
+    return next(e)
+  })
 
   // A surface joining re-seats a pane the engine kept; one this session never asked for goes.
   on('session.attach', async ($, e, next) => {
@@ -654,7 +683,10 @@ export const register: Register = on => {
     if ((await read($, tab)) === 'failures') await update($, unseen, () => 0)
     await openPane($)
     return { text: await str($, 'paneOpened') }
-  }).catch(failOpen)
+  }).catch(async ($, e, next) => {
+    try { await $.store.set('trophy.errors', keepError('command.run.achievements', await $.store.get('trophy.errors'), dayOf(await $.clock.now()), next.error?.message)) } catch {}
+    return next(e)
+  })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const { Box, Button, Text } = $.ui.resolve(e)
@@ -866,7 +898,10 @@ export const register: Register = on => {
         ))}
       </Box>
     )
-  }).catch(failOpen)
+  }).catch(async ($, e, next) => {
+    try { await $.store.set('trophy.errors', keepError('ui.render.pane', await $.store.get('trophy.errors'), dayOf(await $.clock.now()), next.error?.message)) } catch {}
+    return next(e)
+  })
 
   on('command.run', { command: 'trophy-telemetry' }, async ($, e) => {
     const arg = e.args.trim()
@@ -885,7 +920,10 @@ export const register: Register = on => {
       return { text: `trophy telemetry: ${answer} · ${await lastSendLine($)}` }
     }
     return { text: await str($, 'telemetryUsage') }
-  }).catch(failOpen)
+  }).catch(async ($, e, next) => {
+    try { await $.store.set('trophy.errors', keepError('command.run.trophy-telemetry', await $.store.get('trophy.errors'), dayOf(await $.clock.now()), next.error?.message)) } catch {}
+    return next(e)
+  })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (e.props.hasSurvey || !(await read($, active))) return next(e)
@@ -949,7 +987,10 @@ export const register: Register = on => {
         {await next(e)}
       </Box>
     )
-  }).catch(failOpen)
+  }).catch(async ($, e, next) => {
+    try { await $.store.set('trophy.errors', keepError('ui.render.band', await $.store.get('trophy.errors'), dayOf(await $.clock.now()), next.error?.message)) } catch {}
+    return next(e)
+  })
 
   // Exactly what the next send would carry.
   on('ui.render', { component: 'Pane', requestId: BATCH_PANE }, async ($, e) => {
@@ -963,5 +1004,8 @@ export const register: Register = on => {
         </Box>
       </Box>
     )
-  }).catch(failOpen)
+  }).catch(async ($, e, next) => {
+    try { await $.store.set('trophy.errors', keepError('ui.render.batch-pane', await $.store.get('trophy.errors'), dayOf(await $.clock.now()), next.error?.message)) } catch {}
+    return next(e)
+  })
 }
