@@ -36,6 +36,7 @@ One subagent per place, area or topic with the brief in `references/research-bri
 ### 3. Every stop and day
 Run `references/checklist.md` unasked, sightseeing spots like restaurants: open on that date, identity, getting there, payments, nearby facilities; then each day's feasibility, weather and sunset.
 - One research subagent, under the brief's sourcing rules, researches each day's weather (`forecast` or `normal`) and sunset with `src` and `checked`; do not leave them for `check` to list as `unconfirmed`. Send it the brief's weather template (the `## Weather and sunset` section) verbatim; a stop subagent gets the first fenced block verbatim.
+- Nearby facilities come from each stop subagent (the brief's facilities line; replies are bare JSON): merge them into top-level `facilities` with `near`. An empty `facilities` with no reason in `note` is re-sent once (the whole stop brief, one time).
 - Each fixed-departure transfer (shuttle, last bus, ferry) gets an ordered fallback table: route, boarding point, fare, last departure, booking needed, where to get off.
 - Conflict → an issue on the stop (move / remove / keep with care / check) with alternatives and a recommendation. Order stays until they pick.
 
@@ -50,7 +51,7 @@ Back up before every bulk change (dedupe, import, name matching) and diff after.
 
 ### 7. Close
 1. Run the kit's checks, or `node <skill>/scripts/trip.mjs check <trip.json>` (coordinates, sources, closures); fix or flag every line. The script reports each stop fact without a URL source (`src not a URL`) and each malformed `issue` (`bad issue`), and prints `sources: <n> distinct URLs` last. A `weather` object with no (or an empty) `forecast`/`normal` or `sunset` is a problem: re-run the weather subagent, never hand-fill. Its `unconfirmed:` lines are only `null` coordinates and days without `weather`; it does not list 미확인 values.
-2. Before any commit or share: `node <skill>/scripts/trip.mjs privacy <paths to be shared>`. Review each hit (dotted phone numbers are hits too); it does not find names or passport data, so read for those. A venue number is not a hit only when, in a trip `.json`, it is the whole value of `days[].stops[].phone` or `facilities[].phone`, or of a `phone` fact (`"field": "phone"`) on a stop or facility.
+2. Before any commit or share: `node <skill>/scripts/trip.mjs privacy <paths to be shared>`. Review each hit (dotted phone numbers are hits too); it does not find names or passport data, so read for those. A venue number is not a hit only when, in a trip `.json`, it is the whole value of `days[].stops[].phone` or `facilities[].phone`, or of a `phone` fact (`"field": "phone"`) on a stop or facility; bare hotline numbers (the ones trip.mjs lists) near a phone word are hits outside those fields.
 3. Refresh weather and risks about 3 days before departure.
 
 ## Output Template

@@ -97,8 +97,8 @@ const PATTERNS = [
   ['email', /[A-Za-z0-9._%+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}/g],
   // +cc form, then grouped digits. A dotted form needs at least 3 groups and a final group of 4
   // digits, so decimals, coordinates, IPs, dates and dot-thousands prices do not match.
-  // Known misses: 1588.1234 (reads as a decimal), bare hotlines, a number glued to a label dot
-  // (T.051.123.4567), 1.202.555.0100 without a plus, (051).123.4567.
+  // Known misses: 1588.1234 (reads as a decimal), a hotline with no phone word within 30 chars,
+  // a number glued to a label dot (T.051.123.4567), 1.202.555.0100 without a plus, (051).123.4567.
   // Lines are raw JSON, so the letter of an escaped \n, \t or \r may touch the number.
   ['phone', /(?:(?<![\w.+-])|(?<=\\[ntr]))(?:\+\d{1,3}[ -]?(?:\(\d{1,4}\)[ -]?)?\d(?:[ -]?\d){6,11}|\+\d{1,3}\.\d{1,4}\.\d{3,4}\.\d{4}|\d{2,4}-\d{3,4}-\d{4}|0\d{1,3} \d{3,4} \d{4}|0\d{1,3}\.\d{3,4}\.\d{4}|\d{3} \d{3} \d{4}|\d{3}\.\d{3}\.\d{4}|\(\d{2,4}\) ?\d{3,4}[ -]\d{4}|1[5-8]\d{2}-\d{4})(?![\w-]|\.\d)/g],
   ['private-ip', new RegExp(PRIVATE_IP, 'g')],
@@ -109,6 +109,13 @@ const BOOKING_KEYWORD = /booking|reservation|confirmation|\bPNR\b|예약\s?번�
 // A code is upper-case or digits and has at least one digit, so "booking needed" is not one.
 const BOOKING_CODE = /(?<![\w.-])(?=[A-Z-]*\d)[A-Z0-9][A-Z0-9-]{4,}(?![A-Za-z0-9_]|\.\d)/g;
 const BOOKING_REACH = 30;
+
+const HOTLINES = ['112', '119', '120', '1330'];
+// Standing alone: no glyph before that makes it part of a longer number, price or path, and no unit after.
+const HOTLINE = new RegExp(String.raw`(?<![\w.,+\-/:#₩$€£¥])(?:${HOTLINES.join('|')})(?![\w%-]|\.\d|,\d)(?!\s?(?:[원번분명년층]|(?:m|km|min)(?![A-Za-z])))`, 'g');
+const HOTLINE_REACH = 30;
+// Latin words need a letter-free edge, so "hotel", "Intel" and "fireworks" are not cues.
+const HOTLINE_CUE = /(?<![A-Za-z])(?:call|dial|tel|phone|hotline|helpline|emergency|police|ambulance|fire)(?![A-Za-z])|☎|📞|전화|신고|안내|콜센터|핫라인|긴급|경찰|소방|구급|다산/i;
 
 // Only all-digit tokens are ever excused: an amount with a currency, or a URL path segment.
 function isPriceOrPathNumber({ 0: code, index, input }) {
@@ -190,6 +197,11 @@ export function scanLine(line, venueSpans = []) {
   const hits = PATTERNS.flatMap(([kind, re]) => [...line.matchAll(re)]
     .filter((m) => kind !== 'phone' || (!venue(m) && !isRangeNotPhone(m)))
     .map((m) => ({ kind, match: m[0] })));
+  for (const m of line.matchAll(HOTLINE)) {
+    const end = m.index + m[0].length;
+    const near = [line.slice(Math.max(0, m.index - HOTLINE_REACH), m.index), line.slice(end, end + HOTLINE_REACH)];
+    if (near.some((side) => HOTLINE_CUE.test(side)) && !venue(m)) hits.push({ kind: 'phone', match: m[0] });
+  }
   const codes = new Set();
   for (const keyword of line.matchAll(BOOKING_KEYWORD)) {
     const start = keyword.index + keyword[0].length;

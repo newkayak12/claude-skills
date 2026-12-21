@@ -864,3 +864,113 @@ test('the research brief allows a phone number only in phone', () => {
   assert.ok(first, 'no fenced block');
   assert.ok(first.includes(sentence), 'phone-only rule is not inside the first fenced block');
 });
+
+// Hotline numbers are joined at runtime so this file stays privacy-clean.
+const hot = (n) => [n.slice(0, 2), n.slice(2)].join('');
+const [h112, h119, h120, h1330] = ['112', '119', '120', '1330'].map(hot);
+
+test('privacy: a bare hotline next to a phone word is a hit', () => {
+  for (const [line, number] of [
+    [`관광통역안내 ${h1330}`, h1330],
+    [`call ${h1330} for interpretation`, h1330],
+    [`긴급 ${h112}`, h112],
+    [`다산콜센터 ${h120}`, h120],
+    [`fire/ambulance ${h119}`, h119],
+    [`${h1330} (Korea Travel Hotline)`, h1330],
+    [`"phone": "${h112}"`, h112],
+    [`Dial ${h1330} multilingual line`, h1330],
+    [`call ${h120} minutes`, h120],
+    [`전화 ${h112}.`, h112],
+  ]) {
+    assert.deepEqual(kinds(line), [`phone: ${number}`], line);
+  }
+});
+
+test('privacy: a hotline-looking number without a cue, or with a unit or price shape, is not a hit', () => {
+  for (const line of [
+    'ticket 1,330원', `${h1330}원`, `call ${h120}m walk`, `전화 ${h112}번 버스`, `bus ${h120} stop`,
+    'open 11:20', 'room 1120', `https://example.com/${h112}/info next to call`, '2026-01-12',
+    `37.${h112}, 127.${h120}`, `안내 ${h120}km`, `call ${h120} min`, `hotel ${h120}`, `Intel ${h119}`,
+    `fireworks ${h112}`, `call #${h112}`, `call ${h112}%`,
+    // The 10 cue-carrying negatives: each has a phone cue, so only the standing-alone filter rejects it.
+    `call ${h1330[0]},${h1330.slice(1)}원`, `전화 ${h1330}원`, `전화 ${h112}번 버스`, `안내 ${h120}m`,
+    `안내 ${h120} km`, `안내 ${hot('1120')}`, `tel ${hot('1120').slice(0, 2)}:${hot('1120').slice(2)}`,
+    `phone 37.${h112}, 127.${h120}`, `긴급 2026-01-12`, `call https://x.test/${h112}/`,
+    `전화 ${h112}.5`, `call 10:${h120}`, `call ${h112},500`,
+  ]) {
+    assert.deepEqual(kinds(line), [], line);
+  }
+});
+
+test('privacy: a hotline as the whole value of a venue phone is excused, elsewhere it is a hit', () => {
+  const t = venueTrip();
+  t.days[0].stops[0].phone = h1330;
+  t.facilities[0].phone = h1330;
+  assert.equal(privacy(JSON.stringify(t)).status, 0);
+  const facts = factTrip(phoneFact(h1330), phoneFact(h1330));
+  assert.equal(privacy(JSON.stringify(facts)).status, 0);
+  for (const add of [
+    (x) => { x.days[0].stops[0].note = `관광안내 ${h1330}`; },
+    (x) => { x.days[0].stops[0].move = { phone: h1330 }; },
+  ]) {
+    const x = venueTrip();
+    x.days[0].stops[0].phone = h1330;
+    add(x);
+    const r = privacy(JSON.stringify(x));
+    assert.equal(r.status, 1, String(add));
+    assert.equal(r.stdout, `${r.path}:1: phone: ${h1330}\n`);
+  }
+});
+
+test('privacy: a hotline on a facility nested under a stop is a hit', () => {
+  const t = venueTrip();
+  t.days[0].stops[0].facilities = [{ id: 'info', phone: h1330 }];
+  const r = privacy(JSON.stringify(t));
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.equal(r.stdout, `${r.path}:1: phone: ${h1330}\n`);
+});
+
+const SKILL_DIR = join(dirname(CLI), '..');
+const briefBlock = () => {
+  const text = readFileSync(join(SKILL_DIR, 'references', 'research-brief.md'), 'utf8');
+  const m = text.match(/^```\n([\s\S]*?)\n```/m);
+  assert.ok(m, 'no first fenced block');
+  return m[1];
+};
+const templateFacility = () => {
+  const m = briefBlock().match(/"facilities": \[ (\{.*?\}) \]/);
+  assert.ok(m, 'no facilities template');
+  return JSON.parse(m[1]);
+};
+
+test('brief: the stop brief asks for facilities and prefixes their ids with the stop id', () => {
+  const block = briefBlock();
+  const bullet = block.split('\n').find((l) => l.startsWith('- facilities within'));
+  assert.ok(bullet, 'no Find bullet');
+  assert.match(bullet, /toilet/);
+  assert.match(bullet, /convenience store/);
+  assert.match(block, /<stop-id>-toilet/);
+  assert.match(block, /Return bare JSON: no code fence, no text before or after\./);
+});
+
+test('brief: the template facility has exactly the expected keys', () => {
+  assert.deepEqual(Object.keys(templateFacility()),
+    ['id', 'kind', 'name', 'phone', 'walk_min', 'lat', 'lng', 'src', 'checked']);
+});
+
+test('privacy: the skill folder itself has no hit', () => {
+  const r = run(['privacy', SKILL_DIR]);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+});
+
+test('a trip with the template facility at top level passes check and privacy', () => {
+  const t = venueTrip();
+  t.facilities = [{
+    ...templateFacility(), id: 'museum-toilet', kind: 'toilet', name: 'Fake Toilet', phone: h1330,
+    walk_min: 3, lat: 1.5, lng: 2.5, src: 'https://example.com/toilet', checked: '2026-12-01', near: 'museum',
+  }];
+  const path = file(JSON.stringify(t), `h${++n}.json`);
+  const c = run(['check', path]);
+  assert.equal(c.status, 0, c.stdout + c.stderr);
+  assert.equal(run(['privacy', path]).status, 0);
+});

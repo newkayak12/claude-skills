@@ -8,6 +8,7 @@ Find, official sources first (operator site, city/tourism board, transit operato
 - identity: official name (local script), address, phone — confirm the address belongs to this place
 - how to get there from <previous stop>: mode, line, fare (per person or per group, currency), last departure
 - on-site payments, cash only?, reservation needed?
+- facilities within about 10 minutes' walk of the place: a public toilet and a convenience store at least; pharmacy and ATM (foreign cards) when there are any. Walk minutes = distance × 1.3 ÷ 80 m/min, tagged [추정] unless a map gives it. When one map source fails, try another (OpenStreetMap node/Nominatim pages, other map sites) before giving up. An empty `facilities` is allowed only when every source tried failed, and then `note` names the sources tried.
 - risks on that date (weather, closures, crowds) and 1-2 alternatives nearby if it may fail
 Rules:
 - Tag every value [확인] (official, dated), [미확인] (found, not confirmed), [추정] (estimated, say how).
@@ -15,7 +16,8 @@ Rules:
 - Unknown coordinates: write `lat` and `lng` as `null` explicitly; never omit them.
 - One value per field (`phone` is one number and nothing else).
 - A phone number appears nowhere in the result except the `phone` field, and only the venue's own: never in `note`, `alts`, `move`, `issue.text` or a non-`phone` fact.
-- A neighbour or trip-wide number (tourism office, 1330, emergency, mall, an alternative's number) goes in its own object `{ "id", "kind", "name", "phone", "facts" }` in the top-level `facilities` array, or is left out.
+- A neighbour or trip-wide number (tourism office, travel hotline, emergency number, mall, an alternative's number) goes on its own object, the same shape as the template's facility, in the `facilities` array, or is left out. `phone` is empty unless it is that facility's own number.
+- Each facility `id` starts with this stop's `id` and a hyphen, e.g. `<stop-id>-toilet`; a second of the same kind is `<stop-id>-toilet-2`.
 - Times (`hours`, `last`) are HH:MM, e.g. `10:00-18:00`. Fares are one amount or use a thousands separator (`1,500원`), never a bare digit range without separators.
 - Return bare JSON: no code fence, no text before or after.
 - `closed_days` values are Mon Tue Wed Thu Fri Sat Sun only, no full or local names.
@@ -32,7 +34,7 @@ Return exactly this JSON, nothing else:
   "alts": [ { "id": "", "why": "" } ],
   "note": "",
   "facts": [ { "field": "", "value": "", "tag": "확인|미확인|추정", "src": "", "checked": "YYYY-MM-DD" } ],
-  "facilities": [ { "id": "", "kind": "", "name": "", "phone": "", "facts": [] } ],
+  "facilities": [ { "id": "", "kind": "toilet|convenience|pharmacy|atm|clinic|police|other", "name": "", "phone": "", "walk_min": null, "lat": null, "lng": null, "src": "", "checked": "YYYY-MM-DD" } ],
   "confidence": "high|mid|low" }
 ```
 
@@ -86,4 +88,4 @@ The trip data shape. `scripts/trip.mjs check` reads the stops and each day's `we
 - `closed_dates`: array of `YYYY-MM-DD`. Both closure arrays may be omitted.
 - `facts`: on every stop, at least one with a `checked` date; `check` reports each stop fact whose `src` is not an `http://` or `https://` URL.
 - `issue` on a stop: absent, `null` or `{ level, verdict, text }` as in the brief, never a string; `check` reports any other shape.
-- `facilities` is optional; `check` does not check it (kept; its `src` URLs are still counted).
+- `facilities` is optional; `check` does not check it (kept; its `src` URLs are still counted). A stop reply's `facilities` merge here by `id` (unique: each starts with the stop's `id`), each given `near` (the stop's `id`); none stay under a stop, where a phone is a privacy hit.
