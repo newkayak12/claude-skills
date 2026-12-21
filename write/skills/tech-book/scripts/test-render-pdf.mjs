@@ -463,3 +463,32 @@ test('[확인 필요] in a final/fig-*.json IR → code 3 naming fig-2-1.json ×
   assert.match(r.msg, /unverified in final\/: fig-2-1\.json ×1/);
   assert.doesNotMatch(r.msg, /fig-1-1\.json/);
 });
+
+import { pipelineLeaks } from './render-pdf.mjs';
+
+test('pipelineLeaks flags artifacts/, rebuild-end-state.sh, relative tmp/, any <slug>-chNN-<role>-rK lab id; not /tmp/x, prose, footnote ids, reader containers', () => {
+  const names = (s) => pipelineLeaks(s).map(([p]) => p);
+  assert.deepEqual(pipelineLeaks('cp artifacts/ch01/out.sql .'), [['artifacts/', 1]]);
+  assert.deepEqual(names('bash rebuild-end-state.sh'), ['rebuild-end-state.sh']);
+  assert.deepEqual(names('`tmp/v7-mysql`'), ['tmp/']);
+  assert.deepEqual(names('cd tmp/books/x'), ['tmp/']);
+  assert.deepEqual(names('v7-mysql-ch01-fact-r1'), ['lab id']);
+  assert.deepEqual(names('cd $HOME/x-ch03-reader-r2/'), ['lab id']);
+  assert.deepEqual(names('v7-mysql-ch01-me-r0'), ['lab id'], 'role-agnostic: an unlisted role is still a lab id');
+  assert.deepEqual(names('x-ch02-6b-r3 and x-ch02-closure'), ['lab id']);
+  for (const ok of ['/tmp/x', 'cd /tmp/x', 'see ch01 in chapter 1', 'an artifact is made', 'text[^refman-ch08-locks]', 'docker exec shop-ch03-db psql', '# 1장\n\nclean text']) {
+    assert.deepEqual(pipelineLeaks(ok), [], ok);
+  }
+});
+
+test('a pipeline leak in a code block of 02.md → code 3 (1 without a browser) naming file + pattern, book.html written; clean fixture says no leak', () => {
+  const clean = render(fixture());
+  assert.doesNotMatch(clean.msg, /leak/);
+  const dir = fixture();
+  writeFileSync(join(dir, 'final', '02.md'), CH2 + '\n```sh\nbash artifacts/rebuild-end-state.sh\ncd $HOME/v7-mysql-ch01-me-r0/\n```\n');
+  const r = render(dir);
+  assert.equal(r.code, findBrowser() ? 3 : 1, r.msg);
+  assert.match(r.msg, /pipeline leak in final\/: 02\.md: artifacts\/ ×1, 02\.md: rebuild-end-state\.sh ×1, 02\.md: lab id ×1/);
+  assert.doesNotMatch(r.msg, /01\.md: /);
+  assert.ok(existsSync(join(dir, 'book.html')));
+});

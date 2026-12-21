@@ -43,7 +43,7 @@ the closing status recounts to the files on disk.
 # Tech Book
 
 Writes a book as files under `tmp/books/<slug>/`, ending in `book.pdf`; outside this repo, if `tmp/` isn't gitignored,
-tell the user before writing. Resume stages 0–2 from the highest on disk, a chapter from its latest file, a check or
+tell the user before writing. A book dir the user names replaces `tmp/books/<slug>/` everywhere (stage 3 paths, stage 7 command, Output Template). Resume stages 0–2 from the highest on disk, a chapter from its latest file, a check or
 stage-6 step only if its file lacks `counts:` (tear down its labs by name; same pinned inputs).
 
 **Not for:** a single document, design doc, or blog post (`write:prd`, `write:adr`, `write:plans`); reviewing existing text
@@ -75,7 +75,7 @@ stage-6 step only if its file lacks `counts:` (tear down its labs by name; same 
    never in body sentences or captions (house-style).
    Every `###` concept gets a figure slot, ≥ 1 per 3 pages: an own-line image + one-line `그림 N-M` caption. A slot judged
    a table becomes a table in the `표 N-M` sequence, later `그림` numbers renumbered (house-style).
-4. **review/NN-rK.md.** Four concurrent checks, never by the drafter, each to `review/NN-rK-<check>.md`, merged per
+4. **review/NN-rK.md.** Four checks and the blind readers of a round run in parallel (the runner is the one coordinating session that spawns and merges), never by the drafter, each to `review/NN-rK-<check>.md`, merged per
    house-style "Review file". Fact: official docs (or user sources) first, cited by URL in the review file, SME skill second — an
    SME-vs-docs conflict is 🔴, docs win; unreachable → web.archive.org copy (URL + capture date), else `[확인 필요]`; labs by
    the printed method from N-1's `rebuild-end-state.sh` in an empty dir (`references/lab-recipe.md`), printed ≠ observed
@@ -83,17 +83,17 @@ stage-6 step only if its file lacks `counts:` (tear down its labs by name; same 
    version page, not current/latest), URL in the review file — e.g. MySQL 8.4 `innodb_adaptive_hash_index` default is OFF.
    `cognition:epistemic-reasoner`: analogies, absolute claims, 'why this number' explanations. It also asks whether each experiment is discriminating (it would print something else were the claim false). `write:writer-verification` review mode,
    genre `doc`, its passes inline in the one check agent (required book structure is not a [shape] finding), plus a referent pass: each 표/그림/코드 number points at that actual thing. The same pass applies house-style's style list. `write:prd`'s `agents/reader-agent.md` (repo: `write/skills/prd/agents/reader-agent.md`; installed: `<write plugin>/skills/prd/agents/reader-agent.md`), blind (1..N-1 by grep, N cut before `풀이와 정리`): each learning goal at
-   its highest claimed level, at most 5 tests per round picked by a separate test picker (house-style), taught, exercised, assessed; each teaching element present, and every concept its toc `exit:` needs (learning-design). The main
-   session (stage-4 runner) spawns the blind transfer sub-agents; each writes its answer to `review/NN-rK-reader-answers/Tn.md`, which the reader-check writer reads; it starts only after every blind reader has reported complete (house-style); a
+   its highest claimed level, at most 5 tests per round picked by a separate test picker (house-style), taught, exercised, assessed; each teaching element present, and every concept its toc `exit:` needs (learning-design). The
+   runner spawns the blind transfer sub-agents; each writes its answer to `review/NN-rK-reader-answers/Tn.md`, which the reader-check writer reads; only that writer waits, until every blind reader has reported complete (house-style); a
    sub-agent without the Skill tool follows the mandate above. Each check file pins N-1 by
    path + sha256; N's stopping round (zero or cap) counts only when pinned to `final/N-1.md` (learning-design). Chapter 1: `N-1: none (chapter 1)`.
    Cut, finding ids, reader-test carry, merge tie-break, process findings, routing back to fact: house-style "Review file".
 5. **Revise draft/NN.md.** A fresh reviser closes every 🔴🟡, text first, then changed labs in one script, replacing
    before adding (≤ 15% growth per round, required elements exempt; house-style); the round-3 reviser closes by cutting. Back to 4; from round 2 only
    the checks that flagged 🔴🟡 re-run (🟢-only: no), except the reader check: it re-runs the tests whose region the cut diff touched, others carry with a one-line reason (house-style); reading the diff, but a lab, code, or output change re-runs the fact
-   check's whole lab chain. Round 3 is the last full review round. After the round-3 reviser's cut, only if the round-3 review findings are still open, one closure pass applies
-   one-sentence fixes or cuts (each known-false sentence fixed or cut), re-checked by a fresh agent in
-   `review/NN-closure.md` (with no closure pass, it re-checks the round-3 reviser's hunks; house-style) — not a 4th round; open items go to `status-NN.md` `## 남은 항목`, never final/.
+   check's whole lab chain. Round 3 is the last full review round. Round 3 with 0 distinct 🔴🟡 stops there: no reviser, no closure file. Otherwise after the round-3 reviser's cut a fresh agent always re-checks in
+   `review/NN-closure.md`, covering every round-3 reviser hunk; if round-3 findings are still open after that cut, a closure pass first applies
+   one-sentence fixes or cuts (each known-false sentence fixed or cut) and its hunks are covered in the same file; 0 open → `없음` + counts line (house-style) — not a 4th round; open items go to `status-NN.md` `## 남은 항목`, never final/.
    `- ✔` lines are not counted in `counts:`; rebuild scripts run twice means two runs (learning-design). Growth counted in characters,
    what a lab change is, closure re-check scope, resume from a missing resolution: house-style "Review file".
 6. **final/NN.md.** 6a per chapter: house-style copyedit (the editor takes the register from brief.md; roles, which 🟡 the editor fixes, meaning hunks: house-style "Review file"), one `write:writer-verification` pass not by the editor,
@@ -101,12 +101,12 @@ stage-6 step only if its file lacks `counts:` (tear down its labs by name; same 
    `status-NN.md` `## 남은 항목` and its sentence is cut or rewritten from a source (a version goes to the 실습 환경 box with a
    footnote, or is dropped; captions stay one line, with only `코드 N-M의 관찰 결과` as marker; a block not run here keeps its caption '이 환경에서 실행하지 않음');
    an agent that neither drafted nor edited re-checks the draft→final diff, every `fig-N-M.json` IR and image alt included, itself classing hunks form or meaning
-   (answer key, sources = meaning; a 🟡 the re-checker raises on a meaning hunk, or a rejected non-🔴 fix of one, goes to a new editor agent (fresh: not the 6a editor, a drafter or the re-checker), re-checked by another fresh agent; rejected again → `status-NN.md` `## 남은 항목` and a new editor agent restores the draft sentence; the runner never reverts or edits directly). A 6a 🔴 is always fixed by the editor and
+   (answer key, sources = meaning; route every 🟡 by house-style "Stage 6a roles"; the runner never reverts or edits directly). A 6a 🔴 is always fixed by the editor and
    re-checked in that diff, never deferred or parked in status: a rejected 🔴 fix is cut or replaced, not reverted to the false sentence; a known-false 🟡 likewise; the writer-verification pass's other 🟡 → `status-NN.md` (house-style "Review file"). At the end of 6a the status file records `docker ps -a --filter name=<slug>-` = 0. 6b, after every final: merge deltas, then the
    book-wide learning pass (`references/learning-design.md`), every `rebuild-end-state.sh` replayed in order.
 7. **book.pdf.** `node scripts/render-pdf.mjs tmp/books/<slug>` — toc.md order, NanumGothic fonts of `assets/fonts/`
    (page, type, figures: `references/house-style.md`); a contents page lists chapters and N.M sections. Exit 1: no browser (`book.html` kept) — ask for `CHROME=<path>`.
-   Exit 3 (code 3): PDF written but a chapter or image is missing, an image is not on its own line, a footnote ref has no definition or a definition is unreferenced, or a `[확인 필요]` is left in final/ — report them; a partial
+   Exit 3 (code 3): PDF written but a chapter or image is missing, an image is not on its own line, a footnote ref has no definition or a definition is unreferenced, a `[확인 필요]` is left in final/, or a chapter leaks the pipeline (`artifacts/`, `rebuild-end-state.sh`, a relative `tmp/`, a lab id `<slug>-chNN-<role>`; code blocks too) — report them; a partial
    book, never done. Never swap in another font: the page is set to Nanum metrics, and only these ship licensed.
 
 Done: render exit 0, then `completion:verification-before-completion` with an isolated verifier against the Goal line

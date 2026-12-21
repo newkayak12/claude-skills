@@ -7,7 +7,8 @@
 // Exit 0 → book.pdf written · 1 → no browser / print failed (book.html kept) · 2 → usage or no chapters
 //      · 3 → book.pdf written but partial: a toc chapter has no final/ file, a referenced image is missing,
 //        an image is not on its own line (it prints as a link), a chapter or a diagram IR `final/fig-*.json` still contains `[확인 필요`,
-//        a footnote ref `[^id]` has no `[^id]:` definition, or a footnote definition is never referenced.
+//        a footnote ref `[^id]` has no `[^id]:` definition, a footnote definition is never referenced, or a chapter
+//        leaks the pipeline (`artifacts/`, `rebuild-end-state.sh`, a relative `tmp/`, a lab/run id `<slug>-chNN-<role>-rK`; code blocks included).
 // Footnotes: `[^id]` prints as a numbered mark (first-reference order per chapter); the chapter's notes print
 // as one numbered list at its end (Chrome print has no page-bottom footnotes).
 // CHROME=<path> uses that browser only (no search).
@@ -328,6 +329,17 @@ export function findBrowser(env = process.env) {
   return null;
 }
 
+// pipelineLeaks(md) → [[pattern, count], …]: build-pipeline names that must never reach a reader (code blocks included).
+// A lab/run id is `<slug>-chNN-<anything>-rK` (any role), or `<slug>-chNN-<known role>` without a run number; a footnote id
+// like `refman-ch08-locks` or a reader container `shop-ch03-db` has neither, so it is not flagged. Absolute `/tmp/…` is a reader path.
+const LEAKS = [
+  ['artifacts/', /(?<![A-Za-z0-9_-])artifacts\//g],
+  ['rebuild-end-state.sh', /rebuild-end-state\.sh/g],
+  ['tmp/', /(?<![\w/])tmp\//g],
+  ['lab id', /(?<![A-Za-z0-9])[a-z0-9]+(?:-[a-z0-9]+)*-ch\d{2}-(?:(?:fact|reader|reviser|closure|6b)(?![a-z0-9])|[a-z0-9]+(?:-[a-z0-9]+)*?-r\d+(?![a-z0-9]))/g],
+];
+export const pipelineLeaks = (md) => LEAKS.map(([name, re]) => [name, (md.match(re) || []).length]).filter(([, n]) => n > 0);
+
 export function render(bookDir, env = process.env) {
   const dir = resolve(bookDir);
   const { files, missing } = chapterFiles(dir);
@@ -353,7 +365,9 @@ export function render(bookDir, env = process.env) {
         (unused.length ? `\nfootnote definition never referenced in ${f}: ${unused.join(', ')}` : '');
     })
     .join('');
+  const leaks = files.flatMap((f, k) => pipelineLeaks(mds[k]).map(([p, n]) => `${basename(f)}: ${p} ×${n}`));
   const warn = fnWarn +
+    (leaks.length ? `\npipeline leak in final/: ${leaks.join(', ')} (the build pipeline's paths and lab ids are not reader text; the appendix holds reader commands only)` : '') +
     (unverified.length ? `\nunverified in final/: ${unverified.map(([f, n]) => `${f} ×${n}`).join(', ')} (each [확인 필요] must be resolved or moved to status-NN.md)` : '') +
     (missing.length ? `\nmissing final/ for chapters: ${missing.join(', ')}` : '') +
     (missingImages.length ? `\nmissing images: ${missingImages.join(', ')}` : '') +
