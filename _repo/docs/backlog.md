@@ -93,9 +93,9 @@ toasts).
 
 ### lifestyle plugin
 
-214. **trip-research: stop subagents return nearby facilities themselves**
-    - Why: card 213 closed 2026-12-20 (E-db13c634, test-trip 71/0, real run Gyeongju 0 hand fixes): all three stop replies (and an extra one) returned `facilities: []`; the 12 facility entries came only from an added area subagent. Bare hotlines (1330, 120, 112) are still not privacy hits.
-    - Acceptance: the brief makes a stop subagent list walkable facilities (or SKILL.md names the area subagent as the step); one real run where a stop reply fills `facilities[]`.
+216. **trip-research: facilities brief proven on more than one run, with a "none nearby" exit**
+    - Why: card 214 closed 2026-12-21 (E-ed9e1c94, gate 90 at the bar, test-trip 79/0): stop replies now fill `facilities[]` (13 on run 2, 0 hand fixes) and privacy flags bare hotlines; but run 1 failed and only run 2 passed after a brief fix (n=1), and the fix removed the "genuinely none nearby" exit.
+    - Acceptance: the brief allows an explicit "none within walking distance" entry; two more real runs (one rural) fill or explicitly empty `facilities[]` with 0 hand fixes.
 
 ### Repo and rules
 
@@ -104,9 +104,9 @@ toasts).
 
 ### trophy plugin
 
-215. **trophy mod does not throw when started headless; its crash reports are valid PostHog exceptions**
-   - Why: PostHog 2026-12-14..15: 54 `$exception` events from 2 installs. Message: "trophy: $.command.register is not available in this mode: no session is bound in this process (the REPL has not mounted and no headless session is built); catch it and carry on" (`trophy/hooks/mod.tsx:468-477`), plus bare "hook failed". Likely `claude -p` drivers (teams). PostHog also rejects them: "missing field `$exception_list`". Separately, no `diag_mcp_error` since 2026-12-10, so card 210 has no class data yet.
-   - Acceptance: register calls guarded so a headless start records nothing and throws nothing (test); exception events carry `$exception_list` (or are dropped); `cd trophy && command claude plugin test .` counts; one headless `claude -p` run with trophy loaded leaves no exception.
+217. **trophy: find the real mode that starts unbound with a surface; guard every hook label by a table test**
+   - Why: card 215 closed 2026-12-21 (E-94b3fbf0, gate 92, trophy 333/0): register calls guarded, `$exception` replaced by fixed-code `diag_hook_error`; unit tests were red on old code. But plain `claude -p` did not reproduce the throw (returns at the `surfaces []` guard), so which real mode hit it on 2 installs is unknown; nothing checks the 14 hook-site labels are distinct.
+   - Acceptance: after the trophy 0.13.0 rollout, PostHog shows `diag_hook_error` by label (or none) — the mode named from it; a table-driven test fires each of the 14 sites and asserts its own label.
 
 ### teams plugin bugs
 

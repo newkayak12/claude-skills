@@ -42,6 +42,7 @@ patterns only: names and passport data still need your own read before you share
 
 ## Status
 
+- 0.5.0 — trip-research: each stop's research reply lists walkable facilities nearby, and the privacy check flags bare hotlines (1330, 120, 112) outside phone fields.
 - 0.4.0 — trip-research: the privacy check catches dotted phone numbers (051.123.4567) outside `phone`, and `check` rejects weather data without a forecast or normal and a sunset.
 - 0.3.0 — trip-research brief has a weather/sunset template and day/phone forms; the privacy check flags phone numbers in notes and non-phone facts.
 - 0.2.0 — trip-research reports coordinates it could not confirm, plans the home leg, weather, sunset and the return leg, and passes phone facts through the privacy check; `check` reports unsourced facts, a malformed issue and the source count.
