@@ -8,6 +8,7 @@ version) come from `brief.md`, never from this file.
 - Lab dir `$HOME/<slug>-chNN-<role>-rK/` (role: fact, reader, reviser, closure, 6b) — not `/tmp`: snap docker cannot
   mount it; when the book dir is not under `/tmp`, `<book dir>/labs/<slug>-chNN-<role>-rK/` works. Tear down by the same exact path. `export COMPOSE_PROJECT_NAME=<slug>-chNN-<role>-rK` (lowercase letters, digits, `-`); every container,
   volume, and network carries that name.
+- Every lab script runs `trap … EXIT` that removes its own containers, volumes and networks by exact name; every name starts with the `<slug>-chNN-` prefix. At the end, `docker ps -a --filter name=<slug>-` lists 0.
 - No host port publish (`-p N:N`, `--publish`, `ports:`); connect through `docker exec` / `docker compose exec`. Two
   runners on one fixed port collided.
 - Labs without containers keep the same dir, naming, and exact-name teardown for every process and file they create.
@@ -17,6 +18,7 @@ version) come from `brief.md`, never from this file.
 - Run each block by the method the text gives the reader — interactive or piped, as printed — and say which. Record
   command, exit code, and observed output beside the printed output; printed ≠ observed is 🔴. Body statements are run by
   the method printed in `## 부록: 실습 준비`; shell wrappers (`docker exec … mysql -e`) live there only, never in the body.
+- Helper scripts and labs never drop an output column the final task needs (e.g. `possible_keys`). A schema filter (`WHERE table_schema = …`) is required on every `information_schema` / `performance_schema` / system-table query.
 - Any lab, code, or output change → re-run the whole chain in one script from the rebuild script, not only the changed
   block.
 - Teardown only by exact name: `docker compose -p <name> down -v`, `docker rm -fv <name>`, `rm -rf $HOME/<name>/`.

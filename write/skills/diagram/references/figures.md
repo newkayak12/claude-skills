@@ -267,6 +267,9 @@ One lane per session (1-4), one row per step `t` (whole numbers; leave gaps wher
 `mark`: `bar` (y from 0) · `line` · `dot` (every repeated run as a point; the renderer draws and
 labels the median - the IR cannot supply one).
 
+- Canvas: 600 px wide. Under `--fit` a chart that prints under 9.0 pt in the frame gets one re-layout at the
+  frame's width (the same as layout and timeline); a chart still under 9.0 pt is the caller's decision.
+
 ```json
 {
   "type": "chart",

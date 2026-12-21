@@ -2209,6 +2209,17 @@ test('--fit maths (layout, re-laid): at 414x359pt the canvas is 552 px and minPt
   assert.deepEqual(fig.checkFigure(LAYOUT_FIT, opts), []);
 });
 
+test('chart --fit 414x359pt: re-laid out at the frame width, prints >= 9.0 pt, checks clean, render ignores fit', () => {
+  // baseline (600 px canvas, no re-layout) printed 8.625 pt
+  const opts = { fit: { w: 414, h: 359 } };
+  for (const ir of [CHART, BARS]) {
+    const got = fig.figureMinPt(ir, opts);
+    assert.ok(got >= 9.0, `${ir.title}: chart prints at ${got} pt`);
+    assert.deepEqual(fig.checkFigure(ir, opts), []);
+    assert.equal(fig.renderFigure(ir, opts).svg, fig.renderFigure(ir).svg, 'the API render ignores fit');
+  }
+});
+
 test('--fit usage errors exit 2 on stderr and write nothing', () => withIr(FIT_IR, (p, dir) => {
   const cases = [['check', p, '--fit', 'abc'], ['check', p, '--fit', '0x100'], ['check', p, '--fit', '100x'], ['check', p, '--fit='],
     ['check', p, '--fit', '400x300', '--fit', '500x400'], ['render', p, join(dir, 'o.html'), '--fit', '400x300']];

@@ -79,4 +79,4 @@ tables, reviewer notes), a block repeated whole instead of referenced, material 
 
 Depth must not cost the non-major: one running example per chapter, a new term or construct explained before the
 code that uses it, at most one new idea per section, and no construct used in an exercise that the chapter or
-`requires:` did not teach (🔴 at review). The reader check reports where a blind reader stalled; a stall is 🟡.
+`requires:` did not teach (🔴 at review). The concept trace: each 직접 해보기 question lists the concept it needs and where it appears earlier; a missing one is 🔴. The reader check reports where a blind reader stalled; a stall is 🟡.

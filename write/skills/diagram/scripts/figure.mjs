@@ -17,7 +17,7 @@ import { loadFont, measure, missingChars, subsetFont } from './font.mjs';
 
 export const PRINT_WIDTH = 552; // CSS px of text width on the book page (146 mm)
 const MIN_PT = 7.5;
-const BOOK_PT = 9.0; // the house-style floor for a book figure; under --fit a layout or timeline below it is laid out once more, narrower
+const BOOK_PT = 9.0; // the house-style floor for a book figure; under --fit a layout, timeline or chart below it is laid out once more, narrower
 
 // Fills that appear together differ by >= 15 L* so a grayscale print keeps them apart; every edge
 // style differs by its dash pattern, not only by colour.
@@ -1627,8 +1627,8 @@ BOOK_TYPES.chart = {
     }
     return [...new Set(errs)];
   },
-  render(ir, c) {
-    const W = 600, H = 380, cats = ir.x.categories || null, series = ir.series;
+  render(ir, c, opts) {
+    const W = (opts && opts.canvasW) || 600, H = 380, cats = ir.x.categories || null, series = ir.series;
     title(c, ir, W, ir.illustrative ? (ir.lang === 'ko' ? '예시 값' : '예시 값 (illustrative)') : null);
     c.defs.add(`<pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="${PALETTE.fills.paper}"/><path d="M0 0 V6" stroke="${PALETTE.ink}" stroke-width="${SW_LIGHT}"/></pattern><pattern id="dots" width="6" height="6" patternUnits="userSpaceOnUse"><rect width="6" height="6" fill="${PALETTE.fills.paper}"/><circle cx="3" cy="3" r="1.2" fill="${PALETTE.ink}"/></pattern>`);
     // legend
@@ -1786,11 +1786,11 @@ function buildPlain(ir, opts) {
     const compact = lay(COMPACT_GRID);
     if (!compact.errs.length) return compact;
   }
-  // Under --fit a layout or timeline under the book floor gets one re-layout at the frame's own width (the canvas
-  // is 640 px otherwise), used only if it passes every check and prints larger.
-  if (opts.fit && (ir.type === 'layout' || ir.type === 'timeline') && !first.errs.length && first.minPt < BOOK_PT - 1e-9) {
-    const cw = Math.floor(opts.fit.w * 4 / 3);
-    if (cw < 640) {
+  // Under --fit a layout, timeline or chart under the book floor gets one re-layout at the frame's own width (the
+  // plain canvas is 640 px for layout/timeline and 600 px for chart), used only if it passes every check and prints larger.
+  if (opts.fit && (ir.type === 'layout' || ir.type === 'timeline' || ir.type === 'chart') && !first.errs.length && first.minPt < BOOK_PT - 1e-9) {
+    const cw = Math.floor(opts.fit.w * 4 / 3), plainW = ir.type === 'chart' ? 600 : 640;
+    if (cw < plainW) {
       const narrow = lay(GRID, { ...opts, canvasW: cw });
       if (!narrow.errs.length && narrow.minPt > first.minPt) return narrow;
     }

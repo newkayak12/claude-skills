@@ -81,10 +81,10 @@ stage-6 step only if its file lacks `counts:` (tear down its labs by name; same 
    the printed method from N-1's `rebuild-end-state.sh` in an empty dir (`references/lab-recipe.md`), printed ≠ observed
    is 🔴 — every printed value, compared one by one (house-style). Every setting the chapter mentions: this version's default, checked against that version's docs (the brief's
    version page, not current/latest), URL in the review file — e.g. MySQL 8.4 `innodb_adaptive_hash_index` default is OFF.
-   `cognition:epistemic-reasoner`: analogies, absolute claims, and 'why this number' explanations. `write:writer-verification` review mode,
-   genre `doc`, its passes inline in the one check agent (required book structure is not a [shape] finding), plus a referent pass: each 표/그림/코드 number points at that actual thing. `write:prd`'s `agents/reader-agent.md` (repo: `write/skills/prd/agents/reader-agent.md`; installed: `<write plugin>/skills/prd/agents/reader-agent.md`), blind (1..N-1 by grep, N cut before `풀이와 정리`): each learning goal at
+   `cognition:epistemic-reasoner`: analogies, absolute claims, 'why this number' explanations. It also asks whether each experiment is discriminating (it would print something else were the claim false). `write:writer-verification` review mode,
+   genre `doc`, its passes inline in the one check agent (required book structure is not a [shape] finding), plus a referent pass: each 표/그림/코드 number points at that actual thing. The same pass applies house-style's style list. `write:prd`'s `agents/reader-agent.md` (repo: `write/skills/prd/agents/reader-agent.md`; installed: `<write plugin>/skills/prd/agents/reader-agent.md`), blind (1..N-1 by grep, N cut before `풀이와 정리`): each learning goal at
    its highest claimed level, at most 5 tests per round picked by a separate test picker (house-style), taught, exercised, assessed; each teaching element present, and every concept its toc `exit:` needs (learning-design). The main
-   session (stage-4 runner) spawns the blind transfer sub-agents; each writes its answer to `review/NN-rK-reader-answers/Tn.md`, which the reader-check writer reads; a
+   session (stage-4 runner) spawns the blind transfer sub-agents; each writes its answer to `review/NN-rK-reader-answers/Tn.md`, which the reader-check writer reads; it starts only after every blind reader has reported complete (house-style); a
    sub-agent without the Skill tool follows the mandate above. Each check file pins N-1 by
    path + sha256; N's stopping round (zero or cap) counts only when pinned to `final/N-1.md` (learning-design). Chapter 1: `N-1: none (chapter 1)`.
    Cut, finding ids, reader-test carry, merge tie-break, process findings, routing back to fact: house-style "Review file".
@@ -101,8 +101,8 @@ stage-6 step only if its file lacks `counts:` (tear down its labs by name; same 
    `status-NN.md` `## 남은 항목` and its sentence is cut or rewritten from a source (a version goes to the 실습 환경 box with a
    footnote, or is dropped; captions stay one line, with only `코드 N-M의 관찰 결과` as marker; a block not run here keeps its caption '이 환경에서 실행하지 않음');
    an agent that neither drafted nor edited re-checks the draft→final diff, every `fig-N-M.json` IR and image alt included, itself classing hunks form or meaning
-   (answer key, sources = meaning; a rejected non-🔴 fix → the editor reverts it or it goes to `status-NN.md`). A 6a 🔴 is always fixed by the editor and
-   re-checked in that diff, never deferred or parked in status: a rejected 🔴 fix is cut or replaced, not reverted to the false sentence; a known-false 🟡 likewise (a rejected one-local-sentence 🟡 fix is reverted by the editor); other 🟡 → `status-NN.md` (house-style "Review file"). 6b, after every final: merge deltas, then the
+   (answer key, sources = meaning; a 🟡 the re-checker raises on a meaning hunk, or a rejected non-🔴 fix of one, goes to a new editor agent (fresh: not the 6a editor, a drafter or the re-checker), re-checked by another fresh agent; rejected again → `status-NN.md` `## 남은 항목` and a new editor agent restores the draft sentence; the runner never reverts or edits directly). A 6a 🔴 is always fixed by the editor and
+   re-checked in that diff, never deferred or parked in status: a rejected 🔴 fix is cut or replaced, not reverted to the false sentence; a known-false 🟡 likewise; the writer-verification pass's other 🟡 → `status-NN.md` (house-style "Review file"). At the end of 6a the status file records `docker ps -a --filter name=<slug>-` = 0. 6b, after every final: merge deltas, then the
    book-wide learning pass (`references/learning-design.md`), every `rebuild-end-state.sh` replayed in order.
 7. **book.pdf.** `node scripts/render-pdf.mjs tmp/books/<slug>` — toc.md order, NanumGothic fonts of `assets/fonts/`
    (page, type, figures: `references/house-style.md`); a contents page lists chapters and N.M sections. Exit 1: no browser (`book.html` kept) — ask for `CHROME=<path>`.
