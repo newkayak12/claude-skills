@@ -382,7 +382,7 @@ edge 라벨은 자기 선과 겹치지 않는 자리를 고릅니다. grid 유�
 주장, 흐린 맥락 같은 의미 역할이 모두 테마에 매핑되고, 대비 4.5:1을 못 맞추는 테마는 어느 짝인지 밝히며
 거부합니다. 테마가 없으면 기본 색 그대로입니다.
 테마를 주면 어떤 역할도 기본 색을 쓰지 않습니다. 레인은 강조색보다 테마의 `hues`를 먼저 써서 레인과
-주장 상자가 같은 색이 되지 않고, 색이 모자라면 stderr로 알리되 종료 코드는 그대로입니다(write 1.17.0). 1.17.1 — Codex: Claude 전용 trophy 시작 훅이 Codex에서 더 이상 돌지 않음(Codex가 args를 버리고 맨 `sh`에 훅 JSON을 넘겨 exit 127); Codex overlay(`.codex-plugin/`, `hooks/codex.json`)를 함께 배포. 1.18.0 — writer-verification이 한국어 짝을 가진 패턴 일곱 개, 패턴별 강도, 사실 보존 검사를 추가하고, adr은 기존 ADR 위치와 번호 체계를 감지합니다. diagram은 그림인지 표인지 먼저 정하고, 그림 자리에 들어갈 비교용 `layout` 대안, `lang: ko`, `check --fit WxH`를 갖췄습니다. tech-book은 `~~~` 펜스, N.M 목차, 장 범위 id를 렌더링하고, 설정마다 브리프 버전의 문서로 기본값을 확인하며, 상한에서 마무리 패스를 한 번 돕니다.
+주장 상자가 같은 색이 되지 않고, 색이 모자라면 stderr로 알리되 종료 코드는 그대로입니다(write 1.17.0). 1.17.1 — Codex: Claude 전용 trophy 시작 훅이 Codex에서 더 이상 돌지 않음(Codex가 args를 버리고 맨 `sh`에 훅 JSON을 넘겨 exit 127); Codex overlay(`.codex-plugin/`, `hooks/codex.json`)를 함께 배포. 1.18.0 — writer-verification이 한국어 짝을 가진 패턴 일곱 개, 패턴별 강도, 사실 보존 검사를 추가하고, adr은 기존 ADR 위치와 번호 체계를 감지합니다. diagram은 그림인지 표인지 먼저 정하고, 그림 자리에 들어갈 비교용 `layout` 대안, `lang: ko`, `check --fit WxH`를 갖췄습니다. tech-book은 `~~~` 펜스, N.M 목차, 장 범위 id를 렌더링하고, 설정마다 브리프 버전의 문서로 기본값을 확인하며, 상한에서 마무리 패스를 한 번 돕니다. 1.18.1 — tech-book: v4 실집필 마찰 수정 — 4단계 독자용 원고는 제목 줄에서 자르고 지적 id를 라운드 간 유지, 5단계 잘라내기와 15% 증가는 파일 단위 글자 수로, 6a 편집자·재확인자 역할과 status-NN.md 작성자 지정, house-style 계측 규칙, 실습 디렉터리를 책 옆에 허용; diagram: 주석 `layout`/`timeline`이 `--fit`에서 다시 배치되어 9.4pt로 인쇄.
 
 스킬에 NanumGothic Regular + Bold(SIL OFL 1.1, 라이선스는 tech-book의 `assets/fonts/`, 공유)가 들어 있어 플러그인이 약
 4 MB 커집니다. 브라우저가 아닌 SVG 렌더러(librsvg, Inkscape, QuickLook)는 `@font-face`를 무시할 수

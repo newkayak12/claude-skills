@@ -125,7 +125,7 @@ version chain. Strips stack top to bottom; each is a row of cells.
 
 - Canvas: 640 px wide. Under `--fit` a figure that prints under 9.0 pt in the frame gets one re-layout at the
   frame's width (`--fit 414x359pt` = 552 px, smallest text 9.4 pt), used only if it passes every check;
-  `figure --fit` draws that layout. Without `--fit` the output is unchanged.
+  `figure --fit` draws that layout. Without `--fit` the output is unchanged; the API `renderFigure` ignores `fit`, only the CLI `figure --fit` re-lays out.
 - `scale`: `bytes` draws every cell to `size` (needs `total` per strip, `unit` optional, default B);
   `schematic` sizes cells to their labels and stamps `축척 아님 (not to scale)`.
 - `kind`: `data` (white) · `meta` (light) · `free` (dashed) · `focus` (mid grey).

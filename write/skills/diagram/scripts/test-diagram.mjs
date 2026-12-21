@@ -2180,7 +2180,7 @@ test('check --fit: a tiny frame fails (exit 1) with the pt it would print at; th
   assert.ok(Number(r.stdout.match(/prints at (\d+\.\d\d) pt/)[1]) < 7.5);
 }));
 
-test('--fit maths: minPt = smallest text px x min(w/W, h/H); no fit leaves checkFigure alone; fit never changes the SVG', () => {
+test('--fit maths (tree, never re-laid): minPt = smallest text px x min(w/W, h/H); no fit leaves checkFigure alone; renderFigure ignores fit', () => {
   const { svg } = fig.renderFigure(FIT_TREE);
   const [W, H] = svgSize(svg);
   const sizes = fig.figureItems(FIT_TREE).filter((i) => i.kind === 'text').map((i) => i.size);
@@ -2193,6 +2193,20 @@ test('--fit maths: minPt = smallest text px x min(w/W, h/H); no fit leaves check
   }
   assert.deepEqual(fig.checkFigure(FIT_TREE), []);
   assert.ok(fig.checkFigure(FIT_TREE, { fit: { w: 60, h: 40 } }).length > 0);
+});
+
+test('--fit maths (layout, re-laid): at 414x359pt the canvas is 552 px and minPt = smallest text px x min(w/W, h/H) >= 9.0; renderFigure ignores fit', () => {
+  const LAYOUT_FIT = blocks('figures.md').find((b) => b.type === 'layout');
+  const opts = { fit: { w: 414, h: 359 } };
+  const plain = fig.renderFigure(LAYOUT_FIT);
+  assert.equal(fig.renderFigure(LAYOUT_FIT, opts).svg, plain.svg, 'the API render ignores fit');
+  const px = Math.min(...fig.figureItems(LAYOUT_FIT, opts).filter((i) => i.kind === 'text').map((i) => i.size));
+  const got = fig.figureMinPt(LAYOUT_FIT, opts);
+  const W = Math.floor(414 * 4 / 3);
+  assert.equal(W, 552);
+  assert.ok(Math.abs(got - px * 414 / W) < 1e-6, `minPt ${got} = text px ${px} x 414/552 (width-bound)`);
+  assert.ok(got >= 9.0, `layout prints at ${got} pt`);
+  assert.deepEqual(fig.checkFigure(LAYOUT_FIT, opts), []);
 });
 
 test('--fit usage errors exit 2 on stderr and write nothing', () => withIr(FIT_IR, (p, dir) => {
@@ -2215,8 +2229,15 @@ test('figure --fit: the ok message carries the min pt before "now Read the PNG";
   assert.ok(!existsSync(join(dir, 'b.svg')) && !existsSync(join(dir, 'b.png')));
   // the file is the figure that was checked: a layout under 9.0 pt in the frame is laid out again at the frame's
   // width (400 pt = 533 px), where a plain render keeps the 640 px canvas
-  assert.equal(svgSize(readFileSync(join(dir, 'a.svg'), 'utf8'))[0], 533);
-  assert.equal(svgSize(fig.renderFigure(FIT_IR).svg)[0], 640);
+  const fitted = readFileSync(join(dir, 'a.svg'), 'utf8'), plain = fig.renderFigure(FIT_IR).svg;
+  assert.equal(svgSize(fitted)[0], 533);
+  assert.equal(svgSize(plain)[0], 640);
+  // same figure re-laid, not a different one: identical labels and element counts, different geometry
+  const labels = (s) => [...s.matchAll(/<text\b[^>]*>([^<]*)<\/text>/g)].map((m) => m[1]);
+  const count = (s, tag) => (s.match(new RegExp(`<${tag}[\\s>/]`, 'g')) || []).length;
+  assert.deepEqual(labels(fitted), labels(plain));
+  for (const tag of ['text', 'rect', 'path', 'line']) assert.equal(count(fitted, tag), count(plain, tag), tag);
+  assert.notEqual(fitted, plain);
 }));
 
 // ---------- --fit: compact grid for small frames ----------
