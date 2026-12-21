@@ -6,7 +6,7 @@
 // Usage:  node render-pdf.mjs <book-dir>
 // Exit 0 → book.pdf written · 1 → no browser / print failed (book.html kept) · 2 → usage or no chapters
 //      · 3 → book.pdf written but partial: a toc chapter has no final/ file, a referenced image is missing,
-//        an image is not on its own line (it prints as a link), a chapter still contains `[확인 필요`,
+//        an image is not on its own line (it prints as a link), a chapter or a diagram IR `final/fig-*.json` still contains `[확인 필요`,
 //        a footnote ref `[^id]` has no `[^id]:` definition, or a footnote definition is never referenced.
 // Footnotes: `[^id]` prints as a numbered mark (first-reference order per chapter); the chapter's notes print
 // as one numbered list at its end (Chrome print has no page-bottom footnotes).
@@ -340,6 +340,11 @@ export function render(bookDir, env = process.env) {
   const footnoteIssues = [];
   const mds = files.map((f) => readFileSync(f, 'utf8'));
   const unverified = files.map((f, k) => [basename(f), mds[k].split('[확인 필요').length - 1]).filter(([, n]) => n > 0);
+  const finalDir = join(dir, 'final');
+  for (const f of existsSync(finalDir) ? readdirSync(finalDir).filter((f) => /^fig-.*\.json$/.test(f)).sort() : []) {
+    const n = readFileSync(join(finalDir, f), 'utf8').split('[확인 필요').length - 1;
+    if (n > 0) unverified.push([f, n]);
+  }
   writeFileSync(html, buildHtml(title, mds, join(dir, 'final'), missingImages, inlineImages, footnoteIssues));
   const fnWarn = footnoteIssues
     .map(({ chapter, undef, unused }) => {

@@ -27,7 +27,7 @@ A chapter reads like a published book: topic headings, the learning sequence as 
 
 1. `# N장 <title>`, then the **실습 환경** box (below).
 2. Opening paragraphs, no heading, no code: a concrete situation the reader cannot yet handle and the cost of guessing; the 3–5 observable learning goals and the prior model's failure are dissolved into this prose and the first section (each goal is still taught, exercised, and tested).
-3. `## N.M <topic>` sections, one idea each, with `### N.M <concept>` (or plain `###`) concepts: the smallest causal model, then decision → expected result → observed result → interpretation (one meaningful variable at a time), then a counterexample or failure the reader explains; close every analogy and rule of thumb. The first use of a term is `한글 용어(English)`, after that the `glossary.md` form only. A running-example chapter's `### 장 끝 상태` is the last `###` of the last `## N.M` section. In-section exercises are `### 직접 해보기 N-K: <what to do>`.
+3. `## N.M <topic>` sections, one idea each, with `### N.M <concept>` (or plain `###`) concepts: the smallest causal model, then decision → expected result → observed result → interpretation (one meaningful variable at a time), then a counterexample or failure the reader explains; close every analogy and rule of thumb. Minimum per `###` concept: a definition, an example, and one observation (printed output or sourced fact) — not a seventh teaching element. No qualitative comparison dressed as a formula: an equation appears only when every term is defined with consistent units and the relation is sourced or observed; else prose. The first use of a term is `한글 용어(English)`, after that the `glossary.md` form only. A running-example chapter's `### 장 끝 상태` is the last `###` of the last `## N.M` section. In-section exercises are `### 직접 해보기 N-K: <what to do>`.
 4. `## 직접 해보기` — a different case, success evidence, and verification method; do not reveal the solution path.
 5. `## 이 장에서 다루지 않은 것` — the one place for limits and hedges.
 6. `## 부록: 실습 준비` — setup/fixture scripts over 5 lines (code 1-A, …).
@@ -65,8 +65,8 @@ without it fails review.
 
 ## Review file
 
-Each stage-4 check has one writer for `review/NN-rK-<check>.md` (fact, epistemic, writer, reader; reader sub-agents
-return text to it); the runner merges them into `review/NN-rK.md`. `counts:` closes every check and closure file.
+Each stage-4 check has one writer for `review/NN-rK-<check>.md` (fact, epistemic, writer, reader; blind reader sub-agents
+write `review/NN-rK-reader-answers/Tn.md`, the reader writer reads them); the runner merges them into `review/NN-rK.md`. `counts:` closes every check and closure file.
 
 - 🔴 a wrong fact or behaviour; a default or version-dependent behaviour that differs from the brief's version docs; a lab that fails or prints other than observed; a required element missing; a learning
   goal not reachable from chapters 1..N; a teaching element (`teaching-elements.md`) missing without a `해당 없음`
@@ -76,6 +76,7 @@ return text to it); the runner merges them into `review/NN-rK.md`. `counts:` clo
   a figure that repeats the body text; figure smallest text under 9.0 pt by `diagram.mjs check fig.json --fit 414x359pt`;
   a third anchor box; a parenthetical source in body or caption; an observation tag, environment, version, or date in a body sentence or caption (belongs in the 실습 환경 box or `sources-NN.md`); a caption over one line; a banned heading; code before the first concept; setup over 5 lines in the body; a paragraph over 5 lines; a hedge outside `이 장에서 다루지 않은 것`; a draft over its `length:` budget; a reader stall.
 - 🟡 rhythm, source and figure-grammar breaks: fewer than 1 of 3 code blocks with an in-block result; a result with under 3 sentences; a `## N.M` with no closing conclusion or box; no non-code element in about 5,000 body characters; a shell wrapper in the body; more than 2 distinct `[^id]` definitions in one `## N.M` (a repeated mark of the same id does not count again); a URL or capture date in the body or a footnote (belongs in `sources-NN.md`); a footnote definition with more than title and section; no annotated figure in the chapter; box-only figures over half; an English figure title or label text; a diagram-judged-as-table slot not renumbered.
+- 🟡 depth and referent breaks: a 'why this number' mechanism (what a count/estimate is made of) with no source and no printed observation — fix: remove it or move it to `## 이 장에서 다루지 않은 것`; a `표/그림/코드/예제 N-M` reference that points at another thing than the one labelled (a 표 reference to a list, a 코드 number of another block); a `###` under the minimum (a definition, an example, and one observation); a formula with mixed or undefined units, or a qualitative comparison written as one; an `exit:`/`evidence:` concept from toc.md not taught in the chapter (`[exit] <concept> not taught`); alt text with tool jargon; a figure value absent from the body and the chapter's printed lab output (🔴 if it contradicts them).
 - 🟢 polish — style without a reader cost is 🟢, including concept code over 8 lines.
 - One line per finding: `- 🔴 [section/code id] original → fix — evidence`. A finding offers ONE fix. Closure and
   confirmation lines start `- ✔` and carry no severity mark; `- ✔` lines are not counted in `counts:` (only distinct severity lines after merge). The last line is `counts: 🔴 a 🟡 b 🟢 c`.
@@ -97,8 +98,11 @@ return text to it); the runner merges them into `review/NN-rK.md`. `counts:` clo
   - Ids: each finding keeps its id (check letter + number, e.g. F3) from its first round. A later round writes `- ✔ F3 closed`,
     `- ✔ F3 closed wrongly-fixed → new 🟡 F3'` plus its own counted line `- 🟡 F3' …` (✔ lines are not counted, so the reopened finding must have its own severity line), `- ✔ F3 (checked, no finding)` for a verified changed sentence, or carries it open; an ignored 🟢 is carried.
     A merged finding (same location + cause from two checks) keeps the first check's id in `review/NN-rK.md` and lists the other check's id beside it.
-  - Reader tests: round 1 writes ≤ 5 to `review/NN-r1-reader-tests.json`; later rounds reuse them for the changed regions and carry a
-    pass only when the diff of the cut leaves its region unchanged (the runner states that diff check).
+  - Reader tests: in round 1 a separate test picker — neither the drafter, the reader-check writer, nor a blind reader — writes ≤ 5 tests (goal, claimed level, region = the cut's heading span it exercises) to `review/NN-r1-reader-tests.json`; blind readers see only the test text and the cut.
+    Each blind reader writes its answer to `review/NN-rK-reader-answers/Tn.md` (n = test id); the reader-check writer reads those files, never a relayed summary. The runner checks one file per test exists before the reader check runs; a missing file is a process finding.
+  - Reader rerun, round ≥ 2: the reader check re-runs exactly the tests whose region the cut diff touched, whether or not it flagged 🔴🟡; every other test carries with a line in the reader file, `- ✔ T3 carried — region 4.2 unchanged in cut diff (diff <sha-a>..<sha-b>)` (✔ lines are not counted). The runner states the diff check. In a stopping-round re-check on `final/N-1.md`, "touched" = the upstream diff touches what a test relies on (1..N-1 by grep).
+  - Printed values: the fact check lists every printed result value in the body (output blocks, in-block `-- 결과`, prose numbers citing a code) beside the lab rerun's value; a difference is 🔴 (timing rule below still applies). Two different scenarios printing the same value are confirmed explicitly in the fact file (`- ✔ F? same value 822 in 코드 3-4 (6월) and 3-6 (12월) — rerun confirms`), else 🔴.
+  - Process: a reader test file or answer file missing, or the reader check not run for a touched region, is a process finding (below). The `[exit] <concept> not taught` finding: learning-design "Review evidence".
   - Timing: a run-varying timing whose sentence claims only the direction (which is faster) is not printed ≠ observed while the direction holds; digits from one run are allowed.
   - Merge tie-break for different fixes: (1) backed by an observation or official source, else (2) changes least text, else (3) the higher-severity check's; write the reason.
   - A process finding (rerun a check, a blind reader used tools) goes to the runner, not the reviser; the reviser skips it and the runner records the action in the next round's merged file.
@@ -113,7 +117,7 @@ return text to it); the runner merges them into `review/NN-rK.md`. `counts:` clo
   a lab dir with outputs but no `counts:` line in its check file → tear it down by name and re-run.
 - Stage 6a roles. A second editor pass counts as edited: the diff re-checker neither drafted nor ran any edit pass. The editor fixes a known-false 🟡 and a 🟡 whose fix is
   one local sentence (no structure, answer key, or tested-text change); other 🟡 → `status-NN.md`. The writer-verification pass runs inline in one agent (not the editor); the editor routes its 🟡
-  by that rule, the diff re-checker only reports, and the 6a runner writes `status-NN.md`. A meaning hunk = answer key, sources, or any hunk outside the answer that narrows or broadens a claim.
+  by that rule, the diff re-checker only reports, and the 6a runner writes `status-NN.md`. The diff re-checker covers every `fig-N-M.json` IR and image alt too. A meaning hunk = answer key, sources, an IR hunk that changes a value, or any hunk outside the answer that narrows or broadens a claim.
 
 ## Callouts
 
@@ -138,6 +142,8 @@ The renderer also styles `> **실습 환경**`, `> **정리**` / `> **정의**`,
   Estimate: B5 text, 10.5 pt, about 1,290 characters per full page, less with code and headings.
 - Size: `diagram.mjs check fig.json --fit 414x359pt` must print smallest text at least 9.0 pt (`write:diagram`'s own 7.5 pt floor is unchanged). A figure is at most 60% of a page tall; the canvas width equals the print width.
 - Grammar: at least 1 annotated figure per chapter (a `layout` IR with a `pointers` or `marks` entry onto a cell holding code text or a memory/byte slot, or a `timeline` IR with a `waits` entry carrying `holder`/resume); box-only figures (`architecture`, `dataflow`, `workflow`, `lifecycle`, `er` without such an annotation) are at most half of the chapter's figures. An annotated figure reaches 9.0 pt only under `--fit 414x359pt` (without it the 640 px canvas prints 8.1 pt), so check it AND draw it with that same `--fit` frame (`diagram.mjs figure <ir> <out-base> --fit 414x359pt`), so the file is the layout the check measured.
+- Alt text `![…]` is one reader sentence about what the figure shows, in the book's register — no tool jargon (IR, layout, pointers, marks, `--fit`, SVG, node/edge ids).
+- Every value in a figure (labels, cells, axis, `note`) appears in the chapter body or a printed lab output of this chapter — no new number in a figure. A `[확인 필요]` in `note` is resolved in stage 6a like prose: sourced or dropped, the leftover to `status-NN.md`.
 - `sequence` is neither annotated nor box-only: a temporal figure that counts toward density only.
 - Figure density and the 5,000-character non-code rule count body characters = text before `## 부록: 실습 준비`, excluding code blocks (so the appendix, `## 풀이와 정리` and `## 참고 자료` are out).
 - A concept whose diagram is judged a table takes a markdown table in the `표 N-M` sequence instead. It fills that slot and counts as a non-code element, not toward figure density. Renumber the later `그림` labels so they stay contiguous, and fix their in-text references.
@@ -170,4 +176,4 @@ The renderer also styles `> **실습 환경**`, `> **정리**` / `> **정의**`,
 - `glossary.md`: `한글 | English | 첫 등장 장 | 한 줄 정의`. Stage 6a writes `glossary-delta-NN.md` per chapter; 6b merges
   them once — the lowest real first use wins.
 - Numbers, versions, defaults: sourced by a `[^id]` footnote whose `참고 자료` definition names document title and section only (URL and capture date go to `sources-NN.md`);
-  drafts may write `[확인 필요: …]`, final/ never does.
+  drafts may write `[확인 필요: …]`, final/ never does (manuscript, image alt, `fig-*.json` IR incl. `note`).

@@ -84,6 +84,8 @@ Each learning goal names the level it claims; review tests it at that level:
 | diagnose | identify the cause of a failure from evidence |
 | design/judge | choose among approaches and justify tradeoffs |
 
+Exit→body trace: the reader check lists the concepts the toc block's `exit:` and `evidence:` require (e.g. `key_len`, `Using index condition`) and where each is taught in the cut; one absent from the manuscript is 🟡 (`[exit] <concept> not taught`). The fact check raises the same when a toc-named mechanism is absent; merge dedups (same location + cause).
+
 A fluent summary is not proof of application. The reader test supplies only information available by that point in
 the book and checks the exercise's expected evidence; a goal is evidenced only when a blind reader passed it as
 written, at its claimed level. Flag an objective as unsupported when the chapter does not teach, exercise, and test

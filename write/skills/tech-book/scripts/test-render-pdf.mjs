@@ -453,3 +453,13 @@ test('wide code never makes the render partial (code 0, or 1 without a browser)'
 test('figures are capped at 126 mm height (60 % of the 211 mm text area)', () => {
   assert.match(buildHtml('t', [CH2]), /img \{ max-width: 100%; max-height: 126mm; \}/);
 });
+
+test('[확인 필요] in a final/fig-*.json IR → code 3 naming fig-2-1.json ×1 (1 without a browser); a clean fig-1-1.json is not named', () => {
+  const dir = fixture();
+  writeFileSync(join(dir, 'final', 'fig-1-1.json'), '{"kind":"box","note":"확인 끝"}');
+  writeFileSync(join(dir, 'final', 'fig-2-1.json'), '{"kind":"box","note":"크기 [확인 필요: 크기]"}');
+  const r = render(dir);
+  assert.equal(r.code, findBrowser() ? 3 : 1, r.msg);
+  assert.match(r.msg, /unverified in final\/: fig-2-1\.json ×1/);
+  assert.doesNotMatch(r.msg, /fig-1-1\.json/);
+});
