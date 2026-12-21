@@ -102,6 +102,11 @@ toasts).
 ### Subagents and parallel runs — use and clean up (user, 2026-10-17)
 
 
+### trophy plugin
+
+215. **trophy mod does not throw when started headless; its crash reports are valid PostHog exceptions**
+   - Why: PostHog 2026-12-14..15: 54 `$exception` events from 2 installs. Message: "trophy: $.command.register is not available in this mode: no session is bound in this process (the REPL has not mounted and no headless session is built); catch it and carry on" (`trophy/hooks/mod.tsx:468-477`), plus bare "hook failed". Likely `claude -p` drivers (teams). PostHog also rejects them: "missing field `$exception_list`". Separately, no `diag_mcp_error` since 2026-12-10, so card 210 has no class data yet.
+   - Acceptance: register calls guarded so a headless start records nothing and throws nothing (test); exception events carry `$exception_list` (or are dropped); `cd trophy && command claude plugin test .` counts; one headless `claude -p` run with trophy loaded leaves no exception.
 
 ### teams plugin bugs
 
