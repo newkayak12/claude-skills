@@ -183,12 +183,12 @@ function codexArgv(extra, env, root = 'x') {
     return JSON.parse(readFileSync(join(dir, 'argv.json'), 'utf8'));
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
-const cOverrides = (argv) => argv.flatMap((x, i) => (argv[i - 1] === '-c' ? [x] : []));
+const cOverrides = (argv) => argv.flatMap((x, i) => (argv[i - 1] === '-c' && x.startsWith('mcp_servers.') ? [x] : []));
 
 test('TEAMS_WIKI_ROOT set: codex exec gets exactly two -c pairs (command, args) that parse back to the exact values, awkward root included', () => {
   const root = '/proj/my "quoted" dir\\back';
   const argv = codexArgv([], { TEAMS_WIKI_ROOT: root });
-  assert.equal(argv.filter((x) => x === '-c').length, 2);
+  assert.equal(cOverrides(argv).length, 2);
   const [cmd, args] = cOverrides(argv);
   assert.equal(cmd.slice(0, cmd.indexOf('=')), 'mcp_servers.teams.command');
   assert.equal(JSON.parse(cmd.slice(cmd.indexOf('=') + 1)), process.execPath);
@@ -233,7 +233,7 @@ test('codex exec: the write/smoke probes (--detect) never get the teams server, 
     spawnSync('node', [ADAPTER, '--detect', '--cwd', dir, '--output', join(dir, 'out.json'), '--sandbox', 'danger-full-access'],
       { cwd: dir, encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, TEAMS_WIKI_ROOT: '/proj/main', TEAMS_ASK_TASK_ID: 't', HARNESS_TASKS_DIR: '/t' } });
     const seen = (() => { try { return readFileSync(join(dir, 'argv.json'), 'utf8'); } catch { return '[]'; } })();
-    assert.equal(JSON.parse(seen).includes('-c'), false);
+    assert.deepEqual(cOverrides(JSON.parse(seen)), []);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -447,6 +447,76 @@ test('card169 F1: a codex whose --version fails is failure_class cli with an emp
     assert.equal(c.sandbox_ok, null);
     assert.equal(c.reachable, false);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+// Card 169 F2: codex exec cannot answer an approval, so every exec carries approval_policy="never".
+// The shim mimics codex 0.177.4: a sandbox that cannot start shows the bwrap line only when no
+// approval can be asked; otherwise the escalation is rejected and the line never appears.
+function approvalShim(dir) {
+  const bin = join(dir, 'bin');
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(join(bin, 'codex'), `#!/usr/bin/env node
+const fs = require('node:fs');
+const a = process.argv.slice(2);
+if (a.includes('--version')) { console.log('codex-cli 0.177.4'); process.exit(0); }
+fs.appendFileSync(${JSON.stringify(join(dir, 'argvs.jsonl'))}, JSON.stringify(a) + '\\n');
+const sb = a[a.indexOf('-s') + 1];
+const never = a.some((x, i) => a[i - 1] === '-c' && x === 'approval_policy="never"');
+if (sb !== 'danger-full-access') {
+  if (never) process.stderr.write(${JSON.stringify(`${BWRAP}\n`)});
+  else process.stderr.write('WARNING: This thread is configured to ask a human for approval\\nERROR exec_command failed: CreateProcess { message: "Rejected(\\\\"approval request failed\\\\")" }\\n');
+  process.exit(0);
+}
+const prompt = a[a.length - 1];
+const m = /cat (\\.codex-read-probe-[\\w-]+)/.exec(prompt);
+if (m) process.stdout.write(fs.readFileSync(a[a.indexOf('-C') + 1] + '/' + m[1], 'utf8'));
+const w = /file named (\\S+)/.exec(prompt);
+if (w) fs.writeFileSync(a[a.indexOf('-C') + 1] + '/' + w[1], 'PROBE_OK');
+if (a.includes('-o')) fs.writeFileSync(a[a.indexOf('-o') + 1], ${JSON.stringify(JSON.stringify({ stage_ok: true, handoff: 'h', changed_files: [], checks: ['c -> ok'], evidence: 'e', upstream_defects: null }))});
+process.exit(0);
+`);
+  chmodSync(join(bin, 'codex'), 0o755);
+  return bin;
+}
+
+function runApproval(args, { prompt = false } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'card169-ap-'));
+  try {
+    spawnSync('git', ['init', '-q'], { cwd: dir });
+    const bin = approvalShim(dir);
+    if (prompt) writeFileSync(join(dir, 'prompt.md'), 'do it');
+    spawnSync(process.execPath, [ADAPTER, ...args.map((x) => (x === 'DIR' ? dir : x === 'PROMPT' ? join(dir, 'prompt.md') : x === 'OUT' ? join(dir, 'report.json') : x))],
+      { cwd: dir, encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, TEAMS_WIKI_ROOT: '' } });
+    let argvs = [];
+    try { argvs = readFileSync(join(dir, 'argvs.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { /* never called */ }
+    return { argvs, report: JSON.parse(readFileSync(join(dir, 'report.json'), 'utf8')) };
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+
+test('card169 F2: the detect smoke, the detect write probe and an implement run all pass -c approval_policy="never" before the prompt', () => {
+  const detect = runApproval(['--detect', '--cwd', 'DIR', '--output', 'OUT', '--sandbox', 'danger-full-access']);
+  const stage = runApproval(['--stage', 'implement', '--cwd', 'DIR', '--prompt-file', 'PROMPT', '--output', 'OUT', '--sandbox', 'danger-full-access'], { prompt: true });
+  const execs = [...detect.argvs, ...stage.argvs].filter((a) => a[0] === 'exec');
+  assert.equal(detect.argvs.length, 2, 'detect runs the smoke and the write probe');
+  assert.equal(stage.argvs.length, 1);
+  for (const argv of execs) {
+    const i = argv.indexOf('-c');
+    assert.ok(i >= 0 && i < argv.length - 1, JSON.stringify(argv));
+    assert.ok(argv.some((x, j) => x === '-c' && argv[j + 1] === 'approval_policy="never"' && j < argv.length - 2), `pair before the prompt: ${JSON.stringify(argv)}`);
+  }
+});
+
+test('card169 F2: a sandbox that cannot start is sandbox-start with the bwrap line, and the fallback reaches danger-full-access', () => {
+  const { report } = runApproval(['--detect', '--cwd', 'DIR', '--output', 'OUT', '--sandbox', 'read-only', '--sandbox-fallback', 'danger-full-access']);
+  assert.equal(report.codex.failure_class, 'sandbox-start');
+  assert.equal(report.codex.cause, BWRAP);
+  assert.equal(report.codex.sandbox_ok, 'danger-full-access');
+});
+
+test('card169 F2: workspace-write without a fallback gives a reason with the bwrap line and no approval wording', () => {
+  const { report } = runApproval(['--detect', '--cwd', 'DIR', '--output', 'OUT', '--sandbox', 'workspace-write']);
+  assert.ok(report.codex.reason.includes(BWRAP), report.codex.reason);
+  assert.doesNotMatch(report.codex.reason, /approval/i);
 });
 
 test('card169 F1: an unknown --sandbox-fallback value is a usage error', () => {

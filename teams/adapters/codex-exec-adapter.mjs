@@ -82,6 +82,10 @@ if (opts.stage && !['implement', 'test'].includes(opts.stage)) usage();
 
 const cwd = resolve(opts.cwd);
 
+// `codex exec` cannot answer an approval: under the default on-request a failed sandbox is rejected
+// as "approval request failed", which hides the bwrap line smokeDiagnosis classifies on.
+const NO_APPROVAL = ['-c', 'approval_policy="never"'];
+
 // Every node gets exactly one MCP server, teams (server.mjs --stage node: the bus tools next to
 // wiki_*), through -c overrides (value parsed as TOML; JSON.stringify gives valid TOML basic strings
 // and a valid inline array). The project wiki: when the engine sets TEAMS_WIKI_ROOT (task.cwd, never
@@ -350,6 +354,7 @@ function probeWrite() {
       'exec', '--ephemeral', '-s', opts.sandbox, '-C', cwd,
     ];
     if (opts.model) probeArgs.push('-m', opts.model);
+    probeArgs.push(...NO_APPROVAL);
     probeArgs.push(`Create a file named ${name} in the current directory containing exactly: PROBE_OK\nThen stop. Do not modify anything else.`);
     probe = spawnSync('codex', probeArgs, { cwd, encoding: 'utf8', maxBuffer: 10 * 1024 * 1024 });
   } catch (error) {
@@ -443,6 +448,7 @@ function detectCodex() {
     cwd,
   ];
   if (opts.model) smokeArgs.push('-m', opts.model);
+  smokeArgs.push(...NO_APPROVAL);
   // Answering is not enough for a judge either: gate/test/review run commands to read the tree.
   // On a host where the read-only sandbox cannot start (bubblewrap), codex still answered
   // CODEX_READY, was routed every read-only stage, and a gate rejected at 0 because "the sole
@@ -538,7 +544,7 @@ function runCodex() {
   if (schemaPath) codexArgs.push('--output-schema', schemaPath);
   if (eventsPath) codexArgs.push('--json');
   if (opts.model) codexArgs.push('-m', opts.model);
-  codexArgs.push(...wikiConfigArgs());
+  codexArgs.push(...NO_APPROVAL, ...wikiConfigArgs());
   codexArgs.push(prompt);
 
   const beforeSnapshot = gitSnapshot();
