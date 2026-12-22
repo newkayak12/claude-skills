@@ -1,14 +1,14 @@
 # Teaching elements — required per chapter
 
-Every non-trivial chapter carries all six on its 1–2 core concepts (chapter 1's experiments on its foundation structure share one dataset and, for a code anchor, its code, and their variations supply them, E4 apart: at least one printed result, or a shown case outcome for a non-code subject, E1 and E2 always), each once by default (a second instance only when a learning goal needs
+Every non-trivial chapter carries all six on its 1–2 core concepts (chapter 1's experiments on its foundation structure share one dataset and, for a code anchor, its code, and their variations supply them, E4 apart: at least one printed result, or a shown case outcome for a non-code subject, E1 and E2 always), each once by default (E1: 2–3 per chapter; a second instance of another only when a learning goal needs
 it, said in `status-NN.md`), all on the chapter's one running example except the transfer task. A chapter where one cannot apply (a purely conceptual chapter with no
 runnable failure, say) has its drafter report `해당 없음: <element> — <reason>` for the runner to record in `status-NN.md`; the reader check judges
 the reason there. Each element is checked by the reader check (house-style "Review file"): missing → 🔴; present but its
-answer is readable from the task text (the task's own sentences plus text before the task in reading order) → 🟡.
+answer is readable from the task text (the task's own sentences plus text before the task in reading order), or E1 present but not 2–3 times → 🟡.
 
 | # | element | what makes it count | does not count |
 |---|---|---|---|
-| E1 | prediction before run | the reader writes a predicted result (rows, value, error) before the block that shows it | "다음을 실행해 봅시다" with the result directly below |
+| E1 | prediction before run | only where readers go wrong (a misconception or boundary case in `concepts/NN.md`), the reader predicts a result (rows, value, error) before the block that shows it; narrative leads into other runs | "다음을 실행해 봅시다" with the result directly below |
 | E2 | reproduced failure | the wrong version is run and its real error or wrong output is printed, then explained by mechanism | describing an error in prose without running it |
 | E3 | diagnosis without answer | a broken artifact plus its observed output; the reader finds the cause from evidence; the answer is only in the answer key | a checklist of "things to check" |
 | E4 | transfer with traps | different surface (other entity, period, policy) and ≥ 2 traps a copied solution would fall into, each named in the answer key | same task with renamed tables; a task sentence that names the method to use |
@@ -43,7 +43,7 @@ These exemplars come from a MySQL chapter on aggregation. Copy the shape; never 
 <colleague's goal in one sentence>
 코드 N-a 진단할 <artifact>          ← runnable, broken in 2 independent ways
 코드 N-b 코드 N-a의 관찰 결과        ← real output
-답을 보기 전에 적습니다:
+찾을 것:
 1. 기준 결과(코드 N-x)와 다른 곳을 모두 찾고, 진단 순서 몇 번으로 설명되는지
 2. <the one surprising value>의 원인
 3. 구조를 유지한 채 고친 <artifact>와 관찰 결과
@@ -78,5 +78,5 @@ dates, checksums, element ids and `해당 없음` marks, round marks, source-fil
 ## Readability
 
 Depth must not cost the non-major: one running example per chapter, a new term or construct explained before the
-code that uses it, at most one new idea per section and 1–2 core concepts per chapter, and no construct used in an exercise that the chapter or
-`requires:` did not teach (🔴 at review). The concept trace: each 직접 해보기 question lists the concept it needs and where it appears earlier; a missing one is 🔴. The reader check reports where a blind reader stalled; a stall is 🟡.
+code that uses it, at most one new idea per section, and no construct used in an exercise that the chapter or
+`requires:` did not teach (🔴 at review). The reader check reports where a blind reader stalled; a stall is 🟡.

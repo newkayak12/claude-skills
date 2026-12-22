@@ -67,13 +67,13 @@ stage-6 step only if its file lacks `counts:` (tear down its labs by name; same 
 3. **draft/NN.md.** `agents:dispatching-parallel-agents`, one agent per chapter, its `sme:` skill mounted. No worktree
    (`tmp/` is gitignored: a worktree strands the file); each writes only its own absolute path in `tmp/books/<slug>/`.
    Follow the explanatory sequence in `references/learning-design.md`; every non-trivial chapter contains a reasoned
-   worked example, the six elements of `references/teaching-elements.md` (once each, readable,
+   worked example, the six elements of `references/teaching-elements.md` (counted there, readable,
    within `length:`), verification, and a compact answer key;
    `### 장 끝 상태` is the last `###` of the last `## N.M` section; order: `# N장` → one `> **실습 환경**` box → opening prose
    → `## N.M` topics → `## 직접 해보기` → `## 부록: 실습 준비` (before the cut) → `## 풀이와 정리` → `## 참고 자료`. Sources are
    footnotes `[^id]` defined under `## 참고 자료` (title + section only; URLs, capture dates and source-file paths go to `sources-NN.md` in the book dir, never rendered); versions live in the box, observation dates in `status-NN.md`,
    neither in body sentences or captions (house-style).
-   Every `###` concept gets a figure slot, ≥ 1 per 3 pages: an own-line image + one-line `그림 N-M` caption. A slot judged
+   Every concept gets a figure slot, ≥ 1 per 3 pages: an own-line image + one-line `그림 N-M` caption. A slot judged
    a table becomes a table in the `표 N-M` sequence, later `그림` numbers renumbered (house-style).
 4. **review/NN-rK.md.** Four concurrent checks, never by the drafter, each to `review/NN-rK-<check>.md`, merged per
    house-style "Review file". Fact: official docs (or user sources) first, cited by URL in the review file, SME skill second — an

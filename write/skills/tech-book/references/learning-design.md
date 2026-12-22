@@ -40,8 +40,8 @@ Use this sequence for a chapter unless the subject gives a concrete reason to re
    explain. Do not invent a straw misconception.
 3. **Working model:** explain the smallest mechanism that accounts for the observation. Separate causal mechanism,
    rule of thumb, and implementation detail.
-4. **Guided example:** change one meaningful variable at a time and narrate the decision, expected result, observed
-   result, and interpretation (code anchor: ending at the anchor method and the SQL it issues). Keep incidental setup out of the teaching path.
+4. **Guided example:** change one meaningful variable at a time and narrate the decision, observed
+   result, and interpretation (code anchor: read against the anchor method's SQL). Keep incidental setup out of the teaching path.
 5. **Boundary and counterexample:** show where the model, analogy, or rule stops working and what replaces it.
 6. **Independent transfer:** give a different case with no copied solution path. The reader must choose an approach,
    predict or produce a result, and verify it.
