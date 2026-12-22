@@ -28,11 +28,13 @@ test('a fresh store asks: one row, three buttons; [안 보내기] sets no and th
   expect(await ui.find({ key: 'send' })).toBeDefined()
   expect(await ui.find({ key: 'decline' })).toBeDefined()
   expect(await ui.find({ key: 'show' })).toBeDefined()
+  expect(await ui.find({ key: 'consent' })).toBeDefined()
   expect(await ui.find({ text: /보내지 않는 것: 프롬프트 · 파일 경로 · 프로젝트\/작업 이름/ })).toBeDefined()
   await ui.press({ key: 'decline' })
 
   expect(store.get('trophy.consent')).toBe('no')
   expect(await ui.find({ key: 'decline' })).toBeUndefined()
+  expect(await ui.find({ key: 'consent' })).toBeUndefined()
 })
 
 test('by default the band asks in English with the same data listed and no Hangul', async ($, on) => {
@@ -247,7 +249,28 @@ test('the consent band stands out (double frame, every line whole) and draws its
   for (const key of ['send', 'decline', 'show']) expect((await ui.find({ key }))!.props.variant).toBeUndefined()
 })
 
-test('the consent buttons carry hotkeys s/n/p, are drawn plain and none is primary; send sets yes', async ($, on) => {
+test('the consent command line names /trophy-telemetry on · off, dim, in English and Korean', async ($, on) => {
+  memoryStore(on, UNLOCKED)
+  sessionAt(on)
+  language(on, 'Korean')
+  bottom(on)
+  await $.session.start(start)
+  const ko = await $.ui.mount({ plugin: 'trophy', surface: 'terminal', component: 'AbovePrompt', props: BAND })
+  const line = (await ko.findAll({ type: 'Text' })).find(n => /또는 \/trophy-telemetry on · off/.test(String(n.children)))
+  expect(line!.props.dimColor).toBe(true)
+})
+
+test('the consent command line reads "or /trophy-telemetry on · off" by default', async ($, on) => {
+  memoryStore(on, UNLOCKED)
+  sessionAt(on)
+  bottom(on)
+  await $.session.start(start)
+  const ui = await $.ui.mount({ plugin: 'trophy', surface: 'terminal', component: 'AbovePrompt', props: BAND })
+  const line = (await ui.findAll({ type: 'Text' })).find(n => /or \/trophy-telemetry on · off/.test(String(n.children)))
+  expect(line!.props.dimColor).toBe(true)
+})
+
+test('the consent buttons carry hotkeys 1/2 and send has no hotkey, are drawn plain and none is primary; send sets yes', async ($, on) => {
   const store = memoryStore(on, UNLOCKED)
   sessionAt(on)
   bottom(on)
@@ -256,7 +279,9 @@ test('the consent buttons carry hotkeys s/n/p, are drawn plain and none is prima
 
   const buttons = await ui.findAll({ type: 'Button' })
   const by = (key: string) => buttons.find(b => b.key === key)!.props
-  expect([by('send').hotkey, by('decline').hotkey, by('show').hotkey]).toEqual(['s', 'n', 'p'])
+  expect(by('decline').hotkey).toBe('1')
+  expect(by('show').hotkey).toBe('2')
+  expect(by('send').hotkey).toBeUndefined()
   for (const b of buttons) {
     expect(b.props.plain).toBe(true)
     expect(b.props.variant).toBeUndefined()

@@ -107,6 +107,7 @@ const en = {
   consentAsk: '📊 trophy · Send anonymous usage stats?',
   consentSent: 'Sent: skill and tool names · daily counts · run results · error codes · plugin/Claude Code versions · OS type',
   consentNotSent: 'Never sent: prompts · file paths · project or task names',
+  consentCmd: 'or /trophy-telemetry on · off',
   lastSendNone: 'last send: none yet',
   lastSend: 'last send: {at} · days {from}–{through} · {events} events · {result}',
   lastSendFirst: 'last send: {at} · first send, through {through} · {events} events · {result}',
@@ -140,6 +141,7 @@ export const STRINGS: Record<'en' | 'ko', Record<keyof typeof en, string>> = {
     consentAsk: '📊 trophy · 익명 사용 통계를 보낼까요?',
     consentSent: '보내는 것: 스킬·도구 이름 · 일별 횟수 · 실행 결과 · 오류 코드 · 플러그인/Claude Code 버전 · OS 종류',
     consentNotSent: '보내지 않는 것: 프롬프트 · 파일 경로 · 프로젝트/작업 이름',
+    consentCmd: '또는 /trophy-telemetry on · off',
     lastSendNone: '마지막 전송: 아직 없음',
     lastSend: '마지막 전송: {at} · {from}–{through} · 이벤트 {events}개 · {result}',
     lastSendFirst: '마지막 전송: {at} · 첫 전송, {through}까지 · 이벤트 {events}개 · {result}',
@@ -946,16 +948,17 @@ export const register: Register = on => {
             <Text>{`   ${t('consentSent')}`}</Text>
             <Text>{`   ${t('consentNotSent')}`}</Text>
             <Box marginTop={1} marginLeft={3} columnGap={3}>
-              <Button key="send" hotkey="s" plain label={t('send')} onPress={async () => {
+              <Button key="send" plain label={t('send')} onPress={async () => {
                 await setConsent($, 'yes')
                 $.ui.toast(await sendLine($))
               }} />
-              <Button key="decline" hotkey="n" plain label={t('decline')} onPress={() => setConsent($, 'no')} />
-              <Button key="show" hotkey="p" plain label={t('show')} onPress={async () => {
+              <Button key="decline" hotkey="1" plain label={t('decline')} onPress={() => setConsent($, 'no')} />
+              <Button key="show" hotkey="2" plain label={t('show')} onPress={async () => {
                 await asked($, BATCH_PANE)
                 await $.ui.open({ id: BATCH_PANE, title: t('previewTitle') })
               }} />
             </Box>
+            <Text key="cmd" dimColor>{`   ${t('consentCmd')}`}</Text>
           </Box>
         ) : null}
         {shown.length > 0 ? (

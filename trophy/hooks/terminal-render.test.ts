@@ -123,3 +123,32 @@ for (const [lang, ko] of [['English', false], ['Korean', true]] as const) {
     expect(first).toBeLessThan(11)
   })
 }
+
+// Live 190x34 (2026-12-05): the host's overlay is 11 rows = top border + 9 body rows + bottom border (the tab row is among them).
+// frame() index 0 is its top border, so frame index <= 9 is the last body row the overlay shows (index 10 is the host's bottom border).
+// The whole summary card (spark, Next up, five kind meters, its own bottom border) must sit at index <= 9.
+for (const [lang, ko] of [['English', false], ['Korean', true]] as const) {
+  test(`terminal render: Achievements ${lang} at 190 columns keeps the whole summary card inside the 11-row overlay (frame index <= 9)`, async ($, on) => {
+    memoryStore(on, SEED)
+    sessionAt(on, NOW)
+    language(on, lang)
+    bottom(on)
+    await $.session.start({ cwd: '/work/demo-app', surface: 'terminal', isInteractive: true })
+    const ui = await $.ui.mount({
+      plugin: 'trophy', surface: 'terminal', component: 'Pane', requestId: 'trophy',
+      props: { title: 'Achievements', isFocused: true, bodyColumns: 186, placement: 'dock', scroll: { bodyRows: 40 }, view: {} },
+    } as any)
+    const lines = frame((await ui.drawn()) as any, ko ? '업적' : 'Achievements', 190)
+    const at = (s: string) => lines.findIndex(l => l.includes(s))
+    const labels = ko ? ['첫 사용', '수집', '콤보', '연속', '반복'] : ['First use', 'Collect', 'Combo', 'Streak', 'Repeat']
+    const spark = at(ko ? '해금 · 14일' : 'Unlocks · 14 days')
+    expect(spark).toBeGreaterThan(-1)
+    for (const s of [ko ? '해금 · 14일' : 'Unlocks · 14 days', ko ? '다음 목표' : 'Next up', ...labels]) {
+      expect(at(s)).toBeGreaterThan(-1)
+      expect(at(s)).toBeLessThanOrEqual(9)
+    }
+    const border = lines.findIndex((l, i) => i > spark && l.includes('╰'))
+    expect(border).toBeGreaterThan(-1)
+    expect(border).toBeLessThanOrEqual(9)
+  })
+}

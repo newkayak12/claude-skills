@@ -30,6 +30,8 @@ The UI is in English by default and switches to Korean when Claude Code's `langu
 | See them in the conversation | the `trophy:list` skill (reads `~/.claude/trophy/profile.json`) |
 | Turn anonymous counts on / off / check | `/trophy-telemetry on`, `off`, `status` |
 
+Claude Code, not the mod, picks where the Achievements pane sits and how tall it is. At 190x34 it is either a right-hand dock or a short full-width overlay of 11 rows; the height follows the terminal's rows (20 at 190x60). The summary card is drawn first so it fits the short overlay; Down scrolls to the achievement rows.
+
 A skill use is recorded when it runs: typed as `/name`, called by the model through the Skill tool, or
 preloaded. The 80 achievements are in `data/achievements.ts`: first use of each plugin, collecting
 1–100 distinct skills (overall and per plugin), streaks from 3 to 365 days, repeat counts of
@@ -40,7 +42,7 @@ its MCP tools fails, or a harness run writes a failed subgoal or goal gate (harn
 Each record keeps the failing plugin's version and the Claude Code release. The raw error text stays on
 your machine; the **Copy** button copies it as a bug body.
 
-Keyboard: only the consent question has keys. `ctrl+x tab` focuses the band, then press `s`/`n`/`p`, or move with Tab/arrows and Enter. `Esc` returns; `ctrl+x ctrl+a` collapses the band.
+Keyboard: only the consent question has keys. With an empty prompt, `1` is Don't send and `2` is Show contents (a leading `2` opens the preview and is consumed). Send has no key on purpose, so a stray digit can never opt in: press `ctrl+x tab`, move with Tab/arrows and press Enter, or type `/trophy-telemetry on`. `/trophy-telemetry off` declines. `Esc` returns; `ctrl+x ctrl+a` collapses the band. A digit can clash with another plugin's band hotkey; the host presses neither, a known limit.
 
 Sessions that are not interactive (`claude -p`, so every teams/graph adapter session) record nothing.
 
