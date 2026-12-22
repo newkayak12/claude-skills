@@ -2354,6 +2354,7 @@ export {
   migrateToPgvector,
   callMcpTool,
   collectKnowledge,
+  compareToBaseline,
   embeddingPrompt,
   evalQuestions,
   findKnowledgeRoot,
