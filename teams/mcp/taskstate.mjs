@@ -3,6 +3,7 @@
 // A leaf: it imports no taskmanager.mjs, so docs.mjs and daemon.mjs can read a task without
 // pulling in the server (and without the docs <-> taskmanager import cycle).
 
+import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { appendLedger, inTransaction } from './store.mjs';
@@ -19,6 +20,14 @@ export function taskDir(taskId) {
 }
 export function taskPath(taskId) {
   return join(taskDir(taskId), 'task.json');
+}
+// A fan-out parent is only this record (no task.json, daemon or ledger): every reader that lists
+// tasks by task.json skips its directory.
+export function fanoutPath(id) {
+  return join(taskDir(id), 'fanout.json');
+}
+export function loadFanout(id) {
+  try { return JSON.parse(readFileSync(fanoutPath(id), 'utf8')); } catch { return null; }
 }
 
 // Through store.mjs appendLedger: inside a mutateTask transaction the line is buffered and written

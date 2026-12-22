@@ -126,6 +126,27 @@ Two more loops exist but are left out of the diagram: an integrate *conflict* (t
 editing the same thing) needs `tm_retry({repackage})`, and a package that finds a bug in a
 package it depends on files an **upstream fix** there and waits for it (`upstream_fix_rounds`).
 
+### A backlog fans out
+
+`tm_open({requests})` with more than one item and no `size` opens one size-S task per item, in
+parallel, under one parent. Each child has its own worktree, branch, driver, daemon and
+`80-report.md`, and takes its item's text and its own acceptance. The reply carries `parent_id` and
+`task_ids` (plus `parent_key` and a `children` list), and no `task_id`.
+
+- **Roll-up.** `tm_status` and `tm_board` on the parent key (or `parent_id`) report every child's
+  state, cost and report path, the parent's own state (`running`, then `complete` or `partial`) and
+  any merge conflict. `tm_wait`, `tm_cancel`, `tm_clean` and `tm_retry` take a child `task_id`, not the parent.
+- **Concurrency.** The machine-wide `max_live_drivers` bounds the drivers of every child together.
+  A child over the cap waits (`waiting_cap` in its ledger) and starts when a slot frees. Its
+  `timebox_minutes` clock starts at its own open, so the wait counts against it.
+- **Budget.** The parent's `budget_usd` is split evenly across the children, except a child whose
+  item sets its own `budget_usd`. `timebox_minutes` applies to each child unchanged.
+- **Merge.** Each child merges like any size S. If its change collides with a sibling that landed
+  first, the merge is parked, not resolved: the child's `80-report.md` has a `## Merge` section
+  naming the files, the parent roll-up lists it under `conflicts`, and the branch and tree are kept.
+- **One boxed task instead.** Pass `size: "L"` to keep the whole backlog as one L task (a Sprint
+  does), or `size: "S"` for one S task carrying all items. One item never fans out.
+
 ## Inside one package
 
 Every package runs the full harness inside its own child run, the same four steps the task
@@ -295,7 +316,7 @@ explanation of every key is in [docs/configuration.md](docs/configuration.md#con
 | `driver_restarts` | `2` | How many times a dead driver is respawned before its dispatch is marked blocked. |
 | `restart_period_minutes` | `0` | Counts `driver_restarts` in a sliding window of this many minutes; `0` counts forever. |
 | `stall_minutes` | `20` | A driver idle this long is flagged, and after 3x this long it is killed and respawned; `0` disables this. |
-| `budget_usd` | `null` | Spend cap for the whole task; at 100% nothing new is dispatched and the task closes to its report. |
+| `budget_usd` | `null` | Spend cap for the whole task; at 100% nothing new is dispatched and the task closes to its report. With a fan-out it is the parent's cap, split evenly across the children that set none. |
 | `timebox_minutes` | `null` | The same stop, measured in minutes since `tm_open`. |
 | `budget_grace_usd` | `null` | Extra spend a running dispatch may use after the stop before it is killed (10% of `budget_usd` when unset). |
 | `budget_grace_minutes` | `5` | Extra time a running dispatch may use after the stop before it is killed. |

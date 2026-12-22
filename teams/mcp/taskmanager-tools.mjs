@@ -3,7 +3,7 @@ import { ticketSnapshot } from './tickets.mjs';
 import { expireAsks, toolAsk } from './taskmanager-asks.mjs';
 import { mustFindTask, withTask } from './taskmanager-stages.mjs';
 import { serviceDaemon } from './taskmanager-drivers.mjs';
-import { syncTickets, toolAssign, toolBoard, toolCancel, toolClean, toolDocs, toolEvents, toolFile, toolHold, toolInbox, toolLog, toolNextUnlessHeld, toolOpen, toolRetry, toolRun, toolStatus, toolTicket, toolWait } from './taskmanager-handlers.mjs';
+import { fanoutOf, syncTickets, toolAssign, toolBoard, toolCancel, toolClean, toolDocs, toolEvents, toolFile, toolHold, toolInbox, toolLog, toolNextUnlessHeld, toolOpen, toolRetry, toolRun, toolStatus, toolTicket, toolWait } from './taskmanager-handlers.mjs';
 import { toolSubmit } from './taskmanager-claims.mjs';
 import { post, readMarked } from './bus.mjs';
 import { toolAnswer } from './storyanswer.mjs';
@@ -53,7 +53,7 @@ const VERDICT_SCHEMA = {
 const TOOLS = [
   {
     name: 'tm_open',
-    description: 'Open a task for a request that may be too large for one graph run. Spawns a daemon that drives the whole task (size, shape, critique, package dispatch, integrate, goal gate, report) under ~/.harness/tasks/<task_id>/. The caller never drives a node: watch with tm_status/tm_board/tm_events, or block briefly with tm_wait. Prefer tm_run unless you also want tm_next\'s node-by-node reply.',
+    description: 'Open a task for a request that may exceed one graph run. Spawns a daemon that drives it (size, shape, critique, dispatch, integrate, goal gate, report) under ~/.harness/tasks/<task_id>/. Never drive a node: watch with tm_status/tm_board/tm_events or tm_wait. Prefer tm_run unless you want tm_next\'s node reply. requests with 2+ items and no size fans out: one size-S task per item under a parent_id.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -79,11 +79,11 @@ const TOOLS = [
         goal_threshold: { type: 'integer', description: 'default 90: the manager\'s own goal gate must report match_pct at or above this to accept, and it is passed through to every child run as its own goal_threshold. A gate that says accept with 40% match is reporting a partial result as a pass. 0 accepts on the verdict alone.' },
         goal_judges: { type: 'integer', description: 'default 1: independent judges on EVERY child run\'s own goal gate (each package\'s dispatch, and the one run a size-S task opens). >1 opens that many sibling gate nodes per round, routed to different identities where possible, and accepts only if every judge accepts at or above goal_threshold - the same mechanism team_open documents (default 2 there). The default stays 1 here, matching every run this manager has ever opened, so an existing project sees no change in judge count or cost unless it asks for more. This is the child run\'s own gate, not the manager\'s own top-level gate:goal, which is a separate, single-judge mechanism unaffected by this option.' },
         retry_policy: { type: 'string', enum: ['continue', 'rollback'], description: 'default "continue", also settable in .claude/team.json. What a retried attempt does with the worktree the failed one left: "continue" (default, today\'s only behavior) builds the next attempt on top of it. "rollback" resets the worktree first - a subgoal\'s own implement/draft to the checkpoint recorded before ITS first attempt touched it (single-subgoal child runs only; a shared worktree with a sibling subgoal still in flight cannot be reset for one of them, so it falls back to continue and says why), a package\'s own retry (tm_retry/retryPackage) to its last ACCEPTED commit, or the worktree\'s base commit if none of its attempts ever passed - then re-runs with the failed gate\'s gaps as feedback either way. _repo/docs/plans/2026-09-23-teams-reducer-human-rollback.md §5 measured two real runs before defaulting to continue: both showed a retried implement CONVERGING on gate feedback across attempts rather than repeating the same mistake, so there is no evidence yet that discarding an attempt\'s work helps more than it loses.' },
-        budget_usd: { type: ['number', 'null'], description: 'default null (unlimited), also settable in .claude/team.json. Spend is the task\'s full cost (collectTaskCosts, taskSpend): every driver\'s own stream log under this task (drivers/*.stream.jsonl result events\' total_cost_usd) PLUS every child graph run\'s own node adapter sessions (each worktree\'s .teams_output/broker/<run_id>/<node>/<attempt>/events.jsonl), summed each daemon tick. At 80% of this a warning is recorded once (tm_status shows it); at 100% no NEW package is dispatched - a package already running finishes - and once nothing is left running, a fresh integrate opens over just what accepted, naming the rest "not done" in the report rather than dropping them silently. Whichever of budget_usd/timebox_minutes is closer to its own limit decides; either alone is a real stop. The stop never kills a running dispatch, and a stopped task still owes its goal gate and report - both continue to spend past the 100% mark. This is by design (a truncated report with no gate/retro is worse than a few dollars over), but it is real: budget a reserve above your real target for the in-flight package finishing plus goal-gate+report, and read the harvested summary\'s budget.post_stop_usd after the fact to see exactly how much that reserve needed to be.' },
+        budget_usd: { type: ['number', 'null'], description: 'default null (unlimited), also settable in .claude/team.json. With a fan-out (requests with more than one item, no size) it is the parent\'s budget, split evenly across the children that do not set their own budget_usd. Spend is the task\'s full cost (collectTaskCosts, taskSpend): every driver\'s own stream log under this task (drivers/*.stream.jsonl result events\' total_cost_usd) PLUS every child graph run\'s own node adapter sessions (each worktree\'s .teams_output/broker/<run_id>/<node>/<attempt>/events.jsonl), summed each daemon tick. At 80% of this a warning is recorded once (tm_status shows it); at 100% no NEW package is dispatched - a package already running finishes - and once nothing is left running, a fresh integrate opens over just what accepted, naming the rest "not done" in the report rather than dropping them silently. Whichever of budget_usd/timebox_minutes is closer to its own limit decides; either alone is a real stop. The stop never kills a running dispatch, and a stopped task still owes its goal gate and report - both continue to spend past the 100% mark. This is by design (a truncated report with no gate/retro is worse than a few dollars over), but it is real: budget a reserve above your real target for the in-flight package finishing plus goal-gate+report, and read the harvested summary\'s budget.post_stop_usd after the fact to see exactly how much that reserve needed to be.' },
         timebox_minutes: { type: ['number', 'null'], description: 'default null (unlimited), also settable in .claude/team.json. Minutes since tm_open, the same stop condition budget_usd is, on the same clock - see its own description for exactly what 80% and 100% do.' },
         budget_grace_usd: { type: ['number', 'null'], description: 'default null (10% of budget_usd when budget_usd is set, else no dollar grace), also settable in .claude/team.json. At 100% a dispatch already running whose accept the closing path still needs (a package, PLAN, or a size-S run) is let finish, but not forever: past this much MORE spend since the stop (or budget_grace_minutes, whichever first) it is killed too (killDriver, the same stop retryPackage/serviceStalledDriver already use) and its accept is skipped like a package that never ran. A phase-Team pass (QA, AUDIT) gets none of this grace - it is killed the moment the box trips, since the goal-gate rewire already never reads its accept once stopped.' },
         budget_grace_minutes: { type: 'integer', description: 'default 5, also settable in .claude/team.json. See budget_grace_usd - whichever of the two limits a still-running, still-needed dispatch reaches first stops it.' },
-        requests: { type: 'array', items: { anyOf: [{ type: 'string' }, { type: 'object', properties: { request: { type: 'string' }, acceptance: { type: 'array', items: { type: 'string' } } }, required: ['request'] }] }, description: 'A backlog instead of one request: several EPIC-level items, priority = array order (first is highest). An item may be {request, acceptance: ["..."]} to declare that item\'s own acceptance criteria - when every item declares them (or shared_acceptance is given), roles.planning "auto" runs the light PLAN chain (investigate -> template-fill -> gate) instead of the full one. shape treats each as its own story set; with budget_usd/timebox_minutes in play, the lowest-priority items still unshaped or undispatched when the stop trips are exactly what the report names "Next backlog". `request` may stay beside it only as requests[0] itself or a one-line title of at most 120 chars; anything else is refused.' },
+        requests: { type: 'array', items: { anyOf: [{ type: 'string' }, { type: 'object', properties: { request: { type: 'string' }, acceptance: { type: 'array', items: { type: 'string' } }, budget_usd: { type: 'number' } }, required: ['request'] }] }, description: 'A backlog instead of one request: several EPIC-level items, priority = array order (first is highest). More than one item and no `size` fans out: one size-S task per item (its own worktree, branch, driver, daemon and report) under one parent id; an item may be {request, acceptance: ["..."], budget_usd} - its own acceptance criteria (every item declaring them, or shared_acceptance, runs the light PLAN chain) and its own budget instead of an even share of budget_usd. size "L" keeps the whole backlog as ONE boxed task whose shape treats each item as its own story set (with budget_usd/timebox_minutes in play, the lowest-priority items still unshaped or undispatched when the stop trips are exactly what the report names "Next backlog"); size "S" is one S task carrying the whole backlog. `request` may stay beside it only as requests[0] itself or a one-line title of at most 120 chars; anything else is refused.' },
         shared_acceptance: { type: 'array', items: { type: 'string' }, description: 'Acceptance criteria that apply to EVERY backlog item (or to the single request) - the structured form of an "Acceptance for every item:" block. Written into the request text and, when non-empty, makes roles.planning "auto" pick the light PLAN chain (_repo/docs/plans/2026-09-28-teams-light-plan.md). roles.planning itself (team.json or a roles argument) takes true (full chain), "light" (force light) or "auto" (default: light when acceptance is declared - structured fields, or a numbered backlog with an "Acceptance:" heading and bullets - else full). false is refused with a note: planning always runs, one card per feature area, and every task gets a PRD and user stories.' },
         context_from: { type: 'string', description: 'A prior task_id (or its ticket key). Its retro.json - the Retrospective and Next backlog a finished task\'s report stage writes - is read and folded into this task\'s own context: what failed and why, retries, defects left, and any unaccepted packages or unresolved questions the prior task ran out of budget/timebox to reach. The prior task\'s own Next backlog is NOT auto-added to `requests` - naming it here is a decision this task\'s own request should still make in its own words. tm_open returns carryover_candidates (backlog items and user stories the prior Sprint did not ship) for the person to choose from.' },
         initiative: { type: 'string', description: 'default null, also settable in .claude/team.json. An optional label ABOVE this EPIC - several EPICs toward one outcome (a slug-normalized "I-<slug>" key: lowercased, non-alphanumeric runs collapsed to one "-"). Display/grouping only: tm_board groups every EPIC by it once any task has one, and tm_ticket("I-<slug>") lists that group\'s EPICs with state and cost. Never read by scheduling or execution, and never nests a task inside another - EPICs under the same initiative are still independent tasks.' },
@@ -186,7 +186,7 @@ const TOOLS = [
   },
   {
     name: 'tm_status',
-    description: 'Compact task state: the EPIC `name` (a short natural-language name), counts, per-node state and verdict, child pointers. Omit task_id to list every task the manager knows. full:true returns the whole task file - large by design.',
+    description: 'Compact task state: the EPIC `name` (a short natural-language name), counts, per-node state and verdict, child pointers. Omit task_id to list every task the manager knows. A fan-out parent id rolls up its children: state, cost, report_path, merge, conflicts. full:true returns the whole task file - large by design.',
     inputSchema: { type: 'object', properties: { task_id: { type: 'string' }, node_id: { type: 'string' }, full: { type: 'boolean' } } },
     outputSchema: { type: 'object' },
   },
@@ -198,7 +198,7 @@ const TOOLS = [
   },
   {
     name: 'tm_board',
-    description: 'Ticket-shaped board. Omit task_id for every EPIC (key, name, state, phase), grouped by `initiative` as `groups: [{initiative, key: "I-<slug>", epics}]` when any task has one, else a flat `{epics}` list. With task_id: the EPIC header plus its STORY kanban (one row per package) and a doc_path to INDEX.md (may not exist yet; see tm_docs). task_id accepts a run id or the key E-xxxxxxxx. Read-only.',
+    description: 'Ticket-shaped board. Omit task_id for every EPIC (key, name, state, phase), grouped by `initiative` as `groups: [{initiative, key: "I-<slug>", epics}]` when any task has one, else a flat `{epics}` list. With task_id: the EPIC header plus its STORY kanban (one row per package) and a doc_path to INDEX.md. task_id accepts a run id or E-xxxxxxxx; a fan-out parent id rolls up its children. Read-only.',
     inputSchema: { type: 'object', properties: { task_id: { type: 'string' } } },
     outputSchema: { type: 'object' },
   },
@@ -424,13 +424,18 @@ export async function callTool(name, args, ctx) {
   // One transaction: two concurrent callers cannot both see a dead daemon and both reserve its
   // spawn; the spawn itself runs after the commit (task.daemon.spawning, reserveSpawn).
   if (a.task_id && name !== 'tm_open' && name !== 'tm_run' && name !== 'tm_cancel') {
-    withTask(a, (task) => {
-      // A cancelled task is left alone: no ask answered, no daemon raised.
-      if (task.cancelled) return;
-      // An expired ask is answered on the next look even when no daemon is left to notice it.
-      expireAsks(task);
-      serviceDaemon(task);
-    });
+    // A fan-out parent id has no task of its own: tm_status/tm_board on it re-raise each child's
+    // daemon. Any other tool on a parent falls through to withTask, which refuses it by name.
+    const parent = name === 'tm_status' || name === 'tm_board' ? fanoutOf(a.task_id) : null;
+    for (const target of parent ? parent.children.map((id) => ({ task_id: id })) : [a]) {
+      withTask(target, (task) => {
+        // A cancelled task is left alone: no ask answered, no daemon raised.
+        if (task.cancelled) return;
+        // An expired ask is answered on the next look even when no daemon is left to notice it.
+        expireAsks(task);
+        serviceDaemon(task);
+      });
+    }
   }
   // board.jsonl: taken as a before/after diff of the tools that can move a ticket.
   if (!BOARD_TOOLS.has(name)) return dispatch(name, a, ctx?.signal);
@@ -438,8 +443,9 @@ export async function callTool(name, args, ctx) {
   const first = a.task_id ? mustFindTask(a) : null;
   const before = first ? ticketSnapshot(first) : {};
   const out = await dispatch(name, a, ctx?.signal, name === 'tm_next' ? first : null);
-  const taskId = (out && out.task_id) || a.task_id;
-  if (taskId) {
+  // A fan-out open returns task_ids (one per child) and no task_id: each child gets the same sync and daemon.
+  const taskIds = out && Array.isArray(out.task_ids) ? out.task_ids : [(out && out.task_id) || a.task_id].filter(Boolean);
+  for (const taskId of taskIds) {
     try { syncTickets(mustFindTask({ task_id: taskId }), before, a.node_id || name); } catch { /* best-effort, like record() */ }
     // A mutation may have just turned a blocked task running again (tm_retry, tm_file) or opened
     // a brand-new one (tm_open, tm_run): re-check right after, not only on the NEXT call in, so a

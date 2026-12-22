@@ -125,6 +125,28 @@ flowchart TD
 `tm_retry({repackage})`로 풀어야 하고, 어떤 패키지가 자신이 의존하는 패키지의 버그를 찾으면
 그쪽에 **업스트림 수정**을 등록하고 그 수정을 기다립니다(`upstream_fix_rounds`).
 
+### 백로그 팬아웃
+
+`tm_open({requests})`에 항목이 둘 이상이고 `size`가 없으면, 항목마다 size S 태스크 하나를 하나의
+부모 아래에서 병렬로 엽니다. 자식마다 자기 worktree, 브랜치, 드라이버, 데몬, `80-report.md`가
+있고, 그 항목의 본문과 자기 acceptance를 받습니다. 응답에는 `parent_id`와 `task_ids`(그리고
+`parent_key`, `children` 목록)가 담기고 `task_id`는 없습니다.
+
+- **롤업.** 부모 키(또는 `parent_id`)로 `tm_status`와 `tm_board`를 부르면 자식마다의 상태, 비용,
+  보고서 경로와 부모 자신의 상태(`running`, 이어서 `complete` 또는 `partial`), 병합 충돌이 나옵니다.
+  `tm_wait`, `tm_cancel`, `tm_clean`, `tm_retry`는 부모가 아니라 자식 `task_id`를 받습니다.
+- **동시성.** 머신 전체의 `max_live_drivers`가 모든 자식의 드라이버를 합쳐 제한합니다. 한도를
+  넘은 자식은 기다리다가(원장에 `waiting_cap`) 자리가 나면 시작합니다. 자식의 `timebox_minutes`
+  시계는 자기가 열린 때부터 가므로 기다린 시간도 포함됩니다.
+- **예산.** 부모의 `budget_usd`는 자식들에게 균등하게 나뉩니다. 항목이 자기 `budget_usd`를 가지면
+  그 자식은 제외됩니다. `timebox_minutes`는 자식마다 그대로 적용됩니다.
+- **병합.** 자식은 다른 size S처럼 스스로 병합합니다. 먼저 들어간 형제와 변경이 겹치면 병합은
+  해결되지 않고 보류됩니다. 그 자식의 `80-report.md`에 파일을 적은 `## Merge` 섹션이 생기고, 부모
+  롤업의 `conflicts`에 나오며, 브랜치와 트리는 남습니다.
+- **대신 박스 하나로.** 백로그 전체를 L 태스크 하나로 두려면 `size: "L"`을 넘기고(스프린트가
+  그렇게 합니다), 모든 항목을 실은 S 태스크 하나로 두려면 `size: "S"`를 넘깁니다. 항목 하나는
+  팬아웃되지 않습니다.
+
 ## 패키지 하나의 내부
 
 모든 패키지는 자기 자식 런 안에서 전체 하네스를 돕니다. 태스크가 바깥에서 도는 네 단계(계획,
@@ -292,7 +314,7 @@ node teams/scripts/run.mjs --resume <task_id>
 | `driver_restarts` | `2` | 죽은 드라이버를 다시 띄우는 횟수. 넘으면 그 디스패치는 blocked가 됩니다. |
 | `restart_period_minutes` | `0` | `driver_restarts`를 이 분 단위 슬라이딩 윈도로 셉니다. `0`이면 전체 기간을 셉니다. |
 | `stall_minutes` | `20` | 이만큼 진척 없는 드라이버는 표시하고, 3배가 지나면 죽인 뒤 다시 띄웁니다. `0`이면 끕니다. |
-| `budget_usd` | `null` | 태스크 전체 비용 한도. 100%에 이르면 새 작업을 내보내지 않고 보고서로 마무리합니다. |
+| `budget_usd` | `null` | 태스크 전체 비용 한도. 100%에 이르면 새 작업을 내보내지 않고 보고서로 마무리합니다. 팬아웃에서는 부모의 한도이며, 자기 값이 없는 자식들에게 균등하게 나뉩니다. |
 | `timebox_minutes` | `null` | 같은 멈춤을 `tm_open` 이후 경과 분으로 잽니다. |
 | `budget_grace_usd` | `null` | 멈춘 뒤 돌고 있던 디스패치가 죽기 전까지 더 쓸 수 있는 비용(미설정 시 `budget_usd`의 10%). |
 | `budget_grace_minutes` | `5` | 멈춘 뒤 돌고 있던 디스패치가 죽기 전까지 더 쓸 수 있는 시간. |

@@ -12,8 +12,8 @@ reads them as rules. If the user skips it, the engine brainstorms from the backl
 
 ## Box and interactive (Process step 1)
 
-A backlog of two or
-more items with a box is pinned size L without measuring: the box stops by leaving the
+Pass `size: "L"` on `tm_open`: without it a backlog of two or
+more items fans out into separate size-S tasks instead of one boxed Sprint. With L the box stops by leaving the
 lowest-priority packages undispatched, and a one-run (S) task has no packages to leave. Set `interactive: true`
 if a person is actually around to answer an `ask` card during the Sprint; leave it `false` (the
 default) for a Sprint nobody is watching in real time — it still records what it would have

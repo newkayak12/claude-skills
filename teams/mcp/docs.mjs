@@ -778,6 +778,11 @@ export function renderSReport(task) {
   return L.join('\n') + '\n';
 }
 
+// The other children of a fan-out parent (fanout.json beside the parent id; no task.json there).
+function fanoutSiblings(parentId) {
+  try { return Math.max(0, JSON.parse(readFileSync(join(taskDir(parentId), 'fanout.json'), 'utf8')).children.length - 1); } catch { return 0; }
+}
+
 // A size-S task's report on the development harness (S1/S1a): what the harness run itself
 // says - its report, its goal gate - once it finished, or why it stopped once its driver died past
 // its budget. null while it is still running: nothing is rendered ahead of the data.
@@ -809,8 +814,21 @@ export function renderHarnessReport(task) {
   const run = h.run;
   L.push('## Harness run', '', bullets([
     run ? (run.route === 'graph' ? `graph run ${run.run_id} at ${run.cwd}` : `Agent Team fallback run at ${run.run_dir}`) : 'no run was recorded',
-    alreadyMet ? 'no run was opened and nothing changed: the request was already met.' : `the run wrote straight into ${h.cwd}: no worktree, no branch, nothing committed - review and commit it yourself.`,
+    alreadyMet ? 'no run was opened and nothing changed: the request was already met.'
+      : h.branch ? `the run worked in worktree ${h.cwd} on branch ${h.branch}.`
+        : `the run wrote straight into ${h.cwd}: no worktree, no branch, nothing committed - review and commit it yourself.`,
+    ...(task.parent_id ? [`Fan-out parent: ${epicKey(task.parent_id)} (${fanoutSiblings(task.parent_id)} siblings)`] : []),
   ]));
+  const m = h.merge;
+  if (m) {
+    L.push('', '## Merge', '');
+    if (m.ok) L.push(`merged ${m.branch} into ${m.into} at ${m.commit}`);
+    else {
+      L.push(`NOT merged: ${m.reason}`);
+      if ((m.conflicts || []).length) L.push('', 'Conflicts:', bullets(m.conflicts));
+      L.push('', `the branch ${m.branch} and tree ${h.cwd} are kept; nothing was resolved.`);
+    }
+  }
   L.push(...wikiSection(task));
   return L.join('\n') + '\n';
 }

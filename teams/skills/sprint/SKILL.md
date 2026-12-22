@@ -37,8 +37,8 @@ exists as its own tool or field — nothing here is new mechanism, only the orde
 1. **Sprint Planning → `tm_open`.** Collect the Sprint's backlog as `requests: [...]` (priority =
    array order, item 0 highest; a single-item Sprint is `requests: ["..."]`; `request` is not sent
    beside it, bar an optional one-line Sprint title). Set `budget_usd` and/or `timebox_minutes` to the Sprint's own box —
-   neither is required, but a Sprint with no box is not really timeboxed. Two or more items with
-   a box pin size L; `interactive: true` only if a person is around to answer `ask` cards
+   neither is required, but a Sprint with no box is not really timeboxed. Pass `size: "L"`: without it, two or more
+   items fan out into separate size-S tasks, not one boxed Sprint; `interactive: true` only if a person is around to answer `ask` cards
    (default `false`): [references/close.md](references/close.md). If this Sprint continues
    work a prior one left unfinished, add `context_from: "<prior task_id or E-xxxxxxxx>"` — see
    step 5. Planning always runs, on cards (chain by `roles.planning`;

@@ -4,7 +4,7 @@ import { applyPinAction, authorStage, currentAttempt, getNode, kindOf, loadRun, 
 import { taskFigure } from './drivercost.mjs';
 import { dirname, join, resolve } from 'node:path';
 import { docPaths, epicBoardRows, epicKey, epicPhase, epicTicketState, initiativeKey, latestBySubgoal, packageFiling, parseTicketKey, planningPkgs, planningStories, qaPkgs, storyBlockedReason, storyKey, storyLinks, storyTaskProgress, storyTicketState, taskKey, ticketSnapshot } from './tickets.mjs';
-import { clearHold, driverAlive, personHeld, record, resolveHarnessRun, setHold, taskDir, taskPath, tasksRoot } from './taskstate.mjs';
+import { clearHold, driverAlive, fanoutPath, loadFanout, personHeld, record, resolveHarnessRun, setHold, taskDir, taskPath, tasksRoot } from './taskstate.mjs';
 import { graphRunPath } from './harnessrun.mjs';
 import { liveProc, registryProcesses, sameProcess } from './livecap.mjs';
 import { logReply, renderLedgerLine, renderStreamLine } from './tasklog.mjs';
@@ -13,6 +13,7 @@ import { taskName } from './names.mjs';
 import { mode as wikiMode } from './wikibridge.mjs';
 import { writeDocs } from './docs.mjs';
 import { askTimeoutMs } from './taskmanager-asks.mjs';
+import { fanoutBoard, fanoutStatus, openFanOut } from './taskmanager-fanout.mjs';
 import { budgetStatus, ensureAutoParallel } from './taskmanager-budget.mjs';
 import { cleanTask, noDriver, packageOf } from './taskmanager-worktree.mjs';
 import { clearCapacity, fileDefects, integrateToRepair, openRepair, reopenSettled } from './taskmanager-repair.mjs';
@@ -225,7 +226,14 @@ export function appendBoardTransitions(task, before, by) {
 // A no-task_id tm_board row, shared by the flat listing and every initiative group below it -
 // one function so the two can never disagree about what an epic row looks like.
 function epicRow(t) {
-  return { key: epicKey(t.run_id), name: taskName(t), slug: t.slug || null, task_id: t.run_id, title: String(t.request).slice(0, 60), state: epicTicketState(t), phase: epicPhase(t) };
+  return { key: epicKey(t.run_id), name: taskName(t), slug: t.slug || null, task_id: t.run_id, title: String(t.request).slice(0, 60), state: epicTicketState(t), phase: epicPhase(t), ...(t.parent_id ? { parent_id: t.parent_id } : {}) };
+}
+
+// The fan-out record a task_id names (parent id, its E-key or a prefix), else null.
+export function fanoutOf(raw) {
+  let id = null;
+  try { id = resolveTaskRef(raw); } catch { return null; }
+  return id ? loadFanout(id) : null;
 }
 
 function toolBoard(a) {
@@ -251,6 +259,8 @@ function toolBoard(a) {
       groups: [...bySlug.entries()].map(([slug, epics]) => ({ initiative: slug, key: slug ? initiativeKey(slug) : null, epics })),
     };
   }
+  const parent = fanoutOf(a.task_id);
+  if (parent) return fanoutBoard(parent);
   const task = mustFindTask(a);
   // One collectDriverCosts call per task_id lookup - cheap (drivers/ is a handful of files even
   // on a large task), the same reason tm_status now pays it too.
@@ -282,7 +292,7 @@ export function unknownTask(raw) {
 function matchTaskId(prefix, none) {
   let ids = [];
   try { ids = readdirSync(tasksRoot()); } catch { ids = []; }
-  const hits = ids.filter((id) => id.startsWith(prefix) && existsSync(taskPath(id))).sort();
+  const hits = ids.filter((id) => id.startsWith(prefix) && (existsSync(taskPath(id)) || existsSync(fanoutPath(id)))).sort();
   if (hits.includes(prefix)) return prefix;
   if (hits.length > 1) {
     throw Object.assign(new Error(`ambiguous task id ${prefix}: ${hits.length} tasks start with it (${hits.join(', ')}); pass more characters, or the full id, as task_id`), { code: 'TASK_AMBIGUOUS' });
@@ -856,8 +866,9 @@ export function requireRunnable(task, nodeId) {
 // pin opens its one planning card, and the caller drives the manager graph exactly as for L.
 // This is the one place tm_open and tm_run's task-creation paths meet, so a step both need
 // belongs here, not copied into each of them.
-async function openTaskAndMaybePin(a, eventName) {
-  const task = createTask(a);
+async function openTaskAndMaybePin(a, eventName, parentId = null) {
+  // parent_id is internal: only openFanOut sets it, whatever the caller sent.
+  const task = createTask({ ...a, parent_id: parentId });
   record(task, { event: eventName, task_id: task.run_id, cwd: task.cwd, flow: task.flow, size_pinned: task.size_pinned, ...(task.size_pin_source ? { size_pin_source: task.size_pin_source } : {}), ...(task.context_from_unresolved ? { context_from_unresolved: task.context_from_unresolved } : {}) });
   if (!task.size_pinned) return { task, delegated: null };
   // The pinned size is finished on a fresh read: the daemon may have run since record() above.
@@ -869,8 +880,10 @@ function pinSize(task) {
   const n = task.nodes.find((x) => x.node_id === 'size');
   const out = finish(task, n, {
     stage_ok: true, size: task.size_pinned, size_source: 'pinned', sizing: [],
-    handoff: task.size_pin_source === 'boxed-backlog'
-      ? 'Size pinned L: this is a backlog held to a budget/timebox, and the box can only stop by leaving the lowest-priority packages undispatched. Nothing was measured; shape decides the packages from the backlog and the tree.'
+    handoff: task.size_pin_source === 'fan-out'
+      ? `Size pinned S: one item of a fanned-out backlog (parent ${epicKey(task.parent_id)}); its own worktree and driver.`
+      : task.size_pin_source === 'boxed-backlog'
+      ?'Size pinned L: this is a backlog held to a budget/timebox, and the box can only stop by leaving the lowest-priority packages undispatched. Nothing was measured; shape decides the packages from the backlog and the tree.'
       : task.size_pinned === 'L'
       ? 'Size pinned L by the entry: the user said the request must be split into packages. Nothing was measured; shape decides the packages from the request and the tree.'
       : 'Size pinned S by the entry: the user said one run must carry it.',
@@ -888,6 +901,7 @@ function pinSize(task) {
 // daemon gets a thin pointer, and the caller reads progress with tm_status/tm_board/tm_wait
 // instead - the daemon and package drivers do the rest.
 async function toolOpen(a) {
+  if (Array.isArray(a.requests) && a.requests.length > 1 && !['S', 'L'].includes(a.size)) return openFanOut(a, openTaskAndMaybePin);
   const { task, delegated } = await openTaskAndMaybePin(a, 'tm_open');
   const shared = sharedSizeSNote(task);
   const notes = [...((task.team && task.team.notes) || []), ...(shared ? [shared] : [])];
@@ -1267,6 +1281,8 @@ function toolStatus(a) {
       .map((t) => { const s = t.cancelled || t.worktree_gone ? taskState(t) : runState(t); return { task_id: t.run_id, name: taskName(t), cwd: t.cwd, state: s.state, counts: s.counts, size: t.size, request: String(t.request).slice(0, 160), created_at: new Date(t.created_at).toISOString() }; });
     return { root: tasksRoot(), tasks };
   }
+  const parent = fanoutOf(a.task_id);
+  if (parent) return fanoutStatus(parent, toolStatus);
   let task = mustFindTask(a);
   if (a.full) {
     if (a.node_id) { const n = getNode(task, String(a.node_id)); if (!n) throw new Error(`unknown node ${a.node_id}`); return { task_id: task.run_id, node: n }; }

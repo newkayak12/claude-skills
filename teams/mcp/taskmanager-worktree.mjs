@@ -2,7 +2,8 @@
 import { spawnSync } from 'node:child_process';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { driverAlive, harnessState, record, setHold, taskDir, tasksRoot } from './taskstate.mjs';
+import { acquireLock, releaseLock, LockTimeoutError } from './store.mjs';
+import { driverAlive,harnessState, record, setHold, taskDir, tasksRoot } from './taskstate.mjs';
 import { taskFigure, costByStage } from './drivercost.mjs';
 import { writeDocs } from './docs.mjs';
 import { packageName } from './names.mjs';
@@ -281,19 +282,32 @@ export function mergeHarnessRun(task) {
   const msg = `harness S ${shortId(task.run_id)}: ${String(task.request || '').split('\n')[0].slice(0, 60)}`;
   const c = commitWorktree(h.cwd, msg, { s: true });
   if (!c.ok) return parkMerge(task, `could not commit the run's tree: ${c.reason}`);
-  const now = git(main, ['symbolic-ref', '--short', 'HEAD']);
-  if (!h.merge_target || !now.ok || now.out !== h.merge_target) {
-    return parkMerge(task, `${main} is on ${now.ok ? `branch ${now.out}` : 'a detached HEAD'}, not ${h.merge_target || 'the branch it had at open'}`);
+  // Siblings of a fan-out merge into the same checkout: two git merges at once fail on
+  // index.lock and one's `merge --abort` would undo the other's. One lock per repository;
+  // a lock not taken in time declines without recording anything, so the next service retries.
+  const common = git(main, ['rev-parse', '--git-common-dir']);
+  let lock;
+  try { lock = acquireLock(join(resolve(main, common.ok && common.out ? common.out : '.git'), 'teams-merge')); } catch (e) {
+    if (e instanceof LockTimeoutError) return false;
+    throw e;
   }
-  // mergeInto aborts a failed merge: that must never be the person's own merge in progress.
-  if (git(main, ['rev-parse', '--verify', '--quiet', 'MERGE_HEAD']).ok) return parkMerge(task, `${main} is in the middle of a merge`);
-  if (!git(main, ['diff', '--cached', '--quiet']).ok) return parkMerge(task, `${main} has staged changes`);
-  const m = mergeInto(main, h.branch, msg);
-  if (!m.ok) return parkMerge(task, m.reason, m.conflicts);
-  const fields = { ok: true, into: h.merge_target, branch: h.branch, commit: m.commit, driver_alive: !!(h.driver && driverAlive(h.driver)) };
-  h.merge = { ...fields, at: Date.now() };
-  record(task, { event: 'harness_merge', task_id: task.run_id, ...fields });
-  return true;
+  try {
+    const now = git(main, ['symbolic-ref', '--short', 'HEAD']);
+    if (!h.merge_target || !now.ok || now.out !== h.merge_target) {
+      return parkMerge(task, `${main} is on ${now.ok ? `branch ${now.out}` : 'a detached HEAD'}, not ${h.merge_target || 'the branch it had at open'}`);
+    }
+    // mergeInto aborts a failed merge: that must never be the person's own merge in progress.
+    if (git(main, ['rev-parse', '--verify', '--quiet', 'MERGE_HEAD']).ok) return parkMerge(task, `${main} is in the middle of a merge`);
+    if (!git(main, ['diff', '--cached', '--quiet']).ok) return parkMerge(task, `${main} has staged changes`);
+    const m = mergeInto(main, h.branch, msg);
+    if (!m.ok) return parkMerge(task, m.reason, m.conflicts);
+    const fields = { ok: true, into: h.merge_target, branch: h.branch, commit: m.commit, driver_alive: !!(h.driver && driverAlive(h.driver)) };
+    h.merge = { ...fields, at: Date.now() };
+    record(task, { event: 'harness_merge', task_id: task.run_id, ...fields });
+    return true;
+  } finally {
+    releaseLock(lock);
+  }
 }
 
 // ---------- tm_clean: EPIC teardown (§14 C-11) ----------

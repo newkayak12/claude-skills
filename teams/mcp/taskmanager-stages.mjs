@@ -4,7 +4,7 @@ import { renderToFile as renderDiagram, validate as validateDiagram } from './di
 import { docPaths, epicKey } from './tickets.mjs';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { record, taskPath, tasksRoot } from './taskstate.mjs';
+import { fanoutPath, loadFanout, record, taskPath, tasksRoot } from './taskstate.mjs';
 import { questionLine } from './docs.mjs';
 import { readTeamConfig, resolveTeamOptions } from './teamconfig.mjs';
 import { randomUUID } from 'node:crypto';
@@ -367,7 +367,8 @@ function createTask(a) {
   // A backlog held to a box is only boxable as packages: enforceBudget stops by leaving the
   // lowest-priority PACKAGES undispatched, and a size-S task has none, so an S backlog ran past
   // its budget to the end (code-sprint-S1, 2026-09-26: the ledger backlog measured S, as the
-  // monorepo fixtures do). Pinned L here unless the caller pinned a size itself.
+  // monorepo fixtures do). Pinned L here unless the caller pinned a size itself. tm_open with
+  // several items and no size fans out before reaching here; tm_run still pins L this way.
   const boxedBacklog = !!(requests && requests.length > 1 && (T.budget_usd != null || T.timebox_minutes != null));
   // roles.planning: true | 'light' | 'auto' (_repo/docs/plans/2026-09-28-teams-light-plan.md §2.5)
   // -> which PLAN chain every planning card runs. 'auto' reads the raw arguments (structured
@@ -385,6 +386,9 @@ function createTask(a) {
     // scheduling or execution ever reads it. null (the default) keeps every EPIC ungrouped,
     // exactly today's behaviour.
     initiative: T.initiative,
+    // The fan-out parent this task is one item of (openFanOut sets it; never a caller argument).
+    // Grouping/display only, like initiative; null for every other task.
+    parent_id: a.parent_id || null,
     // The readable label of this EPIC (names.mjs), set once from the first request and used in its
     // branch and worktree names. A task without one (opened before it existed) keeps harness/<id8>/*.
     slug: uniqueSlug(epicSlug(requests ? requests[0] : String(a.request)), takenSlugs(cwd)),
@@ -407,8 +411,8 @@ function createTask(a) {
     size: null,
     // The user said, in their own words, that this must be split (L) or must stay one run
     // (S): the size node is recorded as pinned and never measured. Mirrors the flow pin.
-    size_pinned: ['S', 'L'].includes(a.size) ? a.size : (boxedBacklog ? 'L' : null),
-    size_pin_source: ['S', 'L'].includes(a.size) ? 'caller' : (boxedBacklog ? 'boxed-backlog' : null),
+    size_pinned: a.parent_id ? 'S' : (['S', 'L'].includes(a.size) ? a.size : (boxedBacklog ? 'L' : null)),
+    size_pin_source: a.parent_id ? 'fan-out' : (['S', 'L'].includes(a.size) ? 'caller' : (boxedBacklog ? 'boxed-backlog' : null)),
     // false turns method off entirely; an object overrides STAGE_SKILLS per stage.
     stage_skills: a.skills === false ? false : (a.skills && typeof a.skills === 'object' ? a.skills : null),
     max_retries: T.max_retries,
@@ -628,8 +632,15 @@ export function mustFindTask(a) {
   requireTaskId(a);
   const id = resolveTaskRef(a.task_id);
   const task = id && loadRunAt(taskPath(id));
-  if (!task) throw unknownTask(a.task_id);
+  if (!task) throw fanoutParentError(id) || unknownTask(a.task_id);
   return task;
+}
+
+// A fan-out parent has no task.json: tools that act on one task refuse it and name its children.
+function fanoutParentError(id) {
+  const f = id && existsSync(fanoutPath(id)) ? loadFanout(id) : null;
+  if (!f) return null;
+  return new Error(`${epicKey(id)} is a fan-out parent of ${f.children.length} tasks (${f.children.join(', ')}); pass a child task_id`);
 }
 
 // The handler form of store.mjs mutateTask (2026-10-02 task-store review, U4): resolves the task
@@ -641,9 +652,9 @@ export function mustFindTask(a) {
 function withTask(a, fn) {
   requireTaskId(a);
   const id = resolveTaskRef(a.task_id);
-  if (!id || !existsSync(taskPath(id))) throw unknownTask(a.task_id);
+  if (!id || !existsSync(taskPath(id))) throw fanoutParentError(id) || unknownTask(a.task_id);
   return mutateTask(id, fn);
 }
 
 
-export { BRAINSTORM_LIGHT, EVIDENCED, MUTATING, PACKAGE_CHAIN, VERDICT, bullets, createTask, drawShape, escalateBlocking, foldBrainstorm, shapeDiagramLines, sharedSizeSNote, withTask };
+export { BRAINSTORM_LIGHT, EVIDENCED, MUTATING, PACKAGE_CHAIN, VERDICT, bullets, createTask, drawShape, escalateBlocking, foldBrainstorm, itemText, requestBesideRequests, requestText, shapeDiagramLines, sharedSizeSNote, withTask };

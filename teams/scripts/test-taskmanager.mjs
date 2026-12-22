@@ -597,7 +597,7 @@ test('§6.5-4: the brainstorm node runs light on a backlog that already declares
 });
 
 test('light PLAN: structured requests[].acceptance and shared_acceptance resolve light and are written into the request text; partial coverage falls back to full', async () => {
-  await withOpen({ requests: [{ request: 'build the API', acceptance: ['GET /x returns 200'] }, { request: 'write the docs', acceptance: ['README names every flag'] }], roles: { qa: false } }, async ({ task }) => {
+  await withOpen({ requests: [{ request: 'build the API', acceptance: ['GET /x returns 200'] }, { request: 'write the docs', acceptance: ['README names every flag'] }], size: 'L', roles: { qa: false } }, async ({ task }) => {
     assert.equal(task.planning_mode, 'light');
     assert.equal(task.declared_acceptance.via, 'structured');
     assert.deepEqual(task.requests, ['build the API\nAcceptance:\n- GET /x returns 200', 'write the docs\nAcceptance:\n- README names every flag']);
@@ -607,7 +607,7 @@ test('light PLAN: structured requests[].acceptance and shared_acceptance resolve
     assert.equal(task.planning_mode, 'light');
     assert.match(task.request, /refresh three skills\n\nAcceptance for every item:\n- EN \+ KR scenarios$/);
   });
-  await withOpen({ requests: [{ request: 'a', acceptance: ['x'] }, 'b'], roles: { qa: false } }, async ({ task }) => {
+  await withOpen({ requests: [{ request: 'a', acceptance: ['x'] }, 'b'], size: 'L', roles: { qa: false } }, async ({ task }) => {
     assert.equal(task.planning_mode, 'full', 'one item without acceptance is ambiguous - the heavier chain');
     assert.equal(task.declared_acceptance, undefined);
   });
@@ -1231,7 +1231,7 @@ test('card 46: a Korean-only request gets a romanized ascii slug; requests[] tak
     const slug = taskJson(root, ko.task_id).slug;
     assert.match(slug, /^[a-z0-9]+(-[a-z0-9]+)*$/);
     assert.equal(slug, 'memo-paeneol-gaeseon');
-    const many = await tm.call('tm_open', { requests: ['Fix pane layout', 'Rename the band'], cwd, ...OPEN_ARGS });
+    const many = await tm.call('tm_open', { requests: ['Fix pane layout', 'Rename the band'], size: 'L', cwd, ...OPEN_ARGS });
     assert.equal(taskJson(root, many.task_id).slug, 'fix-pane-layout');
   });
 });
@@ -2967,7 +2967,7 @@ test('budget_usd hit before shape: the pending graph is skipped, a report opens,
     // ...and hands them back as candidates for the person to choose from - not added to requests.
     assert.deepEqual(next.carryover_candidates.map((c) => [c.kind, c.text]), [['request', 'parse csv'], ['request', 'rules engine'], ['request', 'cli']]);
     assert.deepEqual(t2.requests, ['x']);
-  }, { request: null, requests: ['parse csv', 'rules engine', 'cli'], budget_usd: 5 });
+  }, { request: null, requests: ['parse csv', 'rules engine', 'cli'], size: 'L', budget_usd: 5 });
 });
 
 test('m2: a budget stop before shape settles a running planning card past its grace instead of waiting on it forever', async () => {
@@ -3528,13 +3528,13 @@ const BACKLOG145 = ['build the API', 'write the docs'];
 test('card 145: request equal to requests[0] (string and object item) is accepted, no title', async () => {
   await withTask(async ({ tm, cwd, root }) => {
     const base = { ...CARD145, cwd };
-    const s = await tm.call('tm_open', { ...base, request: ' build  the API ', requests: BACKLOG145 });
+    const s = await tm.call('tm_open', { ...base, size: 'L', request: ' build  the API ', requests: BACKLOG145 });
     assert.equal(s.error, undefined, JSON.stringify(s));
     const t = JSON.parse(readFileSync(join(root, s.task_id, 'task.json'), 'utf8'));
     assert.deepEqual(t.requests, BACKLOG145);
     assert.match(t.request, /\[backlog priority 0\] build the API/);
     assert.equal(t.title, null);
-    const o = await tm.call('tm_open', { ...base, request: 'build the API', requests: [{ request: 'build the API', acceptance: ['x'] }, 'write the docs'] });
+    const o = await tm.call('tm_open', { ...base, size: 'L', request: 'build the API', requests: [{ request: 'build the API', acceptance: ['x'] }, 'write the docs'] });
     assert.equal(o.error, undefined, JSON.stringify(o));
     const t2 = JSON.parse(readFileSync(join(root, o.task_id, 'task.json'), 'utf8'));
     assert.equal(t2.title, null);
@@ -3543,7 +3543,7 @@ test('card 145: request equal to requests[0] (string and object item) is accepte
 
 test('card 145: a one-line request beside requests is kept as the task title', async () => {
   await withTask(async ({ tm, cwd, root }) => {
-    const open = await tm.call('tm_open', { ...CARD145, cwd, request: 'Sprint 12', requests: BACKLOG145 });
+    const open = await tm.call('tm_open', { ...CARD145, size: 'L', cwd, request: 'Sprint 12', requests: BACKLOG145 });
     assert.equal(open.error, undefined, JSON.stringify(open));
     const t = JSON.parse(readFileSync(join(root, open.task_id, 'task.json'), 'utf8'));
     assert.equal(t.title, 'Sprint 12');
@@ -3580,7 +3580,7 @@ test('card 145: tm_run takes the title shape through the same path', async () =>
 
 test('requests: [...] opens with a single composed request text (priority = array order) and task.requests carries the raw backlog for the retro', async () => {
   await withTask(async ({ tm, cwd, root }) => {
-    const open = await tm.call('tm_open', { requests: ['build the API', 'write the docs'], cwd, vendor: 'self', roles: { qa: false }, brainstorm: false });
+    const open = await tm.call('tm_open', { requests: ['build the API', 'write the docs'], size: 'L', cwd, vendor: 'self', roles: { qa: false }, brainstorm: false });
     const task = JSON.parse(readFileSync(join(root, open.task_id, 'task.json'), 'utf8'));
     assert.deepEqual(task.requests, ['build the API', 'write the docs']);
     assert.match(task.request, /\[backlog priority 0\] build the API/);
@@ -3588,18 +3588,27 @@ test('requests: [...] opens with a single composed request text (priority = arra
   });
 });
 
-test('a backlog held to a budget/timebox is pinned L - an S task has no packages for the box to leave undispatched', async () => {
+test('a backlog of two or more items and no size fans out into size-S tasks, boxed or not; one item and a caller size stay one task', async () => {
   await withTask(async ({ tm, cwd, root }) => {
-    const boxed = await tm.call('tm_open', { requests: ['build the API', 'write the docs'], budget_usd: 5, cwd, vendor: 'self', roles: { qa: false }, brainstorm: false });
-    const t1 = JSON.parse(readFileSync(join(root, boxed.task_id, 'task.json'), 'utf8'));
-    assert.equal(t1.size_pinned, 'L');
-    assert.equal(t1.size_pin_source, 'boxed-backlog');
-    assert.equal(t1.nodes.find((n) => n.node_id === 'size').result.size, 'L');
-    const timeboxed = await tm.call('tm_open', { requests: ['a', 'b'], timebox_minutes: 30, cwd, vendor: 'self', roles: { qa: false }, brainstorm: false });
-    assert.equal(JSON.parse(readFileSync(join(root, timeboxed.task_id, 'task.json'), 'utf8')).size_pinned, 'L');
-    // Unboxed, a single item, or a caller's own pin: size is measured (or pinned) as before.
-    const unboxed = await tm.call('tm_open', { requests: ['a', 'b'], cwd, vendor: 'self', roles: { qa: false }, brainstorm: false });
-    assert.equal(JSON.parse(readFileSync(join(root, unboxed.task_id, 'task.json'), 'utf8')).size_pinned, null);
+    const args = { cwd, vendor: 'self', roles: { qa: false }, brainstorm: false };
+    const boxed = await tm.call('tm_open', { requests: ['build the API', 'write the docs'], budget_usd: 5, ...args });
+    assert.equal(boxed.task_id, undefined);
+    assert.equal(boxed.task_ids.length, 2);
+    for (const id of boxed.task_ids) {
+      const t = JSON.parse(readFileSync(join(root, id, 'task.json'), 'utf8'));
+      assert.equal(t.parent_id, boxed.parent_id);
+      assert.equal(t.size_pinned, 'S');
+      assert.equal(t.size_pin_source, 'fan-out');
+      assert.equal(t.team.opts.budget_usd, 2.5);
+    }
+    const timeboxed = await tm.call('tm_open', { requests: ['a', 'b'], timebox_minutes: 30, ...args });
+    const unboxed = await tm.call('tm_open', { requests: ['a', 'b'], ...args });
+    for (const r of [timeboxed, unboxed]) {
+      assert.ok(r.parent_id);
+      assert.equal(r.task_ids.length, 2);
+      assert.equal(JSON.parse(readFileSync(join(root, r.task_ids[0], 'task.json'), 'utf8')).size_pinned, 'S');
+    }
+    // A single item or a caller's own pin: one task, as before.
     const single = await tm.call('tm_open', { requests: ['a'], budget_usd: 5, cwd, vendor: 'self', roles: { qa: false }, brainstorm: false });
     assert.equal(JSON.parse(readFileSync(join(root, single.task_id, 'task.json'), 'utf8')).size_pinned, null);
     const callerS = await tm.call('tm_open', { requests: ['a', 'b'], budget_usd: 5, size: 'S', cwd, vendor: 'self', roles: { qa: false }, brainstorm: false });
@@ -10672,13 +10681,12 @@ test('M2: an areas split spent past its retries closes to a report and retro, wi
 test('G4/M2: a Sprint whose planning failed carries every backlog request into the next one', async () => {
   const { autoReshape } = await import('../mcp/taskmanager.mjs');
   await withTask(async ({ tm, root, task_id }) => {
-    await tm.call('tm_submit', { task_id, node_id: 'size', payload: ok({ size: 'L', flow: 'develop', sizing: ['x'] }) });
     await tm.call('tm_submit', { task_id, node_id: 'areas', payload: ok({ areas: [] }) });
     withTasksRoot(root, () => inTx(readTask(root, task_id), autoReshape));
     await planningClosesToReport(tm, root, task_id, { node: 'areas', prd: false });
     const retro = JSON.parse(readFileSync(docPaths(readTask(root, task_id)).retro, 'utf8'));
     assert.deepEqual(retro.next_backlog.unshipped_requests.map((r) => r.request), ['sign in', 'sign out', 'reset password']);
-  }, { max_retries: 0, request: undefined, requests: ['sign in', 'sign out', 'reset password'] });
+  }, { max_retries: 0, request: undefined, requests: ['sign in', 'sign out', 'reset password'], size: 'L' });
 });
 
 test('M2: a planning card spent past its retries closes to a report; the sibling card\'s PRD and stories carry', async () => {
@@ -12566,10 +12574,10 @@ test('card 127: a blank name falls back to the name derived from the request; an
 test('card 127: tm_open stores the backlog name, and the one-line title wins beside requests', async () => {
   await withTask(async ({ tm, cwd, root }) => {
     const base = { ...CARD145, cwd };
-    const c =await tm.call('tm_open', { ...base, requests: CARD127_R130 });
+    const c =await tm.call('tm_open', { ...base, size: 'L', requests: CARD127_R130 });
     assert.equal(c.error, undefined, JSON.stringify(c));
     assert.deepStrictEqual(card127Stored(root, c.task_id).name, 'model per stage · lean short sessions +1');
-    const g = await tm.call('tm_open', { ...base, request: 'Cards 145 and 146: tm_open and tm_clean stop failing', requests: ['Card 145: a', 'Card 146: b'] });
+    const g = await tm.call('tm_open', { ...base, size: 'L', request: 'Cards 145 and 146: tm_open and tm_clean stop failing', requests: ['Card 145: a', 'Card 146: b'] });
     assert.equal(g.error, undefined, JSON.stringify(g));
     const gt = card127Stored(root, g.task_id);
     assert.deepStrictEqual(gt.name, 'tm_open and tm_clean stop failing');
@@ -12633,7 +12641,7 @@ test('card 127: a task.json written without a name is answered with taskName(tas
 test('card 127: tm_open with article-only requests stores "untitled work" instead of throwing', async () => {
   await withTask(async ({ tm, cwd, root }) => {
     const base = { ...CARD145, cwd };
-    const r = await tm.call('tm_open', { ...base, requests: ['a', 'b'] });
+    const r = await tm.call('tm_open', { ...base, size: 'L', requests: ['a', 'b'] });
     assert.equal(r.error, undefined, JSON.stringify(r));
     assert.deepStrictEqual(card127Stored(root, r.task_id).name, 'untitled work');
     const s = await tm.call('tm_open', { ...base, request: 'the' });

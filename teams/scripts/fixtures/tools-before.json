@@ -1647,7 +1647,7 @@
           ]
         },
         "budget_usd": {
-          "description": "default null (unlimited), also settable in .claude/team.json. Spend is the task's full cost (collectTaskCosts, taskSpend): every driver's own stream log under this task (drivers/*.stream.jsonl result events' total_cost_usd) PLUS every child graph run's own node adapter sessions (each worktree's .teams_output/broker/<run_id>/<node>/<attempt>/events.jsonl), summed each daemon tick. At 80% of this a warning is recorded once (tm_status shows it); at 100% no NEW package is dispatched - a package already running finishes - and once nothing is left running, a fresh integrate opens over just what accepted, naming the rest \"not done\" in the report rather than dropping them silently. Whichever of budget_usd/timebox_minutes is closer to its own limit decides; either alone is a real stop. The stop never kills a running dispatch, and a stopped task still owes its goal gate and report - both continue to spend past the 100% mark. This is by design (a truncated report with no gate/retro is worse than a few dollars over), but it is real: budget a reserve above your real target for the in-flight package finishing plus goal-gate+report, and read the harvested summary's budget.post_stop_usd after the fact to see exactly how much that reserve needed to be.",
+          "description": "default null (unlimited), also settable in .claude/team.json. With a fan-out (requests with more than one item, no size) it is the parent's budget, split evenly across the children that do not set their own budget_usd. Spend is the task's full cost (collectTaskCosts, taskSpend): every driver's own stream log under this task (drivers/*.stream.jsonl result events' total_cost_usd) PLUS every child graph run's own node adapter sessions (each worktree's .teams_output/broker/<run_id>/<node>/<attempt>/events.jsonl), summed each daemon tick. At 80% of this a warning is recorded once (tm_status shows it); at 100% no NEW package is dispatched - a package already running finishes - and once nothing is left running, a fresh integrate opens over just what accepted, naming the rest \"not done\" in the report rather than dropping them silently. Whichever of budget_usd/timebox_minutes is closer to its own limit decides; either alone is a real stop. The stop never kills a running dispatch, and a stopped task still owes its goal gate and report - both continue to spend past the 100% mark. This is by design (a truncated report with no gate/retro is worse than a few dollars over), but it is real: budget a reserve above your real target for the in-flight package finishing plus goal-gate+report, and read the harvested summary's budget.post_stop_usd after the fact to see exactly how much that reserve needed to be.",
           "type": [
             "number",
             "null"
@@ -1765,7 +1765,7 @@
           "type": "string"
         },
         "requests": {
-          "description": "A backlog instead of one request: several EPIC-level items, priority = array order (first is highest). An item may be {request, acceptance: [\"...\"]} to declare that item's own acceptance criteria - when every item declares them (or shared_acceptance is given), roles.planning \"auto\" runs the light PLAN chain (investigate -> template-fill -> gate) instead of the full one. shape treats each as its own story set; with budget_usd/timebox_minutes in play, the lowest-priority items still unshaped or undispatched when the stop trips are exactly what the report names \"Next backlog\". `request` may stay beside it only as requests[0] itself or a one-line title of at most 120 chars; anything else is refused.",
+          "description": "A backlog instead of one request: several EPIC-level items, priority = array order (first is highest). More than one item and no `size` fans out: one size-S task per item (its own worktree, branch, driver, daemon and report) under one parent id; an item may be {request, acceptance: [\"...\"], budget_usd} - its own acceptance criteria (every item declaring them, or shared_acceptance, runs the light PLAN chain) and its own budget instead of an even share of budget_usd. size \"L\" keeps the whole backlog as ONE boxed task whose shape treats each item as its own story set (with budget_usd/timebox_minutes in play, the lowest-priority items still unshaped or undispatched when the stop trips are exactly what the report names \"Next backlog\"); size \"S\" is one S task carrying the whole backlog. `request` may stay beside it only as requests[0] itself or a one-line title of at most 120 chars; anything else is refused.",
           "items": {
             "anyOf": [
               {
@@ -1778,6 +1778,9 @@
                       "type": "string"
                     },
                     "type": "array"
+                  },
+                  "budget_usd": {
+                    "type": "number"
                   },
                   "request": {
                     "type": "string"
