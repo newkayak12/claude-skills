@@ -108,6 +108,45 @@ test('the head code beats words inside the quoted SQL', () => {
   expect(errorClass('database', "error: ER_DUP_ENTRY: Duplicate entry 'is not logged in'")).toBe('other')
 })
 
+// database/mcp/readonly ends a failed query with the next step for its class.
+const NEXT = {
+  connection: 'next step: start or check the database; if you reach it through your own SSH tunnel or port-forward, check that it is up',
+  timeout: 'next step: check the network, or raise --max-execution-ms (the prod profile caps it at 10000 ms)',
+  sql: 'next step: fix the SQL, or check the table name (list_tables shows what exists)',
+}
+
+// Sample texts in the shapes the server's code and tests give, not captures from a live database.
+// Oracle repeats the code in its message; the single form is what the server writes for an error with no code.
+const BY_CODE: [string, keyof typeof NEXT, string[]][] = [
+  ['NJS-503', 'connection', [
+    `error: NJS-503: NJS-503: connection to host ${HOST} port 1521 could not be established. ${ctx}\nconnect ETIMEDOUT 10.0.0.1:1521`,
+  ]],
+  ['NJS-511', 'connection', [
+    `error: NJS-511: NJS-511: connection to listener at host ${HOST} port 1521 was refused. ${ctx}\nCause: ORA-12541`,
+  ]],
+  ['ORA-12541', 'connection', [
+    `error: ORA-12541: ORA-12541: TNS:no listener ${ctx}`,
+    `error: ORA-12541: TNS:no listener ${ctx}`,
+  ]],
+  ['DPY-4024', 'timeout', [
+    `error: DPY-4024: DPY-4024: call timeout of 1000 ms exceeded ${ctx}`,
+    `error: DPY-4024: call timeout of 1000 ms exceeded ${ctx}`,
+  ]],
+  ['ORA-00936', 'sql', [
+    `error: ORA-00936: ORA-00936: missing expression ${ctx}\nHelp: https://docs.oracle.com/error-help/db/ora-00936/`,
+  ]],
+  // mysql2 has no name for errno 1969, so the text carries no code and the phrase decides
+  ['MariaDB 1969', 'timeout', [
+    `error: Query execution was interrupted (max_statement_time exceeded) ${ctx}`,
+  ]],
+]
+
+for (const [code, cls, texts] of BY_CODE) {
+  test(`database ${code} is sent as ${cls}`, () => {
+    for (const text of texts) expect(sentClass('database', `${text}\n${NEXT[cls]}`, DB)).toBe(cls)
+  })
+}
+
 test('aws auth is sent as auth, with no account id, ARN or path', () => {
   expect(sentClass('aws', occurred('AccessDenied'), AWS)).toBe('auth')
 })

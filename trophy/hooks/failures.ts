@@ -19,14 +19,14 @@ type Rules = readonly (readonly [ErrorClass, RegExp])[]
 // database/mcp/readonly writes a failure as `error: <code>: <message>`. The shape test keeps a capitalised
 // word that is no driver code (`error: ERROR: …`) from counting as one.
 const DB_HEAD =
-  /^(?:Error: )?error: (ER_\w+|ERR_\w+|PROTOCOL_\w+|(?:ORA|NJS|DPI)-\d+|(?=[0-9A-Z]*\d)[0-9A-Z]{5}|E(?!RROR:)[A-Z]{3,}): /
+  /^(?:Error: )?error: (ER_\w+|ERR_\w+|PROTOCOL_\w+|(?:ORA|NJS|DPI|DPY)-\d+|(?=[0-9A-Z]*\d)[0-9A-Z]{5}|E(?!RROR:)[A-Z]{3,}): /
 
 // With a head code, the code alone decides: the message after it may quote the person's SQL.
 const DB_CODES: Rules = [
   ['auth', /^(ER_ACCESS_DENIED_ERROR|28000|28P01|42501|ORA-01017|ORA-01031)$/],
-  ['timeout', /^(ER_QUERY_TIMEOUT|ER_STATEMENT_TIMEOUT|57014|NJS-123|DPI-1067|ETIMEDOUT)$/],
-  ['connection', /^(ECONNREFUSED|ECONNRESET|ENOTFOUND|EHOSTUNREACH|PROTOCOL_CONNECTION_LOST|08[0-9A-Z]{3})$/],
-  ['sql', /^(ER_PARSE_ERROR|ER_BAD_FIELD_ERROR|ER_NO_SUCH_TABLE|42601|42703|42P01|ORA-00904|ORA-00942)$/],
+  ['timeout', /^(ER_QUERY_TIMEOUT|ER_STATEMENT_TIMEOUT|57014|NJS-123|DPI-1067|DPY-4024|ETIMEDOUT)$/],
+  ['connection', /^(ECONNREFUSED|ECONNRESET|ENOTFOUND|EHOSTUNREACH|PROTOCOL_CONNECTION_LOST|NJS-503|NJS-511|ORA-12541|08[0-9A-Z]{3})$/],
+  ['sql', /^(ER_PARSE_ERROR|ER_BAD_FIELD_ERROR|ER_NO_SUCH_TABLE|42601|42703|42P01|ORA-00904|ORA-00936|ORA-00942)$/],
 ]
 
 // Without one. Bare SQLSTATE numbers are left out: in free text they are just numbers.
