@@ -1,0 +1,732 @@
+{
+  "conditions": {
+    "provider": "hash",
+    "model": "local-hash-v1:384",
+    "prompt": "none",
+    "fusion_weights": {
+      "semantic": 0.7,
+      "lexical": 0.3
+    },
+    "embed_chars": 1800,
+    "vector_path": "js",
+    "split": "holdout",
+    "vault": "fixture",
+    "node": "v24.21.0",
+    "platform": "darwin"
+  },
+  "runs": {
+    "5": {
+      "kind": null,
+      "k": 5,
+      "split": "holdout",
+      "holdout_ratio": 0.35,
+      "fusion_weights": {
+        "semantic": 0.7,
+        "lexical": 0.3
+      },
+      "reranker": null,
+      "embedding": {
+        "provider": "hash",
+        "model": "local-hash-v1:384",
+        "prompt": "none"
+      },
+      "evaluated": 15,
+      "skipped_by_split": 25,
+      "total": 15,
+      "hits": 10,
+      "required_note_ids": 15,
+      "required_note_ids_found": 10,
+      "recall_at_k": 0.666667,
+      "mean_distinct_notes": 5,
+      "mrr": 0.444444,
+      "repair_targets": [
+        {
+          "note_id": "bird-deterrent-lines",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "syn-08"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "cold-store-operations",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-04"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "order-desk",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "syn-10"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "reachwatch-limits",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "tc-01"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "settling-tank",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "syn-02"
+          ],
+          "gap": "no-lookup-vocabulary"
+        }
+      ],
+      "baseline": null,
+      "questions": [
+        {
+          "question_id": "lw-01",
+          "question": "How long does a raft stay out of work once a failed mooring shackle has been replaced?",
+          "kind": "lookup",
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "raft-crew-handbook",
+              "rank": 3
+            }
+          ],
+          "hit": true,
+          "first_rank": 3,
+          "distinct_notes": 5,
+          "retrieval": "fts",
+          "results_returned": 5
+        },
+        {
+          "question_id": "lw-02",
+          "question": "How is a raft marked while it is resting after a mooring repair?",
+          "kind": "lookup",
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "raft-crew-handbook",
+              "rank": 3
+            }
+          ],
+          "hit": true,
+          "first_rank": 3,
+          "distinct_notes": 5,
+          "retrieval": "fts",
+          "results_returned": 5
+        },
+        {
+          "question_id": "lw-06",
+          "question": "Which switchboard breaker is closed first after the grid has dropped?",
+          "kind": "lookup",
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "turbine-house-guide",
+              "rank": 1
+            }
+          ],
+          "hit": true,
+          "first_rank": 1,
+          "distinct_notes": 5,
+          "retrieval": "fts",
+          "results_returned": 5
+        },
+        {
+          "question_id": "lw-09",
+          "question": "How many passengers may the launch carry in a strong crosswind?",
+          "kind": "lookup",
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "launch-crossing-guide",
+              "rank": 1
+            }
+          ],
+          "hit": true,
+          "first_rank": 1,
+          "distinct_notes": 5,
+          "retrieval": "fts",
+          "results_returned": 5
+        },
+        {
+          "question_id": "tc-01",
+          "question": "At what oil temperature does the starboard gearbox set off the buzzer?",
+          "kind": "lookup",
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "reachwatch-limits",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 5,
+          "retrieval": "fts",
+          "results_returned": 5
+        },
+        {
+          "question_id": "tc-07",
+          "question": "What command crosses out a ledger entry that was put against the wrong raft?",
+          "kind": "lookup",
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "tallybook-commands",
+              "rank": 2
+            }
+          ],
+          "hit": true,
+          "first_rank": 2,
+          "distinct_notes": 5,
+          "retrieval": "fts",
+          "results_returned": 5
+        },
+        {
+          "question_id": "tc-09",
+          "question": "How often is a mooring swivel changed?",
+          "kind": "lookup",
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "mooring-replacement-intervals",
+              "rank": 2
+            }
+          ],
+          "hit": true,
+          "first_rank": 2,
+          "distinct_notes": 5,
+          "retrieval": "fts",
+          "results_returned": 5
+        },
+        {
+          "question_id": "syn-01",
+          "question": "How do I restart the thrumwit after a power cut?",
+          "kind": "synonym",
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "hydrophone-unit",
+              "rank": 2
+            }
+          ],
+          "hit": true,
+          "first_rank": 2,
+          "distinct_notes": 5,
+          "retrieval": "fts",
+          "results_returned": 5
+        },
+        {
+          "question_id": "syn-02",
+          "question": "How often is the sallowkist cleared out?",
+          "kind": "synonym",
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "settling-tank",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 5,
+          "retrieval": "fts",
+          "results_returned": 5
+        },
+        {
+          "question_id": "syn-08",
+          "question": "What is done to the mossbell after a gale?",
+          "kind": "synonym",
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "bird-deterrent-lines",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 5,
+          "retrieval": "fts",
+          "results_returned": 5
+        },
+        {
+          "question_id": "syn-10",
+          "question": "When is the tolvane for the Saturday pickup?",
+          "kind": "synonym",
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "order-desk",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 5,
+          "retrieval": "fts",
+          "results_returned": 5
+        },
+        {
+          "question_id": "gen-02",
+          "question": "What should I do about a float drum that sits low in the water on a raft?",
+          "kind": "lookup",
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "raft-crew-handbook",
+              "rank": 2
+            }
+          ],
+          "hit": true,
+          "first_rank": 2,
+          "distinct_notes": 5,
+          "retrieval": "fts",
+          "results_returned": 5
+        },
+        {
+          "question_id": "gen-03",
+          "question": "Can soap be used to clean the hatchery tanks?",
+          "kind": "lookup",
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "hatchery-season-guide",
+              "rank": 1
+            }
+          ],
+          "hit": true,
+          "first_rank": 1,
+          "distinct_notes": 5,
+          "retrieval": "fts",
+          "results_returned": 5
+        },
+        {
+          "question_id": "gen-04",
+          "question": "What happens to mussels that stay open when tapped?",
+          "kind": "lookup",
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "cold-store-operations",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 5,
+          "retrieval": "fts",
+          "results_returned": 5
+        },
+        {
+          "question_id": "gen-09",
+          "question": "How are eider ducks kept off the young mussels?",
+          "kind": "lookup",
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "bird-deterrent-lines",
+              "rank": 1
+            }
+          ],
+          "hit": true,
+          "first_rank": 1,
+          "distinct_notes": 5,
+          "retrieval": "fts",
+          "results_returned": 5
+        }
+      ]
+    },
+    "8": {
+      "kind": null,
+      "k": 8,
+      "split": "holdout",
+      "holdout_ratio": 0.35,
+      "fusion_weights": {
+        "semantic": 0.7,
+        "lexical": 0.3
+      },
+      "reranker": null,
+      "embedding": {
+        "provider": "hash",
+        "model": "local-hash-v1:384",
+        "prompt": "none"
+      },
+      "evaluated": 15,
+      "skipped_by_split": 25,
+      "total": 15,
+      "hits": 11,
+      "required_note_ids": 15,
+      "required_note_ids_found": 11,
+      "recall_at_k": 0.733333,
+      "mean_distinct_notes": 8,
+      "mrr": 0.452778,
+      "repair_targets": [
+        {
+          "note_id": "bird-deterrent-lines",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "syn-08"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "order-desk",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "syn-10"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "reachwatch-limits",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "tc-01"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "settling-tank",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "syn-02"
+          ],
+          "gap": "no-lookup-vocabulary"
+        }
+      ],
+      "baseline": null,
+      "questions": [
+        {
+          "question_id": "lw-01",
+          "question": "How long does a raft stay out of work once a failed mooring shackle has been replaced?",
+          "kind": "lookup",
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "raft-crew-handbook",
+              "rank": 3
+            }
+          ],
+          "hit": true,
+          "first_rank": 3,
+          "distinct_notes": 8,
+          "retrieval": "fts",
+          "results_returned": 8
+        },
+        {
+          "question_id": "lw-02",
+          "question": "How is a raft marked while it is resting after a mooring repair?",
+          "kind": "lookup",
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "raft-crew-handbook",
+              "rank": 3
+            }
+          ],
+          "hit": true,
+          "first_rank": 3,
+          "distinct_notes": 8,
+          "retrieval": "fts",
+          "results_returned": 8
+        },
+        {
+          "question_id": "lw-06",
+          "question": "Which switchboard breaker is closed first after the grid has dropped?",
+          "kind": "lookup",
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "turbine-house-guide",
+              "rank": 1
+            }
+          ],
+          "hit": true,
+          "first_rank": 1,
+          "distinct_notes": 8,
+          "retrieval": "fts",
+          "results_returned": 8
+        },
+        {
+          "question_id": "lw-09",
+          "question": "How many passengers may the launch carry in a strong crosswind?",
+          "kind": "lookup",
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "launch-crossing-guide",
+              "rank": 1
+            }
+          ],
+          "hit": true,
+          "first_rank": 1,
+          "distinct_notes": 8,
+          "retrieval": "fts",
+          "results_returned": 8
+        },
+        {
+          "question_id": "tc-01",
+          "question": "At what oil temperature does the starboard gearbox set off the buzzer?",
+          "kind": "lookup",
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "reachwatch-limits",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 8,
+          "retrieval": "fts",
+          "results_returned": 8
+        },
+        {
+          "question_id": "tc-07",
+          "question": "What command crosses out a ledger entry that was put against the wrong raft?",
+          "kind": "lookup",
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "tallybook-commands",
+              "rank": 2
+            }
+          ],
+          "hit": true,
+          "first_rank": 2,
+          "distinct_notes": 8,
+          "retrieval": "fts",
+          "results_returned": 8
+        },
+        {
+          "question_id": "tc-09",
+          "question": "How often is a mooring swivel changed?",
+          "kind": "lookup",
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "mooring-replacement-intervals",
+              "rank": 2
+            }
+          ],
+          "hit": true,
+          "first_rank": 2,
+          "distinct_notes": 8,
+          "retrieval": "fts",
+          "results_returned": 8
+        },
+        {
+          "question_id": "syn-01",
+          "question": "How do I restart the thrumwit after a power cut?",
+          "kind": "synonym",
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "hydrophone-unit",
+              "rank": 2
+            }
+          ],
+          "hit": true,
+          "first_rank": 2,
+          "distinct_notes": 8,
+          "retrieval": "fts",
+          "results_returned": 8
+        },
+        {
+          "question_id": "syn-02",
+          "question": "How often is the sallowkist cleared out?",
+          "kind": "synonym",
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "settling-tank",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 8,
+          "retrieval": "fts",
+          "results_returned": 8
+        },
+        {
+          "question_id": "syn-08",
+          "question": "What is done to the mossbell after a gale?",
+          "kind": "synonym",
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "bird-deterrent-lines",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 8,
+          "retrieval": "fts",
+          "results_returned": 8
+        },
+        {
+          "question_id": "syn-10",
+          "question": "When is the tolvane for the Saturday pickup?",
+          "kind": "synonym",
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "order-desk",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 8,
+          "retrieval": "fts",
+          "results_returned": 8
+        },
+        {
+          "question_id": "gen-02",
+          "question": "What should I do about a float drum that sits low in the water on a raft?",
+          "kind": "lookup",
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "raft-crew-handbook",
+              "rank": 2
+            }
+          ],
+          "hit": true,
+          "first_rank": 2,
+          "distinct_notes": 8,
+          "retrieval": "fts",
+          "results_returned": 8
+        },
+        {
+          "question_id": "gen-03",
+          "question": "Can soap be used to clean the hatchery tanks?",
+          "kind": "lookup",
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "hatchery-season-guide",
+              "rank": 1
+            }
+          ],
+          "hit": true,
+          "first_rank": 1,
+          "distinct_notes": 8,
+          "retrieval": "fts",
+          "results_returned": 8
+        },
+        {
+          "question_id": "gen-04",
+          "question": "What happens to mussels that stay open when tapped?",
+          "kind": "lookup",
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "cold-store-operations",
+              "rank": 8
+            }
+          ],
+          "hit": true,
+          "first_rank": 8,
+          "distinct_notes": 8,
+          "retrieval": "fts",
+          "results_returned": 8
+        },
+        {
+          "question_id": "gen-09",
+          "question": "How are eider ducks kept off the young mussels?",
+          "kind": "lookup",
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "bird-deterrent-lines",
+              "rank": 1
+            }
+          ],
+          "hit": true,
+          "first_rank": 1,
+          "distinct_notes": 8,
+          "retrieval": "fts",
+          "results_returned": 8
+        }
+      ]
+    }
+  },
+  "latency_ms": {
+    "search": {
+      "p50": 3.561,
+      "p95": 5.187
+    },
+    "end_to_end": {
+      "p50": 3.037,
+      "p95": 16.518
+    },
+    "by_k": {
+      "5": {
+        "search": {
+          "p50": 3.574,
+          "p95": 5.442
+        },
+        "end_to_end": {
+          "p50": 2.651,
+          "p95": 16.28
+        }
+      },
+      "8": {
+        "search": {
+          "p50": 3.561,
+          "p95": 5.187
+        },
+        "end_to_end": {
+          "p50": 3.037,
+          "p95": 16.518
+        }
+      }
+    }
+  },
+  "negatives": {
+    "total": 15
+  }
+}

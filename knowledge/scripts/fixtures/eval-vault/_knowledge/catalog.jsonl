@@ -1,0 +1,28 @@
+{"id":"raft-crew-handbook","path":"notes/raft-crew-handbook.md","title":"Raft Crew Handbook","summary":"First-shift reading for raft hands","source_refs":["records/raft-crew-handbook"]}
+{"id":"hatchery-season-guide","path":"notes/hatchery-season-guide.md","title":"Brinehall Hatchery Season Guide","summary":"A hatchery season in order","source_refs":["records/hatchery-season-guide"]}
+{"id":"turbine-house-guide","path":"notes/turbine-house-guide.md","title":"Turbine House Guide","summary":"Duty engineer guide to the turbine house","source_refs":["records/turbine-house-guide"]}
+{"id":"cold-store-operations","path":"notes/cold-store-operations.md","title":"Cold Store Operations","summary":"Holding the harvest between landing and collection","source_refs":["records/cold-store-operations"]}
+{"id":"launch-crossing-guide","path":"notes/launch-crossing-guide.md","title":"Launch and Crossing Guide","summary":"For whoever has the helm","source_refs":["records/launch-crossing-guide"]}
+{"id":"reachwatch-limits","path":"notes/reachwatch-limits.md","title":"Reachwatch Sensor Limits","summary":"Buzzer limits for each probe","source_refs":["records/reachwatch-limits"]}
+{"id":"gantry-winch-config","path":"notes/gantry-winch-config.md","title":"Gantry Winch Configuration","summary":"Reference settings for the landing winch","source_refs":["records/gantry-winch-config"]}
+{"id":"tallybook-commands","path":"notes/tallybook-commands.md","title":"Tallybook Terminal Commands","summary":"Terminal corrections and reports","source_refs":["records/tallybook-commands"]}
+{"id":"larval-feed-ration","path":"notes/larval-feed-ration.md","title":"Larval Feed Ration","summary":"Feed amounts by larval age","source_refs":["records/larval-feed-ration"]}
+{"id":"mooring-replacement-intervals","path":"notes/mooring-replacement-intervals.md","title":"Mooring Replacement Intervals","summary":"Scheduled replacement of mooring parts","source_refs":["records/mooring-replacement-intervals"]}
+{"id":"mooring-shackle-types","path":"notes/mooring-shackle-types.md","title":"Mooring Shackle Types","summary":"Which shackle goes where","source_refs":["records/mooring-shackle-types"]}
+{"id":"hatchery-water-quality","path":"notes/hatchery-water-quality.md","title":"Hatchery Water Quality","summary":"Morning water readings","source_refs":["records/hatchery-water-quality"]}
+{"id":"turbine-overview","path":"notes/turbine-overview.md","title":"Tide Turbine Overview","summary":"Main source of power","source_refs":["records/turbine-overview"]}
+{"id":"backup-generator","path":"notes/backup-generator.md","title":"Backup Generator","summary":"Diesel set for shortfalls","source_refs":["records/backup-generator"]}
+{"id":"power-source-contrast","path":"notes/power-source-contrast.md","title":"Tide Turbine Against Backup Generator","summary":"How the two power supplies differ","type":"relation","relation_type":"contrast","participants":["turbine-overview","backup-generator"],"evidence_by_participant":{"turbine-overview":["records/turbine-overview"],"backup-generator":["records/backup-generator"]},"source_refs":["records/power-source-contrast"]}
+{"id":"hydrophone-unit","path":"notes/hydrophone-unit.md","title":"Seal Hydrophone Unit","summary":"Listens for seals under the outer raft","source_refs":["records/hydrophone-unit"]}
+{"id":"settling-tank","path":"notes/settling-tank.md","title":"Settling Tank","summary":"Silt removal from rinse water","source_refs":["records/settling-tank"]}
+{"id":"net-wash-station","path":"notes/net-wash-station.md","title":"Net Wash Station","summary":"Washing fouled socks and nets","source_refs":["records/net-wash-station"]}
+{"id":"drying-loft","path":"notes/drying-loft.md","title":"Kelp Drying Loft","summary":"Drying and baling kelp","source_refs":["records/drying-loft"]}
+{"id":"spat-collector-ropes","path":"notes/spat-collector-ropes.md","title":"Spat Collector Ropes","summary":"Catching young mussels","source_refs":["records/spat-collector-ropes"]}
+{"id":"dive-air-compressor","path":"notes/dive-air-compressor.md","title":"Dive Air Compressor","summary":"Filling diving cylinders","source_refs":["records/dive-air-compressor"]}
+{"id":"raft-ballast-pump","path":"notes/raft-ballast-pump.md","title":"Raft Ballast Pump","summary":"Emptying waterlogged float drums","source_refs":["records/raft-ballast-pump"]}
+{"id":"bird-deterrent-lines","path":"notes/bird-deterrent-lines.md","title":"Bird Deterrent Lines","summary":"Keeping ducks off young mussels","source_refs":["records/bird-deterrent-lines"]}
+{"id":"uv-intake-steriliser","path":"notes/uv-intake-steriliser.md","title":"Intake UV Steriliser","summary":"Lamp treatment of hatchery water","source_refs":["records/uv-intake-steriliser"]}
+{"id":"order-desk","path":"notes/order-desk.md","title":"Order Desk","summary":"Taking and confirming buyer orders","source_refs":["records/order-desk"]}
+{"id":"storm-watch","path":"notes/storm-watch.md","title":"Storm Watch","summary":"Overnight watch in a gale","source_refs":["records/storm-watch"]}
+{"id":"harvest-grading","path":"notes/harvest-grading.md","title":"Harvest Grading","summary":"Sorting the landed mussels","source_refs":["records/harvest-grading"]}
+{"id":"dive-inspection","path":"notes/dive-inspection.md","title":"Dive Inspection Round","summary":"Quarterly anchor inspection","source_refs":["records/dive-inspection"]}

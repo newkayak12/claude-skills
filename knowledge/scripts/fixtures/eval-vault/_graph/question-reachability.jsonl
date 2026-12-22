@@ -1,0 +1,2 @@
+{"question_id":"syn-01","reachable":true,"answer_node_ids":["concept:seal-listener","note:hydrophone-unit"],"max_hops":1,"paths":[{"node_ids":["concept:seal-listener","note:hydrophone-unit"],"edge_ids":["e-seal-listener"]}],"evidence_refs":["notes/hydrophone-unit.md"]}
+{"question_id":"syn-02","reachable":true,"answer_node_ids":["concept:silt-trap","note:settling-tank"],"max_hops":1,"paths":[{"node_ids":["concept:silt-trap","note:settling-tank"],"edge_ids":["e-silt-trap"]}],"evidence_refs":["notes/settling-tank.md"]}

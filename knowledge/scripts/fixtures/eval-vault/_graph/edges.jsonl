@@ -1,0 +1,10 @@
+{"id":"e-seal-listener","source":"concept:seal-listener","target":"note:hydrophone-unit","type":"DESCRIBED_BY","source_refs":["notes/hydrophone-unit.md"]}
+{"id":"e-silt-trap","source":"concept:silt-trap","target":"note:settling-tank","type":"DESCRIBED_BY","source_refs":["notes/settling-tank.md"]}
+{"id":"e-net-washer","source":"concept:net-washer","target":"note:net-wash-station","type":"DESCRIBED_BY","source_refs":["notes/net-wash-station.md"]}
+{"id":"e-kelp-dryer","source":"concept:kelp-dryer","target":"note:drying-loft","type":"DESCRIBED_BY","source_refs":["notes/drying-loft.md"]}
+{"id":"e-spat-catcher","source":"concept:spat-catcher","target":"note:spat-collector-ropes","type":"DESCRIBED_BY","source_refs":["notes/spat-collector-ropes.md"]}
+{"id":"e-cylinder-filler","source":"concept:cylinder-filler","target":"note:dive-air-compressor","type":"DESCRIBED_BY","source_refs":["notes/dive-air-compressor.md"]}
+{"id":"e-drum-emptier","source":"concept:drum-emptier","target":"note:raft-ballast-pump","type":"DESCRIBED_BY","source_refs":["notes/raft-ballast-pump.md"]}
+{"id":"e-duck-lines","source":"concept:duck-lines","target":"note:bird-deterrent-lines","type":"DESCRIBED_BY","source_refs":["notes/bird-deterrent-lines.md"]}
+{"id":"e-intake-lamp","source":"concept:intake-lamp","target":"note:uv-intake-steriliser","type":"DESCRIBED_BY","source_refs":["notes/uv-intake-steriliser.md"]}
+{"id":"e-order-cutoff","source":"concept:order-cutoff","target":"note:order-desk","type":"DESCRIBED_BY","source_refs":["notes/order-desk.md"]}
