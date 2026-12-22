@@ -98,7 +98,10 @@ test('F2-AC-27: --card returns the waiting ask card\'s own key, its questions an
   const c = out.cards[0];
   assert.match(c.key, new RegExp(`^E-${t.id.slice(0, 8)}/TASK/ask:`));
   assert.notEqual(c.key, t.key, 'the ask card\'s key is not the STORY\'s');
-  assert.deepEqual(c.questions, [{ question: 'Which flow?', options: ['develop', 'document'] }, { question: 'Which name?', options: ['a', 'b'] }]);
+  assert.deepEqual(c.questions, [
+    { question: 'Which flow?', question_lines: ['Which flow?'], why: null, options: ['develop', 'document'], default: 'develop' },
+    { question: 'Which name?', question_lines: ['Which name?'], why: null, options: ['a', 'b'], default: 'a' },
+  ]);
   assert.equal(c.ask_id, null);
   // by key, and by a STORY that has no ask card: nothing
   assert.equal(cli('--card', '--task', t.id, '--key', c.key).out.cards[0].key, c.key);
@@ -340,6 +343,92 @@ test('F3-AC-22: a sibling driver and the person may answer P1\'s child card', ()
     assert.equal(r.ok, true, `${by}: ${r.reason}`);
     assert.equal(t.snapshot().pending.length, 1);
   }
+});
+
+// ---------- what --card gives the page to draw ----------
+
+// An EPIC-owned ask holding the given questions as they are (blocking keeps the bare ones).
+function cardOf(questions) {
+  const t = seedTask();
+  const task = load(t.id);
+  graph.openAsk(task, task.nodes.find((x) => x.node_id === 'critique'), questions, { owner: 'EPIC', attempt: 1, blocking: true });
+  writeFileSync(tm.taskPath(t.id), JSON.stringify(task));
+  return { ...t, card: cli('--card', '--task', t.id).out.cards[0] };
+}
+
+test('--card why: trimmed text when given, null when absent or blank', () => {
+  const { card } = cardOf([
+    { question: 'Which colour?', why: '  The mockups show two and neither is marked final.\n' },
+    { question: 'Which size?' },
+    { question: 'Which shape?', why: '   ' },
+  ]);
+  assert.deepEqual(card.questions.map((q) => q.why), ['The mockups show two and neither is marked final.', null, null]);
+});
+
+test('--card default: the question\'s own, else the first option, else null', () => {
+  const { card } = cardOf([
+    { question: 'q1', options: ['red', 'blue'], default: 'blue' },
+    { question: 'q2', options: ['red', 'blue'] },
+    { question: 'q3', options: ['red', 'blue'], default: null },
+    { question: 'q4', options: ['red', 'blue'], default: '  ' },
+    { question: 'q5' },
+    { question: 'q6', options: [{ option: 'red' }, { option: 'blue' }], default: { option: 'blue' } },
+    { question: 'q7', default: 3 },
+  ]);
+  assert.deepEqual(card.questions.map((q) => q.default), ['blue', 'red', 'red', 'red', null, 'blue', '3']);
+});
+
+test('--card options: {option, consequence} objects give their label, and --answer records it', () => {
+  const t = cardOf([{ question: 'Where do receipts go?', options: [{ option: 'email', consequence: 'needs a sender' }, 'print', { option: '' }, { consequence: 'no label' }] }]);
+  const [q] = t.card.questions;
+  assert.deepEqual(q.options, ['email', 'print']);
+  assert.equal(q.default, 'email');
+  const { out } = cli('--answer', '--task', t.id, '--key', t.card.key, '--decisions', JSON.stringify([{ question: q.question, chose: q.options[0] }]));
+  assert.equal(out.ok, true, JSON.stringify(out));
+  assert.deepEqual(load(t.id).nodes.find((n) => n.node_id === t.card.node_id).result.decisions.map((d) => d.chose), ['email']);
+});
+
+test('--card story_key: a forwarded STORY ask names its STORY, with the forward reason as why and no default', async () => {
+  const t = await seedStoryAsk();
+  assert.equal(t.card.story_key, t.key);
+  const [q] = t.card.questions;
+  assert.equal(q.why, 'unsettled');
+  assert.equal(q.default, null);
+  assert.deepEqual(q.options, []);
+});
+
+test('--card story_key: an ask inside a STORY\'s child run takes E-x/<Pn> from the card key', () => {
+  const t = seedChildAsk();
+  const card = cli('--card', '--task', t.id).out.cards[0];
+  assert.equal(card.key, `${t.e}/P1/ask:U1:1`);
+  assert.equal(card.story_key, `${t.e}/P1`);
+});
+
+test('--card story_key: a manager (TASK) ask, EPIC-owned or opened on accept:P1:1, is null', () => {
+  assert.equal(cardOf([{ question: Q }]).card.story_key, null);
+  // Keyed TASK although it is about P1: the answer may stop the stage, so no STORY is said to resume.
+  const t = seedTask();
+  const task = load(t.id);
+  graph.openAsk(task, task.nodes.find((n) => n.node_id === 'accept:P1:1'), [{ question: Q, options: ['retry', 'stop'] }]);
+  writeFileSync(tm.taskPath(t.id), JSON.stringify(task));
+  const card = cli('--card', '--task', t.id).out.cards[0];
+  assert.equal(card.key, `E-${t.id.slice(0, 8)}/TASK/ask:P1:1`);
+  assert.equal(card.story_key, null);
+});
+
+test('--card question_lines: inline 1. 2. items and newlines are breaks, question stays byte-equal', () => {
+  const inline = 'Two ways to ship: 1. one box per order 2. one box per shop 3. ask the buyer';
+  const multi = 'Pick a plan.\r\n\r\n1. monthly\n2. yearly';
+  const { card } = cardOf([{ question: inline }, { question: multi }]);
+  assert.deepEqual(card.questions.map((q) => q.question), [inline, multi]);
+  assert.deepEqual(card.questions[0].question_lines, ['Two ways to ship:', '1. one box per order', '2. one box per shop', '3. ask the buyer']);
+  assert.deepEqual(card.questions[1].question_lines, ['Pick a plan.', '1. monthly', '2. yearly']);
+});
+
+test('--card question_lines: a version number, a stray 2. and a lone 1. are not split', () => {
+  const whole = ['Keep version 2. 3 retries are planned?', 'Move to v1.2 or stay on v2.0?', 'Only step 1. is described, is that enough?'];
+  const { card } = cardOf(whole.map((question) => ({ question })));
+  assert.deepEqual(card.questions.map((q) => q.question_lines), whole.map((q) => [q]));
 });
 
 test('a task with no nodes: --card and --answer report a clear reason', () => {

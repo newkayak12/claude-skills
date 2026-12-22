@@ -3675,15 +3675,16 @@ test('mobile: ⚑ with no flag acts as n with none', async ($, on) => {
 const ANSWER_PAGE = { name: 'ANSWER', epic: 'tA', story: 'S2', phase: null }
 const ASK_QUESTION = 'How many retries on refund failure?'
 const ASK_KEY = 'E-3f9a2c11/S2:ask1'
-const askCardOf = (questions: { question: string; options: string[] }[]) =>
-  ({ key: ASK_KEY, node_id: 'ask:S2', title: 'refund idempotency key', story_key: 'E-3f9a2c11/S2', ask_id: 'a1', since: ago(9), questions })
-const FREE = [{ question: ASK_QUESTION, options: [] as string[] }]
+type AskQ = { question: string; options: string[]; question_lines?: string[]; why?: string | null; default?: string | null }
+const askCardOf = (questions: AskQ[], over: { story_key?: string | null } = {}) =>
+  ({ key: ASK_KEY, node_id: 'ask:S2', title: 'refund idempotency key', story_key: 'E-3f9a2c11/S2', ask_id: 'a1', since: ago(9), questions, ...over })
+const FREE: AskQ[] = [{ question: ASK_QUESTION, options: [] as string[] }]
 // the answer CLI as the fixture: `--card` lists the ask, `--answer` records its argv and answers with `reply`
-function answerData(questions = FREE, reply: (decisions: { question: string; chose: string }[]) => Run | object = () => ({ ok: true, key: ASK_KEY, node_id: 'ask:S2', state: 'done' })) {
+function answerData(questions = FREE, reply: (decisions: { question: string; chose: string }[]) => Run | object = () => ({ ok: true, key: ASK_KEY, node_id: 'ask:S2', state: 'done' }), over: { story_key?: string | null } = {}) {
   const sent: { key: string; task: string; decisions: { question: string; chose: string }[] }[] = []
   const data = PAGES_FIXTURE({
     answer: argv => {
-      if (argv.includes('--card')) return ok(JSON.stringify({ ok: true, task_id: 'tA', cards: [askCardOf(questions)] }))
+      if (argv.includes('--card')) return ok(JSON.stringify({ ok: true, task_id: 'tA', cards: [askCardOf(questions, over)] }))
       const decisions = JSON.parse(argv[argv.indexOf('--decisions') + 1]!)
       sent.push({ key: argv[argv.indexOf('--key') + 1]!, task: argv[argv.indexOf('--task') + 1]!, decisions })
       const r = reply(decisions)
@@ -3703,7 +3704,7 @@ const typeAnswer = async (ui: Ui, text: string, kind: 'change' | 'submit' = 'sub
   await ui.redraw()
 }
 
-test('ANSWER: breadcrumb, how long it waits, who asks, the question, a context line, the prompt and the answer-mode footer; one Input', async ($, on) => {
+test('ANSWER: breadcrumb, how long it waits, who asks, the question, the prompt and the answer-mode footer; one Input', async ($, on) => {
   const { ui } = await answerSeed($, on, answerData().data)
   const lines = await linesAt(ui, 190)
   sound(lines, 190)
@@ -3711,7 +3712,6 @@ test('ANSWER: breadcrumb, how long it waits, who asks, the question, a context l
   expect(lines.find(l => l.startsWith('S2 needs you'))).toBeDefined()
   expect(lines.some(l => l.includes('→'))).toBe(false)
   expect(lines).toContain(`"${ASK_QUESTION}"`)
-  expect(lines.find(l => l.startsWith('Context'))).toMatch(/^Context +refund idempotency key$/)
   expect(lines.find(l => l.startsWith('Answer ›'))).toBeDefined()
   expect(lines.at(-1)).toMatch(/^Input mode: letters go in as typed · empty ⏎ cancel  l EN$/)
   expect((await ui.findAll({ type: 'Input' })).map(i => i.props.autoFocus === true)).toEqual([true])
@@ -3895,11 +3895,130 @@ for (const cols of [190, 110]) {
       else {
         expect(latinOutside(text, PAGE_DATA)).toEqual([])
         expect(text).toContain(STRINGS.ko.f2AnswerTitle)
-        expect(text).toContain(STRINGS.ko.f2AnswerContext)
         expect(lines.at(-1)).toContain(STRINGS.ko.f2FootAnswer.slice(0, 12))
         expect(lines.at(-1)).toMatch(/l KR$/)
       }
       F2_SHOTS.push({ name: `demo-answer${language === undefined ? 'en' : 'ko'}-${cols}`, lines })
+    })
+  }
+}
+
+// ---- answer mode: what a person decides from (why, default and options, the STORY that resumes) ----
+const RICH: AskQ = {
+  question: 'Pick the refund retry rule: 1. retry twice 2. retry five times 3. queue for a person',
+  question_lines: ['Pick the refund retry rule:', '1. retry twice', '2. retry five times', '3. queue for a person'],
+  why: 'The payment gateway documents no retry limit.',
+  options: ['retry twice', 'retry five times', 'queue for a person'],
+  default: 'retry twice',
+}
+const RICH_DATA = [...RICH.question_lines!, RICH.why!, ...RICH.options]
+const answerPage = async ($: Engine, on: On, q: AskQ, cols = 190, surface: Surface = 'terminal', language?: string, over: { story_key?: string | null } = {}) => {
+  await seeded($, on, answerData([q], undefined, over).data, surface, language, { epic: 'tA', page: ANSWER_PAGE, pageFrom: HOME_PAGE }, true)
+  const ui = await atCols($, surface, cols)
+  const lines = await linesAt(ui, cols)
+  sound(lines, cols)
+  return { ui, lines }
+}
+const squeezed = (lines: string[]) => lines.join('').replace(/\s+/g, '')
+
+test('ANSWER decide: question lines, why, default and options, the resumed STORY, then the prompt, in that order', async ($, on) => {
+  const { lines } = await answerPage($, on, RICH)
+  const want = [
+    '"Pick the refund retry rule:', '1. retry twice', '2. retry five times', '3. queue for a person"',
+    'Why: The payment gateway documents no retry limit.',
+    'Default: retry twice · Options: retry twice / retry five times / queue for a person',
+    'S2 resumes with this answer',
+  ]
+  const at = want.map(w => lines.indexOf(w))
+  expect(at).not.toContain(-1)
+  expect(at).toEqual([...at].sort((a, b) => a - b))
+  expect(lines.findIndex(l => l.startsWith('Answer ›'))).toBeGreaterThan(at.at(-1)!)
+  expect(lines.some(l => l.startsWith('Context'))).toBe(false)
+})
+
+test('ANSWER decide: a question_lines entry holding "1. a 2. b" is drawn as sent: the mod does not split it', async ($, on) => {
+  const { lines } = await answerPage($, on, { question: 'Which? 1. a 2. b', question_lines: ['Which? 1. a 2. b'], options: [] })
+  expect(lines).toContain('"Which? 1. a 2. b"')
+})
+
+const LONG_WHY = Array.from({ length: 40 }, (_, i) => `the gateway log line ${i} shows another timeout`).join(', ')
+for (const cols of [190, 110]) {
+  test(`ANSWER decide: a long why takes three lines at ${cols} columns, the third ending in …`, async ($, on) => {
+    const { lines } = await answerPage($, on, { ...RICH, why: LONG_WHY }, cols)
+    const from = lines.findIndex(l => l.startsWith('Why: '))
+    const to = lines.findIndex(l => l.startsWith('Default: '))
+    expect(to - from).toBe(3)
+    expect(lines[to - 1]).toMatch(/…$/)
+    expect(lines.slice(from, to - 1).some(l => l.includes('…'))).toBe(false)
+  })
+
+  test(`ANSWER decide: a long question, default and options are complete at ${cols} columns`, async ($, on) => {
+    const token = `queue/${'refunds-pending-manual-review-'.repeat(5)}end`
+    const options = [token, ...Array.from({ length: 8 }, (_, i) => `keep the refund in the holding ledger for ${i + 2} days`)]
+    const q = { question: 'Where do failed refunds go?', options, default: token, why: 'A short reason.' }
+    const { lines } = await answerPage($, on, q, cols)
+    expect(squeezed(lines)).toContain(`Default:${token}·Options:${options.join('/')}`.replace(/\s+/g, ''))
+    expect(lines).toContain('Why: A short reason.')
+    expect(lines).toContain('S2 resumes with this answer')
+    expect(lines.some(l => l.includes('…'))).toBe(false)
+  })
+}
+
+test('ANSWER decide: a why holding a word wider than the pane, within three lines, is shown whole', async ($, on) => {
+  const why = `See ${'refunds-pending-manual-review-'.repeat(5)}end for details.`
+  const { lines } = await answerPage($, on, { ...RICH, why }, 110)
+  expect(squeezed(lines)).toContain(`Why:${why}`.replace(/\s+/g, ''))
+  expect(lines.some(l => l.includes('…'))).toBe(false)
+})
+
+test('ANSWER decide: null why, default and STORY draw no empty label; the page says there is no default', async ($, on) => {
+  const { lines } = await answerPage($, on, { question: ASK_QUESTION, question_lines: [ASK_QUESTION], why: null, options: [], default: null }, 190, 'terminal', undefined, { story_key: null })
+  expect(lines).toContain('No default')
+  expect(lines.some(l => /^(Why|Default|Options):/.test(l))).toBe(false)
+  expect(lines.some(l => l.includes('resumes'))).toBe(false)
+})
+
+test('ANSWER decide: a card without the new fields still shows the question and no default', async ($, on) => {
+  const { lines } = await answerPage($, on, { question: ASK_QUESTION, options: [] }, 190, 'terminal', undefined, { story_key: undefined })
+  expect(lines).toContain(`"${ASK_QUESTION}"`)
+  expect(lines).toContain('No default')
+  expect(lines.some(l => l.startsWith('Why'))).toBe(false)
+})
+
+test('ANSWER decide: before the card loads, the page shows no why, default or resume line', async ($, on) => {
+  const { data } = answerData([RICH])
+  data.answer = () => ({ exitCode: 1, stdout: '', stderr: 'no tool' })
+  const { ui } = await answerSeed($, on, data)
+  const lines = await linesAt(ui, 190)
+  sound(lines, 190)
+  expect(lines.some(l => /^(Why:|Default:|No default)/.test(l) || l.includes('resumes'))).toBe(false)
+})
+
+for (const surface of SURFACES) {
+  test(`${surface}: ANSWER decide shows why, default and the resume line; options are listed once`, async ($, on) => {
+    const { ui, lines } = await answerPage($, on, RICH, 190, surface)
+    expect(lines).toContain('Why: The payment gateway documents no retry limit.')
+    expect(lines).toContain('S2 resumes with this answer')
+    const buttons = await labels(ui)
+    if (carriesInput(surface)) expect(lines).toContain(`Default: retry twice · Options: ${RICH.options.join(' / ')}`)
+    else {
+      expect(lines).toContain('Default: retry twice')
+      expect(lines.some(l => l.includes('Options:'))).toBe(false)
+      expect(buttons.slice(0, 3)).toEqual(RICH.options)
+    }
+  })
+}
+
+for (const cols of [190, 110]) {
+  for (const language of [undefined, 'korean'] as const) {
+    test(`ANSWER decide in ${language ?? 'English'} at ${cols} columns: only table words, nothing wider than the pane`, async ($, on) => {
+      const { ui, lines } = await answerPage($, on, RICH, cols, 'terminal', language)
+      const text = visible(await ui.drawn())
+      if (language === undefined) expect(hangulIn(text, F4_DATA)).toEqual([])
+      else {
+        expect(latinOutside(text, [...RICH_DATA, ...PAGE_DATA])).toEqual([])
+        for (const l of ['이유: ', '기본값: ', '선택지: ', '답하면 S2 작업이 이 답으로 다시 진행']) expect(lines.join('\n')).toContain(l)
+      }
     })
   }
 }

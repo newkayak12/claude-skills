@@ -830,7 +830,7 @@ export function phaseModel(t: PhaseEntry, phase: (typeof PHASE_KEYS)[number], de
 }
 
 // text cut at word boundaries into lines of at most `w` cells (a word wider than that is cut by clipText)
-function wrapWords(text: string, w: number): string[] {
+export function wrapWords(text: string, w: number): string[] {
   const out: string[] = []
   let cur = ''
   for (const word of oneLine(text).split(' ').filter(Boolean)) {
