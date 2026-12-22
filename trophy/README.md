@@ -141,6 +141,7 @@ view (most hit, most missed, never fired).
 
 ## Status log
 
+- v0.14.0 — the consent band answers `1` (don't send) and `2` (show) typed on an empty prompt, and names `/trophy-telemetry on · off` under its buttons; Send has no key, so a stray digit never opts in. The achievements summary fits the host's short overlay.
 - v0.13.0 — a start with no session bound (headless) throws nothing; a hook failure is sent as `diag_hook_error` with a fixed label instead of a free-text `$exception`.
 - v0.12.0 — an MCP failure's diag event carries an error class (`auth`, `connection`, `timeout`, `sql` or `other`), never the message text.
 - v0.10.1 — no hook on an event an organization policy skips (`skill.prompt`, `UserPromptExpansion`, `PostToolUseFailure`): skill uses come from the Skill tool call and the typed command, skill and MCP failures from the tool call result, so failures are recorded under that policy too and no "hook was skipped" line shows.

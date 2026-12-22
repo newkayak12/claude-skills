@@ -15,8 +15,8 @@ Every change is checked against `_repo/coding-guidelines.md` (Karpathy's four):
 ## Design changes
 
 A behaviour change is a card on `_repo/docs/backlog.md`, taken into a Sprint, closed by the Sprint's report.
-A Sprint opens with `tm_open` and `size: "L"` (an unpinned small backlog sizes S and runs as one
-harness pass with no STORY cards; see `backlog.md`).
+A Sprint opens with `tm_open` and `size: "L"` (an unsized backlog of more than one card fans out into
+one size-S task per card, run in parallel under one parent; see `backlog.md`).
 The person's approval of the cards and decisions comes before `tm_open`. No code before approval.
 
 Before changing behaviour of a plugin (not typo/doc fixes):

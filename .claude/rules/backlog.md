@@ -43,7 +43,7 @@ Sorted by the change, per `repo.md` (Goal-Driven row), `maintaining.md` ("a SKIL
 One session is one Sprint:
 
 1. Take cards from the top into `tm_open({requests})` — array order is priority; pass `size: "L"`
-   (an unpinned small backlog sizes S and runs as one harness pass with no STORY cards) and
+   (leave `size` out to fan the cards out into parallel size-S tasks, one per card) and
    `context_from` the prior Sprint.
 2. Write the EPIC key next to the cards it took (`— in E-xxxxxxxx`).
 3. At close: delete shipped cards, put `carryover_candidates` back on top, commit the backlog.

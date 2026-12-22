@@ -105,9 +105,9 @@ toasts).
 
 ### teams plugin bugs
 
-218. **teams fans a multi-item `requests[]` out into parallel size-S tasks under one parent** — in E-02d82433
-   - Why: user, 2026-12-22: "추가로 하나의 업무를 병렬로 할 수 있으면 할 수 있게 teams 정리"; option A approved ("네네 고고"). A budgeted `requests[]` is pinned L (`teams/mcp/taskmanager-stages.mjs:371`), and the L PLAN burned whole budgets (E-807ca127 $44.71 plan only, E-41fb1982 $42.05). One size-S task per card, opened by hand in parallel, went 12/12.
-   - Acceptance: 3 independent items → 3 tasks, 3 worktrees, one parent, live drivers ≤ max_live_drivers; a same-file pair reports a merge conflict in the parent roll-up; `size:"L"` and a single request are unchanged; full teams suite has no new fails.
+218. **teams fan-out (shipped E-02d82433, gate 93): close its test gaps and see one real fan-out run**
+   - Why: E-02d82433 (2026-12-22) shipped `tm_open({requests})` with >1 item and no size → one size-S task per item under a `fanout.json` parent. Left by its report: the concurrency sampler stops with the test, not when all children end; `fanout.json` budget split checked by reading code only; no assert that size L writes no `fanout.json`; `tm_clean`/`tm_retry` refusal on a parent untested. Assumed defaults (user may change): fan-out is `tm_open` only (`tm_run` keeps one L task); the parent has no daemon or ledger; `tm_wait`/`tm_cancel` on the parent refuse and name the children.
+   - Acceptance: those four tests added; the next multi-card Sprint opened without `size` runs as a fan-out, counts reported.
 
 219. **teams size judge may split one request into parallel units ("M") without an L PLAN** — after 218
    - Why: same request as 218 (2026-12-22), option B, deferred. The size prompt (`teams/mcp/prompts.mjs:108`) answers only S or L, and the S path runs one harness in one worktree (`taskmanager-harness.mjs:213`), so independent parts of one request run serially.
@@ -134,6 +134,7 @@ ahead of the order above.
      vendor; where the environment truly forbids it, `tm_status` names the cause (the bwrap line), not
      only "unreachable". `node --test teams/scripts/test-*.mjs` with counts.
    - 2026-11-23 probe (driver-like env, CLAUDECODE=1 + HARNESS_CHILD_DRIVER=1, macOS seatbelt, codex-cli 0.166.0): read-only: codex unreachable: You’ve hit your usage limit. Upgrade to Plus to continue using Codex (https://chatgpt.com/explore/plus), or try again at Dec 3rd, 2026 2:46 PM.; workspace-write: codex unreachable: You’ve hit your usage limit. Upgrade to Plus to continue using Codex (https://chatgpt.com/explore/plus), or try again at Dec 3rd, 2026 2:46 PM. Cause naming shipped by run card-169-codex-reach. Codex-vendor-node half: partial, blocked by the usage limit until 2026-12-03 14:46.
+   - 2026-12-22 E-30bbd39b (gate 100): the adapter passes `-c approval_policy="never"` on all three `codex exec` calls; before that the real cause was hidden behind "approval request failed". Live on codex-cli 0.177.4: workspace-write fails `sandbox-start` with the bwrap line named; read-only falls back to `danger-full-access`. Left: a node on the codex vendor needs the host's userns restriction lifted (sudo, the user's call) or a per-run `danger-full-access` policy opt-in.
 
 125. **teams retires the web viewer; `/teams-status` is the one live view, raised in quality** — E-8faf33b9 blocked on a PRD merge bug (fixed `899dba47`); E-701e2856 (2026-11-07, $35.82) planned
    - 2026-11-28 ccad7088 (E-dc7b8204, gate 94): STORY page clipped at 110, size-S rail draws its five steps, crumbs name the step, graph-route S steps mapped. Left: live click/refresh on the desktop app.
