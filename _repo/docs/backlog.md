@@ -110,6 +110,14 @@ toasts).
 
 ### teams plugin bugs
 
+218. **teams fans a multi-item `requests[]` out into parallel size-S tasks under one parent** — in E-02d82433
+   - Why: user, 2026-12-22: "추가로 하나의 업무를 병렬로 할 수 있으면 할 수 있게 teams 정리"; option A approved ("네네 고고"). A budgeted `requests[]` is pinned L (`teams/mcp/taskmanager-stages.mjs:371`), and the L PLAN burned whole budgets (E-807ca127 $44.71 plan only, E-41fb1982 $42.05). One size-S task per card, opened by hand in parallel, went 12/12.
+   - Acceptance: 3 independent items → 3 tasks, 3 worktrees, one parent, live drivers ≤ max_live_drivers; a same-file pair reports a merge conflict in the parent roll-up; `size:"L"` and a single request are unchanged; full teams suite has no new fails.
+
+219. **teams size judge may split one request into parallel units ("M") without an L PLAN** — after 218
+   - Why: same request as 218 (2026-12-22), option B, deferred. The size prompt (`teams/mcp/prompts.mjs:108`) answers only S or L, and the S path runs one harness in one worktree (`taskmanager-harness.mjs:213`), so independent parts of one request run serially.
+   - Acceptance: decide after 218 ships whether single requests often hold independent parts; if so, a size M runs K units in their own worktrees, merged in order, with a test of 2 disjoint units.
+
 
 
 
