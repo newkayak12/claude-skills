@@ -851,3 +851,22 @@ test('F2 records: judge verdict and attempt (rejected and accepted), item progre
   const cards = summarize(w, { now: NOW }).you.cards;
   assert.deepEqual(cards.map((c) => c.stage), ['ask', 'qa']);
 });
+
+// E-aa89e144 (2026-12-22): a STORY's forwarded tm_ask (ask:story-PLAN-F2:1) sits on the task's own
+// graph; its card was keyed to the EPIC and titled "a step", so the pane's ANSWER page found no card
+// for PLAN-F2 and showed no question. The card belongs to the asking STORY and carries its question.
+test('summarize: a waiting story ask on the task graph is that STORY\'s card, with its question', () => {
+  const m = collectFromRaw(tmpdir(), 'aa89e144-0000-0000-0000-000000000000', {
+    run_id: 'aa89e144-0000-0000-0000-000000000000', request: 'r', flow: 'develop', size: 'L',
+    nodes: [{ node_id: 'ask:story-PLAN-F2:1', stage: 'ask', state: 'waiting_human', waiting_since: NOW,
+      story_key: 'E-aa89e144/PLAN-F2', ask_id: 'a1', questions: [{ question: 'Where is the prior F2 PRD?', to: 'requester' }] }],
+  });
+  const s = summarize(m, { now: NOW });
+  assert.deepEqual(s.you.items, ['PLAN-F2']);
+  const [c] = s.you.cards;
+  assert.equal(c.key, 'E-aa89e144/PLAN-F2');
+  assert.equal(c.who, 'PLAN-F2');
+  assert.equal(c.title, 'PLAN-F2');
+  assert.equal(c.question, 'Where is the prior F2 PRD?');
+  assert.equal(c.stage, 'ask');
+});

@@ -161,7 +161,7 @@ function waitingOf(m, cards) {
     if (nodes.some((n) => n && n.state === 'waiting_human')) items.push(c.title || 'a card');
   }
   for (const n of [...(m.manager_stages || []), ...((m.s_run && m.s_run.nodes) || [])]) {
-    if (n.state === 'waiting_human') items.push(HUMAN_STAGE[stageOfNode(n.node_id)] || 'a step');
+    if (n.state === 'waiting_human') items.push(n.story_key ? whoOf(n.story_key) : HUMAN_STAGE[stageOfNode(n.node_id)] || 'a step');
   }
   for (let i = 0; i < ((m.harness && m.harness.waiting) || 0); i += 1) items.push('a step');
   return items;
@@ -184,7 +184,7 @@ function waitingCards(m, cards) {
   }
   const epic = (m.ticket && m.ticket.key) || '';
   for (const n of [...(m.manager_stages || []), ...((m.s_run && m.s_run.nodes) || [])]) {
-    if (n.state === 'waiting_human') out.push({ key: epic, title: HUMAN_STAGE[stageOfNode(n.node_id)] || 'a step', question: (n.questions || [])[0] || '', who: epic, since: sinceOf([n]), stage: n.stage || null });
+    if (n.state === 'waiting_human') out.push({ key: n.story_key || epic, title: n.story_key ? whoOf(n.story_key) : HUMAN_STAGE[stageOfNode(n.node_id)] || 'a step', question: (n.questions || [])[0] || '', who: n.story_key ? whoOf(n.story_key) : epic, since: sinceOf([n]), stage: n.stage || null });
   }
   for (let i = 0; i < ((m.harness && m.harness.waiting) || 0); i += 1) out.push({ key: epic, title: 'a step', question: '', who: epic, since: null, stage: null });
   return out;

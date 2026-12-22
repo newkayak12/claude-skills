@@ -178,6 +178,8 @@ function nodeSummary(n) {
   // An ask card's own question text: what the pane shows next to a card waiting on a person.
   if (n.stage === 'ask' && Array.isArray(n.questions)) {
     out.questions = n.questions.map((q) => String((q && (q.question || q.unknown)) || '')).filter(Boolean).slice(0, 5);
+    // A STORY's forwarded tm_ask lives on the task's own graph: which STORY asked it.
+    if (n.story_key) out.story_key = String(n.story_key);
   }
   if (n.state === 'waiting_human' && n.waiting_since) {
     out.waiting_since = n.waiting_since;
