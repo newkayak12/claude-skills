@@ -1,9 +1,9 @@
 # Teaching elements — required per chapter
 
-Every non-trivial chapter carries all six, each once by default (a second instance only when a learning goal needs
-it, said in `## 풀이와 정리`), all on the chapter's one running example except the transfer task. A chapter where one cannot apply (a purely conceptual chapter with no
-runnable failure, say) writes `해당 없음: <element> — <reason>` in `## 풀이와 정리`; the reader check judges
-the reason. Each element is checked by the reader check (house-style "Review file"): missing → 🔴; present but its
+Every non-trivial chapter carries all six on its 1–2 core concepts (chapter 1's one experiment is one dataset and one question whose variations supply them, E4 apart: at least one printed result, or a shown case outcome for a non-code subject, E1 and E2 always), each once by default (a second instance only when a learning goal needs
+it, said in `status-NN.md`), all on the chapter's one running example except the transfer task. A chapter where one cannot apply (a purely conceptual chapter with no
+runnable failure, say) has its drafter report `해당 없음: <element> — <reason>` for the runner to record in `status-NN.md`; the reader check judges
+the reason there. Each element is checked by the reader check (house-style "Review file"): missing → 🔴; present but its
 answer is readable from the task text (the task's own sentences plus text before the task in reading order) → 🟡.
 
 | # | element | what makes it count | does not count |
@@ -69,14 +69,14 @@ Answer key names each trap row and what it does to a copied solution.
 
 ## Length
 
-A chapter's budget is set in toc.md (`length:`, default 25,000–35,000 characters — a typical technical-book chapter
-of 20–30 pages); the elements fit inside it. Adding a missing element is exempt from the round growth cap (SKILL
-stage 5), not from the budget. Padding is 🟡: production metadata or editing marks in the body (element-location
-tables, reviewer notes), a block repeated whole instead of referenced, material from outside the chapter's
-`requires:`..`exit:` scope.
+A chapter's budget is set in toc.md (`length:`, sized to its core concepts, at most 35,000 characters); the elements fit
+inside it. Adding a missing element is exempt from the round growth cap (SKILL
+stage 5), not from the budget. Padding is 🟡: a production trace anywhere in the manuscript, 부록 and 참고 자료 included (pipeline script paths, lab names, observation
+dates, checksums, element ids and `해당 없음` marks, round marks, source-file paths, element-location tables, reviewer notes; they belong in `status-NN.md` / `sources-NN.md`), a block repeated whole instead of referenced, material from outside the chapter's
+`requires:`..`exit:` scope, another chapter's concept explained beyond its one "N장에서" sentence, preview sentences in a row.
 
 ## Readability
 
 Depth must not cost the non-major: one running example per chapter, a new term or construct explained before the
-code that uses it, at most one new idea per section, and no construct used in an exercise that the chapter or
+code that uses it, at most one new idea per section and 1–2 core concepts per chapter, and no construct used in an exercise that the chapter or
 `requires:` did not teach (🔴 at review). The concept trace: each 직접 해보기 question lists the concept it needs and where it appears earlier; a missing one is 🔴. The reader check reports where a blind reader stalled; a stall is 🟡.

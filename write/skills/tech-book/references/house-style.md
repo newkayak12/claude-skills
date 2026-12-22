@@ -7,32 +7,32 @@ The copyedit target at stage 6, and the formats every stage writes. Spelling and
 
 ```
 ## N장 <title>
-goal: <one line — what the reader can do after this chapter>
+goal: <one line — what the reader can do after this chapter, naming its 1–2 core concepts (what its exit tests)>
 requires: <earlier chapter numbers, e.g. 1, 3 — or none>
 entry: <what the reader can already explain or do>
-exit: <one observable performance newly possible after this chapter>
+exit: <one observable performance newly possible after this chapter, using only those core concepts>
 misconception: <a plausible prior model or shortcut that this chapter corrects>
 example-step: <the change to the running example and why it is needed>
-evidence: <what the reader produces, predicts, diagnoses, or decides>
-length: <character budget; default 25000–35000>
+evidence: <what the reader produces, predicts, diagnoses, or decides about those core concepts>
+length: <character budget sized to the core concepts; at most 35000>
 anchor: <analogy candidates to the anchor, e.g. "MySQL InnoDB 버퍼 풀 ↔ shared_buffers">
 sme: <plugin:skill from skill-routing.md, or none — [확인 필요]>
 ```
 
-`requires:` names only lower numbers. A chapter that needs a later one is out of order — move it.
+`requires:` names only lower numbers. A chapter that needs a later one is out of order — move it; one with more than 2 core concepts is split. A surplus concept goes to the chapter that owns it; if none does, the toc gains a chapter or the concept goes to `이 장에서 다루지 않은 것`, a choice the user approves with the toc (a one-chapter toc too). Chapter 1 is its opening scene followed to its evidence (e.g. slow API → SQL → slow-query log) plus one experiment with its printed result (a non-code subject: a shown case outcome), never zero; the scene opens in prose, its code and logs printed under `## 1.1` after the first concept.
 
 ## Chapter skeleton
 
 A chapter reads like a published book: topic headings, the learning sequence as an order and not as headings. In order:
 
 1. `# N장 <title>`, then the **실습 환경** box (below).
-2. Opening paragraphs, no heading, no code: a concrete situation the reader cannot yet handle and the cost of guessing; the 3–5 observable learning goals and the prior model's failure are dissolved into this prose and the first section (each goal is still taught, exercised, and tested).
-3. `## N.M <topic>` sections, one idea each, with `### N.M <concept>` (or plain `###`) concepts: the smallest causal model, then decision → expected result → observed result → interpretation (one meaningful variable at a time), then a counterexample or failure the reader explains; close every analogy and rule of thumb. Minimum per `###` concept: a definition, an example, and one observation (printed output or sourced fact) — not a seventh teaching element. No qualitative comparison dressed as a formula: an equation appears only when every term is defined with consistent units and the relation is sourced or observed; else prose. The first use of a term is `한글 용어(English)`, after that the `glossary.md` form only; each term also gets a one-line definition at its first use. A running-example chapter's `### 장 끝 상태` is the last `###` of the last `## N.M` section. In-section exercises are `### 직접 해보기 N-K: <what to do>`.
+2. Opening paragraphs, no heading, no code: a concrete situation the reader cannot yet handle and the cost of guessing; the 3–5 observable learning goals, all about the core concepts, and the prior model's failure are dissolved into this prose and the first section (each goal is still taught, exercised, and tested).
+3. `## N.M <topic>` sections, one idea each, each a part of a core concept (another chapter's concept gets one sentence where the reader meets it, ending "N장에서"), with `### N.M <concept>` (or plain `###`) concepts: the smallest causal model, then decision → expected result → observed result → interpretation (one meaningful variable at a time), then a counterexample or failure the reader explains; close every analogy and rule of thumb. Minimum per `###` concept: a definition, an example, and one observation (printed output or sourced fact) — not a seventh teaching element. No qualitative comparison dressed as a formula: an equation appears only when every term is defined with consistent units and the relation is sourced or observed; else prose. The first use of a term is `한글 용어(English)`, after that the `glossary.md` form only; each term also gets a one-line definition at its first use. A running-example chapter's `### 장 끝 상태` is the last `###` of the last `## N.M` section. In-section exercises are `### 직접 해보기 N-K: <what to do>`.
 4. `## 직접 해보기` — a different case, success evidence, and verification method; do not reveal the solution path.
-5. `## 이 장에서 다루지 않은 것` — the one place for limits and hedges.
-6. `## 부록: 실습 준비` — setup/fixture scripts over 5 lines (code 1-A, …).
+5. `## 이 장에서 다루지 않은 것` — the one place for limits and hedges, not a list of coming chapters.
+6. `## 부록: 실습 준비` — setup/fixture scripts over 5 lines (code 1-A, …) and the way back to `장 끝 상태`, all as commands the reader runs, with a reader-facing name wherever one is needed.
 7. `## 풀이와 정리` (this heading, verbatim; the reader check cuts here) — compact decision rule and evidence for the exercises, then retrieval prompts that reconnect the learning goals and next chapter. Answers live only here.
-8. `## 참고 자료` — the `[^id]: <document title, section>` footnote definitions, at most 2 distinct `[^id]` definitions per `## N.M` (the same id may be marked again; a repeat does not count; a definition may name several sections of one document; an id first marked in an earlier `## N.M` and marked again later does not count for the later section). URLs and capture dates go in `sources-NN.md` in the book dir (never rendered), header `| id | 제목 | URL | 수집일 |`.
+8. `## 참고 자료` — the `[^id]: <document title, section>` footnote definitions (for source code the document alone; the file's path and function go to `sources-NN.md`), at most 2 distinct `[^id]` definitions per `## N.M` (the same id may be marked again; a repeat does not count; a definition may name several sections of one document; an id first marked in an earlier `## N.M` and marked again later does not count for the later section). URLs and capture dates go in `sources-NN.md` in the book dir (never rendered), header `| id | 제목 | URL | 수집일 |`.
 
 Banned headings: 문제 장면, 학습 목표, 기존 모델과 실패, 작동 모델, 따라 하는 예제, 경계와 실패 진단, 스스로 적용하기, 답안과 정리 — no heading may read any of these.
 
@@ -46,10 +46,9 @@ Body rules: no code before the first concept explanation; setup/fixture scripts 
 > **실습 환경**
 > 엔진/런타임: <name version>[^id]
 > 이미지/OS: <image or OS>
-> 관찰일: <date>
 ```
 
-Once per chapter, directly after `# N장`, one item per line, versions sourced by footnote; this is the only place a version is stated. It is neither an anchor box nor a callout (counts against neither limit). Version, date, and environment appear nowhere else in body sentences or captions; capture dates live in `sources-NN.md`.
+Once per chapter, directly after `# N장`, one item per line, versions sourced by footnote; this is the only place a version is stated. It is neither an anchor box nor a callout (counts against neither limit). Version and environment appear nowhere else in body sentences or captions; the observation date goes to `status-NN.md`, capture dates to `sources-NN.md`.
 
 ## Anchor box
 
@@ -70,11 +69,11 @@ write `review/NN-rK-reader-answers/Tn.md`, the reader writer reads them); the ru
 
 - 🔴 a wrong fact or behaviour; a default or version-dependent behaviour that differs from the brief's version docs; a lab that fails or prints other than observed; a required element missing; a learning
   goal not reachable from chapters 1..N; a teaching element (`teaching-elements.md`) missing without a `해당 없음`
-  reason.
+  reason in `status-NN.md`.
 - 🟡 a reader is misled, blocked, or must guess; an unsourced claim; an exercise whose answer the task text
   gives away; padding (`teaching-elements.md`); a `###` concept with neither a figure nor a slot table (D5, 표 N-M); under 1 figure per 3,000 body characters;
   a figure that repeats the body text; figure smallest text under 9.0 pt by `diagram.mjs check fig.json --fit 414x359pt`;
-  a third anchor box; a parenthetical source in body or caption; an observation tag, environment, version, or date in a body sentence or caption (belongs in the 실습 환경 box or `sources-NN.md`); a caption over one line; a banned heading; code before the first concept; setup over 5 lines in the body; a paragraph over 5 lines; a hedge outside `이 장에서 다루지 않은 것`; a draft over its `length:` budget; a reader stall.
+  a third anchor box; a parenthetical source in body or caption; an observation tag, environment, version, or date in a body sentence or caption (belongs in the 실습 환경 box or `sources-NN.md`, an observation date in `status-NN.md`); a caption over one line; a banned heading; code before the first concept; setup over 5 lines in the body; a paragraph over 5 lines; a hedge outside `이 장에서 다루지 않은 것`; a draft over its `length:` budget; a reader stall.
 - 🟡 rhythm, source and figure-grammar breaks: fewer than 1 of 3 code blocks with an in-block result; a result with under 3 sentences; a `## N.M` with no closing conclusion or box; no non-code element in about 5,000 body characters; a shell wrapper in the body; more than 2 distinct `[^id]` definitions in one `## N.M` (a repeated mark of the same id does not count again); a URL or capture date in the body or a footnote (belongs in `sources-NN.md`); a footnote definition with more than title and section; no annotated figure in the chapter; box-only figures over half; an English figure title or label text; a diagram-judged-as-table slot not renumbered.
 - 🟡 depth and referent breaks: a 'why this number' mechanism (what a count/estimate is made of) with no source and no printed observation — fix: remove it or move it to `## 이 장에서 다루지 않은 것`; a `표/그림/코드/예제 N-M` reference that points at another thing than the one labelled (a 표 reference to a list, a 코드 number of another block); a `###` under the minimum (a definition, an example, and one observation); a formula with mixed or undefined units, or a qualitative comparison written as one; an `exit:`/`evidence:` concept from toc.md not taught in the chapter (`[exit] <concept> not taught`); alt text with tool jargon; a figure value absent from the body and the chapter's printed lab output (🔴 if it contradicts them).
 - 🟡 style list (writer-verification's inline pass checks it; the Stage 5 revision check merges the one-sentence runs): (a) no paragraph opens with a parenthetical code reference `(코드 N-x)`: drop it when the code is just before, otherwise move the reference into the sentence; a repeat is 🟡. (b) No consecutive one-sentence paragraphs: merge claim, evidence and conclusion into one paragraph.
@@ -119,9 +118,9 @@ write `review/NN-rK-reader-answers/Tn.md`, the reader writer reads them); the ru
   and a hunk's dependency outside the draft (a figure still drawing removed content) is a finding on that file.
   Resume: a draft changed but no `review/NN-rK-resolution.md` → a fresh reviser writes it from the diff (labelled reconstructed), checks it against the merged findings, then continues;
   a lab dir with outputs but no `counts:` line in its check file → tear it down by name and re-run.
-- Stage 6a roles. A second editor pass counts as edited: the diff re-checker neither drafted nor ran any edit pass. The editor fixes a known-false 🟡 and a 🟡 whose fix is
+- Stage 6a roles. A second editor pass counts as edited: the diff re-checker neither drafted nor ran any edit pass. The editor fixes every production trace (teaching-elements "Length"; 부록 and 참고 자료 included, never parked in status as open), a known-false 🟡 and a 🟡 whose fix is
   one local sentence (no structure, answer key, or tested-text change); other 🟡 → `status-NN.md`. The writer-verification pass runs inline in one agent (not the editor); the editor routes its 🟡
-  by that rule (this route covers only the writer-verification pass's 🟡), the diff re-checker only reports, and the 6a runner writes `status-NN.md`. A 🟡 the diff re-checker raises on a meaning hunk (a rejected non-🔴 fix of one, and a rejected form fix, included) takes another route: a new editor agent (fresh: not the 6a editor, a drafter or the re-checker) fixes it and another fresh agent re-checks that hunk; rejected again → `status-NN.md` `## 남은 항목`, and a new editor agent restores the draft sentence (a known-false sentence is cut or replaced, never restored). The runner never reverts or edits directly. At the end of stage 6a, the status file records `docker ps -a --filter name=<slug>-` = 0 results; so does each review round's end (never prune). The diff re-checker covers every `fig-N-M.json` IR and image alt too. A meaning hunk = answer key, sources, an IR hunk that changes a value, or any hunk outside the answer that narrows or broadens a claim.
+  by that rule (this route covers only the writer-verification pass's 🟡), the diff re-checker only reports, and the 6a runner writes `status-NN.md`. A 🟡 the diff re-checker raises on a meaning hunk (a rejected non-🔴 fix of one, and a rejected form fix, included) takes another route: a new editor agent (fresh: not the 6a editor, a drafter or the re-checker) fixes it and another fresh agent re-checks that hunk; rejected again → `status-NN.md` `## 남은 항목`, and a new editor agent restores the draft sentence (a known-false sentence or a production trace is cut or replaced, never restored or left open). The runner never reverts or edits directly. At the end of stage 6a, the status file records `docker ps -a --filter name=<slug>-` = 0 results; so does each review round's end (never prune). The diff re-checker covers every `fig-N-M.json` IR and image alt too, searches the whole `final/NN.md` for production traces (a diff hides unchanged lines), and records the hit count in its re-check file. A meaning hunk = answer key, sources, an IR hunk that changes a value, or any hunk outside the answer that narrows or broadens a claim.
 
 ## Callouts
 

@@ -55,12 +55,12 @@ stage-6 step only if its file lacks `counts:` (tear down its labs by name; same 
    one observable terminal performance, the book's throughline, and a capstone with success criteria. One `think:grill` round
    with a recommended answer per question; unanswered → `[확인 필요: … / 추천: …]` in the brief. The first turn ends here.
 1. **toc.md.** `think:untangle-thoughts` (Outline). One block per chapter in the `references/house-style.md` format:
-   goal, `requires:` (earlier chapters only, order checked with think-tool), `entry`, observable `exit`, plausible
+   goal (naming 1–2 core concepts, what its `exit` tests; a third moves out), `requires:` (earlier chapters only, order checked with think-tool), `entry`, observable `exit`, plausible
    `misconception`, cumulative `example-step`, learning `evidence`, `length:` budget, anchor candidates, and `sme:` (from
    `references/skill-routing.md`). Group chapters into parts only when each marks a capability threshold; trace every
    chapter exit to the terminal performance and capstone. Sweep it first: every unsourced version, default, limit gets
    `[확인 필요]`; list what you checked. Present it with one `think:grill` round. **Stop: no stage 2 until the user approves toc.md.**
-2. **glossary.md + example-ledger.md + concepts/NN.md.** Once per book; sequential-thinking clusters, think-tool picks
+2. **glossary.md + example-ledger.md + concepts/NN.md.** Once per book; sequential-thinking clusters within each chapter's approved 1–2 core concepts, think-tool picks
    analogies. Per concept: definition, prerequisite, analogy only where it carries the concept, with where it breaks, causal working model, misconception it
    corrects, one worked example, one boundary/counterexample, the transfer task and its expected evidence, `[확인 필요]`
    items. `knowledge:base-builder` / `knowledge:query` only when the user supplied sources.
@@ -71,8 +71,8 @@ stage-6 step only if its file lacks `counts:` (tear down its labs by name; same 
    within `length:`), verification, and a compact answer key;
    `### 장 끝 상태` is the last `###` of the last `## N.M` section; order: `# N장` → one `> **실습 환경**` box → opening prose
    → `## N.M` topics → `## 직접 해보기` → `## 부록: 실습 준비` (before the cut) → `## 풀이와 정리` → `## 참고 자료`. Sources are
-   footnotes `[^id]` defined under `## 참고 자료` (title + section only; URLs and capture dates go to `sources-NN.md` in the book dir, never rendered); versions and dates live in the box,
-   never in body sentences or captions (house-style).
+   footnotes `[^id]` defined under `## 참고 자료` (title + section only; URLs, capture dates and source-file paths go to `sources-NN.md` in the book dir, never rendered); versions live in the box, observation dates in `status-NN.md`,
+   neither in body sentences or captions (house-style).
    Every `###` concept gets a figure slot, ≥ 1 per 3 pages: an own-line image + one-line `그림 N-M` caption. A slot judged
    a table becomes a table in the `표 N-M` sequence, later `그림` numbers renumbered (house-style).
 4. **review/NN-rK.md.** Four concurrent checks, never by the drafter, each to `review/NN-rK-<check>.md`, merged per
@@ -97,11 +97,11 @@ stage-6 step only if its file lacks `counts:` (tear down its labs by name; same 
    `- ✔` lines are not counted in `counts:`; rebuild scripts run twice means two runs (learning-design). Growth counted in characters,
    what a lab change is, closure re-check scope, resume from a missing resolution: house-style "Review file".
 6. **final/NN.md.** 6a per chapter: house-style copyedit (the editor takes the register from brief.md; roles, which 🟡 the editor fixes, meaning hunks: house-style "Review file"), one `write:writer-verification` pass not by the editor,
-   terms into `glossary-delta-NN.md`, `write:like-me` only with user samples, `write:diagram` draws every figure slot (SVG+PNG, IR `"lang":"ko"`, size check per house-style); no `[확인 필요]` reaches final/ (manuscript, image alt, `fig-*.json` IR incl. `note`) — each leftover item moves to
-   `status-NN.md` `## 남은 항목` and its sentence is cut or rewritten from a source (a version goes to the 실습 환경 box with a
+   terms into `glossary-delta-NN.md`, `write:like-me` only with user samples, `write:diagram` draws every figure slot (SVG+PNG, IR `"lang":"ko"`, size check per house-style); no `[확인 필요]` and no production trace (teaching-elements "Length") reaches final/ (manuscript, image alt, `fig-*.json` IR incl. `note`) — each leftover `[확인 필요]` item moves to
+   `status-NN.md` `## 남은 항목` (a trace is only recorded in `status-NN.md` / `sources-NN.md`, never as an open item) and its sentence is cut or rewritten from a source (a version goes to the 실습 환경 box with a
    footnote, or is dropped; captions stay one line, with only `코드 N-M의 관찰 결과` as marker; a block not run here keeps its caption '이 환경에서 실행하지 않음');
-   an agent that neither drafted nor edited re-checks the draft→final diff, every `fig-N-M.json` IR and image alt included, itself classing hunks form or meaning
-   (answer key, sources = meaning; a 🟡 the re-checker raises on a meaning hunk, or a rejected non-🔴 fix of one, goes to a new editor agent (fresh: not the 6a editor, a drafter or the re-checker), re-checked by another fresh agent; rejected again → `status-NN.md` `## 남은 항목` and a new editor agent restores the draft sentence; the runner never reverts or edits directly). A 6a 🔴 is always fixed by the editor and
+   an agent that neither drafted nor edited re-checks the draft→final diff, every `fig-N-M.json` IR and image alt included, and searches the whole `final/NN.md` for production traces, recording the hit count, itself classing hunks form or meaning
+   (answer key, sources = meaning; a 🟡 the re-checker raises on a meaning hunk, or a rejected non-🔴 fix of one, goes to a new editor agent (fresh: not the 6a editor, a drafter or the re-checker), re-checked by another fresh agent; rejected again → `status-NN.md` `## 남은 항목` and a new editor agent restores the draft sentence (one holding a production trace is cut or replaced instead); the runner never reverts or edits directly). A 6a 🔴 is always fixed by the editor and
    re-checked in that diff, never deferred or parked in status: a rejected 🔴 fix is cut or replaced, not reverted to the false sentence; a known-false 🟡 likewise; the writer-verification pass's other 🟡 → `status-NN.md` (house-style "Review file"). At the end of 6a the status file records `docker ps -a --filter name=<slug>-` = 0. 6b, after every final: merge deltas, then the
    book-wide learning pass (`references/learning-design.md`), every `rebuild-end-state.sh` replayed in order.
 7. **book.pdf.** `node scripts/render-pdf.mjs tmp/books/<slug>` — toc.md order, NanumGothic fonts of `assets/fonts/`

@@ -22,12 +22,12 @@ mention it.
 Every TOC chapter block records:
 
 - `entry:` the exact knowledge and capability assumed from earlier chapters;
-- `exit:` one observable performance newly possible after this chapter;
+- `exit:` one observable performance newly possible after this chapter, on its core concepts only;
 - `misconception:` the plausible prior model or shortcut that fails here;
 - `example-step:` what changes in the running example and why this chapter is needed;
-- `evidence:` what the reader produces or decides to prove the exit performance.
+- `evidence:` what the reader produces or decides about those same core concepts to prove the exit performance.
 
-Keep learning goals to 3–5 and write them as observable actions. “Understand” and “learn” are not evidence. Prefer
+Keep learning goals to 3–5, all about the chapter's core concepts, and write them as observable actions. “Understand” and “learn” are not evidence. Prefer
 “explain why,” “predict,” “diagnose,” “choose and justify,” or “implement and verify.” Each goal must be taught in a
 section, exercised, and checked in `## 풀이와 정리`.
 
@@ -56,7 +56,7 @@ indexes, accounts, files later chapters reuse). A chapter may use a local exampl
 example would add irrelevant machinery; record why in the ledger.
 
 A running-example chapter whose blocks build runnable state (files, a database) ends, as the last `###` of its last `## N.M` topic section, with `### 장 끝 상태` (what
-exists, by canonical name) and ships
+exists, by canonical name) and keeps in the book dir, for the reviewers and never named in the manuscript,
 `artifacts/chNN/rebuild-end-state.sh` — one command, any working directory, builds that state from nothing — plus
 `checksums.txt` over files the chapter's blocks produce, never files the reader writes or output that varies run to run (timings, ids, dates). Whoever writes the script runs it
 twice — two runs, each in its own new empty dir with its own project name, both exit 0 with identical `checksums.txt` — and checks both; `checksums.txt` is copied into the rebuilt state. Once `final/N-1.md` exists it

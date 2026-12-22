@@ -9,7 +9,7 @@ Invoke each by name, visibly. "Conditional" rows run only when their condition h
 | 0 brief | `think:grill` | always | the request + what the repo/sources already answer | one round of decisions, each with a recommended answer | `brief.md` |
 | 1 toc | `think:untangle-thoughts` | always (Outline technique) | brief.md | ordered chapter outline | `toc.md` |
 | 1 toc | `think:grill` | presenting the TOC | toc.md | scope / order / depth decisions to approve | `toc.md` (approved) |
-| 2 concepts | `think:untangle-thoughts` | always (atoms → clusters → gaps) | toc.md + chapter goal | concepts per chapter, gaps surfaced | `concepts/NN.md`, `glossary.md` |
+| 2 concepts | `think:untangle-thoughts` | always (atoms → clusters → gaps) | toc.md + chapter goal | the toc's 1–2 core concepts per chapter, gaps surfaced | `concepts/NN.md`, `glossary.md` |
 | 2 / 4 sources | `knowledge:base-builder` | conditional: the user supplied source material | the sources | a vault | `sources/` |
 | 2 / 4 sources | `knowledge:query` | conditional: a vault exists | one fact to check | cited answer | the concept or review file |
 | 3 draft | `agents:dispatching-parallel-agents` | always | one chapter per agent, `sme:` persona mounted, no worktree | one draft file per agent | `draft/NN.md` |
