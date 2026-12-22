@@ -4581,7 +4581,8 @@ test('a project that is not a git repository fails the dispatch with the reason,
   const root = mkdtempSync(join(tmpdir(), 'tm-root-'));
   // No HARNESS_CHILD_DRIVER override here: without HARNESS_TEST_NO_LEADER, tm_open would try to
   // spawn a real `claude` process for the TaskLeader the moment it is called.
-  const tm = await new Client(TM, { HARNESS_TASKS_DIR: root, HARNESS_TEST_NO_LEADER: '1' }).init();
+  // tmpdir() may sit inside a git checkout: the server's git gets a ceiling, so cwd is outside git.
+  const tm = await new Client(TM, { HARNESS_TASKS_DIR: root, HARNESS_TEST_NO_LEADER: '1', GIT_CEILING_DIRECTORIES: dirname(realpathSync(cwd)) }).init();
   try {
     const { task_id } = await tm.call('tm_open', { roles: { qa: false }, brainstorm: false, request: 'r', cwd });
     // The first dispatch is now a planning card's (C2) - and it too gets its own worktree, so

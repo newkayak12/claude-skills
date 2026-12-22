@@ -43,7 +43,12 @@ test('gitFacts: common dir and top level, realpath-ed; null outside a repo; one 
   assert.equal(b.top, wt);
   assert.equal(a.common, b.common, 'one common dir for main and its worktree');
   assert.notEqual(a.common, gitFacts(other, run).common);
-  assert.equal(gitFacts(plain, run), null);
+  // tmpdir() may sit inside a git checkout: the ceiling makes "outside git" true for the plain dir.
+  const prevCeiling = process.env.GIT_CEILING_DIRECTORIES;
+  process.env.GIT_CEILING_DIRECTORIES = dirname(plain); // root is realpath-ed
+  try { assert.equal(gitFacts(plain, run), null); } finally {
+    if (prevCeiling === undefined) delete process.env.GIT_CEILING_DIRECTORIES; else process.env.GIT_CEILING_DIRECTORIES = prevCeiling;
+  }
   assert.equal(gitFacts(gone, run), null);
   gitFacts(main, run); gitFacts(plain, run);
   assert.equal(run.calls.length, 5, 'a repeat dir (even a null one) is not asked again');

@@ -67,11 +67,13 @@ function serve(tasksDir = tasks, env = {}) {
 
 function get(path, url) {
   return new Promise((resolve, reject) => {
-    const req = request({ socketPath: path, path: url, method: 'GET' }, (res) => {
+    const req = request({ socketPath: path, path: url, method: 'GET', timeout: 30000 }, (res) => {
       const chunks = [];
       res.on('data', (d) => chunks.push(d));
       res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks).toString('utf8') }));
     });
+    // 'timeout' only reports a quiet socket: destroying the request is what rejects
+    req.on('timeout', () => req.destroy(new Error(`no answer within 30 s: ${url}`)));
     req.on('error', reject);
     req.end();
   });
