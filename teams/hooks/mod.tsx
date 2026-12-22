@@ -5,7 +5,7 @@ import type { Dash, DecisionsPayload, ReportPayload, StatusInfo, SummaryTask, Su
 import { HOME, askBandShown, carriesInput, escRoute, fallbackSelection, levelOf, pageEsc, pageKey, pageStep, paneSlash, reconcileEpic, selectedOf, statusAnswer } from './pane'
 import type { Page, PageKey, PageNav, RowRef, StepCtx, StepResult } from './pane'
 import { chartKind, packageSvg, timelineModel, timelineRaster, timelineRasterMin, timelineSvg } from './teams-chart'
-import { HOME_PLANS, PAGE_ROWS, PHASE_KEYS, TINT, epicState, floorSummary, phaseSummary, rowTone, clipLine, clipText, stepKeyAt, clipWords, crumbFit, costText, entryLines, epicElapsed, floorRows, footerPlan, KEYS_CHROME, homeHeader, homeRows, isEnded, logLines, needsOf, pageLines, phaseModel, plain, renderLines, rowIdsOf, since, storyGrid, storyJudged, storyLabel, storyNow, storyReportLines, storyRows, storyThreads, storyTop, width, windowItems, windowOf } from './teams-draw'
+import { HOME_PLANS, PAGE_ROWS, PHASE_KEYS, TINT, epicState, floorSummary, phaseSummary, rowTone, clipLine, clipText, stepKeyAt, clipWords, crumbFit, costText, entryLines, epicElapsed, floorRows, footerPlan, KEYS_CHROME, homeHeader, homeRows, isEnded, logLines, needsOf, pageLines, phaseModel, plain, renderLines, rowIdsOf, since, storyGrid, storyJudged, storyLabel, storyNow, storyReportLines, storyRows, storyThreads, storyTop, width, windowItems, windowOf, wrapWords } from './teams-draw'
 import type { DecisionX, Line, PageOpts, PageRow, PhaseEntry, PhaseItem, StoryPayload, StoryReport, Tone } from './teams-draw'
 
 // the person's unread message rows (view-bus.mjs `unread.notice`, listed as status `notices`): `text` is the band row, already clipped by the
@@ -139,7 +139,8 @@ const en = {
   f2ReportNotAvailable: 'Not available yet: appears after the gate passes', f2ReportSeeLog: 'Look again', f2ReportAccepted: 'accepted {score}/{threshold} · {t}',
   f2ReportVerdictLine: 'judge {score} / threshold {threshold} · attempt {n}/{max}', f2AnswerSubmit: 'send', f2HintDraftDropped: 'Draft dropped', f2ReportTestsPass: 'tests pass', f2ReportTestsFail: 'tests fail',
   f2ReportResult: 'Result', f2ReportVerdict: 'Judge', f2ReportFiles: 'Files changed', f2ReportDecisions: 'Decisions', f2ReportLeft: 'Left over',
-  f2AnswerTitle: 'Answer the question', f2AnswerPrompt: 'Answer', f2AnswerContext: 'Context', f2AnswerSend: '⏎ send', f2AnswerCancel: 'empty ⏎ cancel',
+  f2AnswerTitle: 'Answer the question', f2AnswerPrompt: 'Answer', f2AnswerSend: '⏎ send', f2AnswerCancel: 'empty ⏎ cancel',
+  f2AnswerWhy: 'Why: {why}', f2AnswerDefault: 'Default: {default}', f2AnswerNoDefault: 'No default', f2AnswerOptions: 'Options: {options}', f2AnswerResumes: '{story} resumes with this answer',
   f2AnswerDesktopOnly: 'answer on a desktop', f2AnswerAccepted: 'Answer sent', f2AnswerRefused: 'Not accepted: {reason}', f2AnswerFailed: 'Could not run the answer tool: {reason}',
   f2BtnUp: '▲', f2BtnDown: '▼', f2BtnOpen: 'open', f2BtnBack: 'back', f2BtnFlag: '⚑', f2BtnClose: 'close',
   f2FlagTitle: 'Needs you {n}', f2FlagAge: '{m} waiting', f2FlagDriverSilent: 'no output for {m} (driver stopped?)', wordHeld: 'held',
@@ -231,7 +232,8 @@ export const STRINGS: Record<'en' | 'ko', Record<keyof typeof en, string>> = {
     f2ReportNotAvailable: '아직 없음: gate 통과 후 생김', f2ReportSeeLog: '다시 보기', f2ReportAccepted: '승인 {score}/{threshold} · {t}',
     f2ReportVerdictLine: 'judge {score} / 기준 {threshold} · 시도 {n}/{max}', f2AnswerSubmit: '보내기', f2HintDraftDropped: '초안을 버렸습니다', f2ReportTestsPass: '테스트 통과', f2ReportTestsFail: '테스트 실패',
     f2ReportResult: '결과', f2ReportVerdict: '판정', f2ReportFiles: '바뀐 파일', f2ReportDecisions: '결정', f2ReportLeft: '남은 일',
-    f2AnswerTitle: '질문에 답하기', f2AnswerPrompt: '답', f2AnswerContext: '맥락', f2AnswerSend: '⏎ 보내기', f2AnswerCancel: '빈 ⏎ 취소',
+    f2AnswerTitle: '질문에 답하기', f2AnswerPrompt: '답', f2AnswerSend: '⏎ 보내기', f2AnswerCancel: '빈 ⏎ 취소',
+    f2AnswerWhy: '이유: {why}', f2AnswerDefault: '기본값: {default}', f2AnswerNoDefault: '기본값 없음', f2AnswerOptions: '선택지: {options}', f2AnswerResumes: '답하면 {story} 작업이 이 답으로 다시 진행',
     f2AnswerDesktopOnly: '데스크톱에서 답해 주세요', f2AnswerAccepted: '답을 보냈습니다', f2AnswerRefused: '받지 못했습니다: {reason}', f2AnswerFailed: '답변 도구를 실행하지 못했습니다: {reason}',
     f2BtnUp: '▲', f2BtnDown: '▼', f2BtnOpen: '열기', f2BtnBack: '뒤로', f2BtnFlag: '⚑', f2BtnClose: '닫기',
     f2FlagTitle: '내 차례 {n}', f2FlagAge: '{m} 대기', f2FlagDriverSilent: '응답 없음 {m} (드라이버 멈춤?)', wordHeld: '보류',
@@ -306,9 +308,21 @@ async function writeNav($: EngineInterface, nav: PageNav): Promise<void> {
 const levelIds = new Map<string, string[]>()
 
 // ---- answer mode ----
+// `text` wrapped to `w` cells in at most `max` lines, the last ending in … when more was cut. A word wider than a line is
+// broken into line-wide pieces first, so wrapWords cuts nothing that fits.
+function clampLines(text: string, w: number, max: number): string[] {
+  const pieces = (word: string) => Array.from(word).reduce<string[]>((out, ch) => {
+    if (out.length > 0 && width(out[out.length - 1] + ch) <= w) out[out.length - 1] += ch
+    else out.push(ch)
+    return out
+  }, [])
+  const lines = wrapWords(text.split(/\s+/).flatMap(pieces).join(' '), w)
+  return lines.length <= max ? lines : [...lines.slice(0, max - 1), clipText(lines.slice(max - 1).join(' '), w)]
+}
+
 // The draft of one ask card (the answers typed so far, the question the person is on, the last refusal) is a cache a reload may
 // lose: it is never written to $.state, and it is dropped when the pane leaves ANSWER. `answerRev` only tells the pane to redraw.
-type AskCard = { key: string; node_id: string; title: string; story_key: string | null; ask_id: string | null; since: number | null; questions: { question: string; options: string[] }[] }
+type AskCard = { key: string; node_id: string; title: string; story_key: string | null; ask_id: string | null; since: number | null; questions: { question: string; question_lines?: string[]; why?: string | null; options: string[]; default?: string | null }[] }
 type Draft = { task: string; story: string; cards: AskCard[]; loadError: string | null; qi: number; chosen: { question: string; chose: string }[]; status: { kind: 'refused' | 'failed'; reason: string } | null; busy: boolean }
 let draft: Draft | null = null
 // whether the pane was last opened without closeOnEscape (while answering)
@@ -1323,19 +1337,31 @@ export const register: Register = on => {
           </Box>
         )
       } else if (pg.name === 'ANSWER') {
-        // who asks, the question, a context line, then the prompt: an Input on a surface that carries one, else the card's options as
-        // Buttons (a free-text ask has no input on mobile)
+        // who asks, the question, why, the default and options, who resumes, then the prompt: an Input on a surface that carries one,
+        // else the card's options as Buttons (a free-text ask has no input on mobile)
         const d = draft !== null && draft.task === pg.epic && draft.story === storyId ? draft : null
         const qs = d?.cards[0]?.questions ?? []
         const q = qs[d?.qi ?? 0]
         const question = q?.question ?? askCard?.question ?? ''
         const options = q?.options ?? []
+        const lines = q?.question_lines?.length ? q.question_lines : [question]
+        const why = q?.why ? clampLines(s('f2AnswerWhy', { why: q.why }), inner, 3) : []
+        // nothing is said about a default until the card is in; options that are Buttons below are not listed here too
+        const choices = q === undefined ? '' : [
+          q.default ? s('f2AnswerDefault', { default: q.default }) : s('f2AnswerNoDefault'),
+          !compact && options.length > 0 ? s('f2AnswerOptions', { options: options.join(' / ') }) : '',
+        ].filter(Boolean).join(' · ')
+        const resumes = d?.cards[0]?.story_key
         const failed = d?.loadError != null ? s('f2AnswerFailed', { reason: d.loadError }) : d?.status == null ? '' : s(d.status.kind === 'refused' ? 'f2AnswerRefused' : 'f2AnswerFailed', { reason: d.status.reason })
         page$ = (
           <Box flexDirection="column">
             <Text>{`${askCard?.who ?? ''} ${s('wordYou')}${qs.length > 1 ? ` ${(d?.qi ?? 0) + 1}/${qs.length}` : ''}`}</Text>
-            <Text bold>{question === '' ? askCard?.title ?? '' : `"${question}"`}</Text>
-            <Text dimColor wrap="truncate-end">{`${s('f2AnswerContext')}  ${askCard?.title ?? d?.cards[0]?.title ?? ''}`}</Text>
+            {question === ''
+              ? <Text bold>{askCard?.title ?? d?.cards[0]?.title ?? ''}</Text>
+              : lines.map((l, i) => <Text key={`q${i}`} bold>{`${i === 0 ? '"' : ''}${l}${i === lines.length - 1 ? '"' : ''}`}</Text>)}
+            {why.map((l, i) => <Text key={`y${i}`} dimColor>{l}</Text>)}
+            {choices !== '' && <Text>{choices}</Text>}
+            {resumes ? <Text dimColor>{s('f2AnswerResumes', { story: storyLabel(resumes) })}</Text> : null}
             {rule('r2')}
             {compact
               ? options.length > 0
