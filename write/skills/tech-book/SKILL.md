@@ -55,8 +55,8 @@ stage-6 step only if its file lacks `counts:` (tear down its labs by name; same 
    one observable terminal performance, the book's throughline, and a capstone with success criteria. One `think:grill` round
    with a recommended answer per question; unanswered → `[확인 필요: … / 추천: …]` in the brief. The first turn ends here.
 1. **toc.md.** `think:untangle-thoughts` (Outline). One block per chapter in the `references/house-style.md` format:
-   goal (naming 1–2 core concepts, what its `exit` tests; a third moves out), `requires:` (earlier chapters only, order checked with think-tool), `entry`, observable `exit`, plausible
-   `misconception`, cumulative `example-step`, learning `evidence`, `length:` budget, anchor candidates, and `sme:` (from
+   goal (naming 1–2 core concepts, what its `exit` tests; a third moves out — in chapter 1 the foundation structure's parts group into the 1–2 and only an application moves out), `requires:` (earlier chapters only, order checked with think-tool), `entry`, observable `exit`, plausible
+   `misconception`, cumulative `example-step`, learning `evidence`, `length:` budget, anchor candidates and anchor code, and `sme:` (from
    `references/skill-routing.md`). Group chapters into parts only when each marks a capability threshold; trace every
    chapter exit to the terminal performance and capstone. Sweep it first: every unsourced version, default, limit gets
    `[확인 필요]`; list what you checked. Present it with one `think:grill` round. **Stop: no stage 2 until the user approves toc.md.**

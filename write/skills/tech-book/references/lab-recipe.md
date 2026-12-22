@@ -18,7 +18,7 @@ version) come from `brief.md`, never from this file.
 - Run each block by the method the text gives the reader — interactive or piped, as printed — and say which. Record
   command, exit code, and observed output beside the printed output; printed ≠ observed is 🔴. Body statements are run by
   the method printed in `## 부록: 실습 준비`, and the fact check also runs the printed 부록 way back and compares its result with the script's `장 끝 상태`; shell wrappers (`docker exec … mysql -e`) live there only, never in the body.
-- Helper scripts and labs never drop an output column the final task needs (e.g. `possible_keys`). A schema filter (`WHERE table_schema = …`) is required on every `information_schema` / `performance_schema` / system-table query.
+- Helper scripts and labs record the full output; the body may leave columns out, never one a judgment or the final task needs (e.g. `possible_keys`). A schema filter (`WHERE table_schema = …`) is required on every `information_schema` / `performance_schema` / system-table query.
 - Any lab, code, or output change → re-run the whole chain in one script from the rebuild script, not only the changed
   block.
 - Teardown only by exact name: `docker compose -p <name> down -v`, `docker rm -fv <name>`, `rm -rf $HOME/<name>/`.

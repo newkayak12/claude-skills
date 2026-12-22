@@ -1,6 +1,6 @@
 # Teaching elements — required per chapter
 
-Every non-trivial chapter carries all six on its 1–2 core concepts (chapter 1's one experiment is one dataset and one question whose variations supply them, E4 apart: at least one printed result, or a shown case outcome for a non-code subject, E1 and E2 always), each once by default (a second instance only when a learning goal needs
+Every non-trivial chapter carries all six on its 1–2 core concepts (chapter 1's experiments on its foundation structure share one dataset and, for a code anchor, its code, and their variations supply them, E4 apart: at least one printed result, or a shown case outcome for a non-code subject, E1 and E2 always), each once by default (a second instance only when a learning goal needs
 it, said in `status-NN.md`), all on the chapter's one running example except the transfer task. A chapter where one cannot apply (a purely conceptual chapter with no
 runnable failure, say) has its drafter report `해당 없음: <element> — <reason>` for the runner to record in `status-NN.md`; the reader check judges
 the reason there. Each element is checked by the reader check (house-style "Review file"): missing → 🔴; present but its

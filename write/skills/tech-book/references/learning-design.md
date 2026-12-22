@@ -41,7 +41,7 @@ Use this sequence for a chapter unless the subject gives a concrete reason to re
 3. **Working model:** explain the smallest mechanism that accounts for the observation. Separate causal mechanism,
    rule of thumb, and implementation detail.
 4. **Guided example:** change one meaningful variable at a time and narrate the decision, expected result, observed
-   result, and interpretation. Keep incidental setup out of the teaching path.
+   result, and interpretation (code anchor: ending at the anchor method and the SQL it issues). Keep incidental setup out of the teaching path.
 5. **Boundary and counterexample:** show where the model, analogy, or rule stops working and what replaces it.
 6. **Independent transfer:** give a different case with no copied solution path. The reader must choose an approach,
    predict or produce a result, and verify it.
@@ -50,7 +50,7 @@ Use this sequence for a chapter unless the subject gives a concrete reason to re
 
 ## Examples and practice
 
-Use one running example when the subject supports cumulative change. Keep an `example-ledger.md` with one row per
+Use one running example when the subject supports cumulative change; where the anchor is code (e.g. a JPA query method), one method, the same in every experiment, is the running example from the chapter's start to its end. Keep an `example-ledger.md` with one row per
 chapter: starting state, change, concept exposed, observable result, artifact path, and canonical names (tables,
 indexes, accounts, files later chapters reuse). A chapter may use a local example when forcing it into the running
 example would add irrelevant machinery; record why in the ledger.
