@@ -1,0 +1,2386 @@
+{
+  "conditions": {
+    "provider": "hash",
+    "model": "local-hash-v1:384",
+    "prompt": "none",
+    "fusion_weights": {
+      "semantic": 0.7,
+      "lexical": 0.3
+    },
+    "embed_chars": 1800,
+    "vector_path": "js",
+    "split": "all",
+    "vault": "generated",
+    "node": "v24.21.0",
+    "platform": "darwin"
+  },
+  "runs": {
+    "5": {
+      "kind": null,
+      "k": 5,
+      "split": "all",
+      "holdout_ratio": 0.35,
+      "fusion_weights": {
+        "semantic": 0.7,
+        "lexical": 0.3
+      },
+      "reranker": null,
+      "embedding": {
+        "provider": "hash",
+        "model": "local-hash-v1:384",
+        "prompt": "none"
+      },
+      "evaluated": 40,
+      "skipped_by_split": 0,
+      "total": 40,
+      "hits": 2,
+      "required_note_ids": 40,
+      "required_note_ids_found": 2,
+      "recall_at_k": 0.05,
+      "mean_distinct_notes": 5,
+      "mrr": 0.0375,
+      "repair_targets": [
+        {
+          "note_id": "gen-note-00001",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-01"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-00112",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-03"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-00168",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-04"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-00224",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-05"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-00280",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-06"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-00336",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-07"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-00392",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-08"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-00448",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-09"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-00504",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-10"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-00560",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-11"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-00616",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-12"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-00672",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-13"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-00728",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-14"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-00784",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-15"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-00840",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-16"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-00896",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-17"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-00952",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-18"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-01008",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-19"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-01064",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-20"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-01120",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-21"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-01176",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-22"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-01232",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-23"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-01288",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-24"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-01344",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-25"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-01400",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-26"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-01456",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-27"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-01512",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-28"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-01568",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-29"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-01624",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-30"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-01680",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-31"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-01736",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-32"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-01792",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-33"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-01848",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-34"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-01904",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-35"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-01960",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-36"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-02072",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-38"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-02128",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-39"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-02184",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-40"
+          ],
+          "gap": "no-lookup-vocabulary"
+        }
+      ],
+      "baseline": null,
+      "questions": [
+        {
+          "question_id": "gen-01",
+          "question": "What is the setting code for solras vexras?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-00001",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 5,
+          "retrieval": "fts",
+          "results_returned": 5
+        },
+        {
+          "question_id": "gen-02",
+          "question": "What is the setting code for bamar kelsolras?",
+          "kind": null,
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "gen-note-00056",
+              "rank": 1
+            }
+          ],
+          "hit": true,
+          "first_rank": 1,
+          "distinct_notes": 5,
+          "retrieval": "fts",
+          "results_returned": 5
+        },
+        {
+          "question_id": "gen-03",
+          "question": "What is the setting code for wynnevkel lumith?",
+          "kind": null,
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "gen-note-00112",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 5,
+          "retrieval": "fts",
+          "results_returned": 5
+        },
+        {
+          "question_id": "gen-04",
+          "question": "What is the setting code for vexlum ithmarpry?",
+          "kind": null,
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "gen-note-00168",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 5,
+          "retrieval": "fts",
+          "results_returned": 5
+        },
+        {
+          "question_id": "gen-05",
+          "question": "What is the setting code for nevfen ithwynjor?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-00224",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 5,
+          "retrieval": "fts",
+          "results_returned": 5
+        },
+        {
+          "question_id": "gen-06",
+          "question": "What is the setting code for galkelwyn kelmartov?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-00280",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 5,
+          "retrieval": "fts",
+          "results_returned": 5
+        },
+        {
+          "question_id": "gen-07",
+          "question": "What is the setting code for lumvexos keltovith?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-00336",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 5,
+          "retrieval": "fts",
+          "results_returned": 5
+        },
+        {
+          "question_id": "gen-08",
+          "question": "What is the setting code for delquil marcor?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-00392",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 5,
+          "retrieval": "fts",
+          "results_returned": 5
+        },
+        {
+          "question_id": "gen-09",
+          "question": "What is the setting code for jorgalba wynjorras?",
+          "kind": null,
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "gen-note-00448",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 5,
+          "retrieval": "fts",
+          "results_returned": 5
+        },
+        {
+          "question_id": "gen-10",
+          "question": "What is the setting code for marnev tovith?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-00504",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 5,
+          "retrieval": "fts",
+          "results_returned": 5
+        },
+        {
+          "question_id": "gen-11",
+          "question": "What is the setting code for galospry fendel?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-00560",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 5,
+          "retrieval": "fts",
+          "results_returned": 5
+        },
+        {
+          "question_id": "gen-12",
+          "question": "What is the setting code for tovzem ithjorlum?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-00616",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 5,
+          "retrieval": "fts",
+          "results_returned": 5
+        },
+        {
+          "question_id": "gen-13",
+          "question": "What is the setting code for tovos galhul?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-00672",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 5,
+          "retrieval": "hybrid-fts-vector",
+          "results_returned": 5
+        },
+        {
+          "question_id": "gen-14",
+          "question": "What is the setting code for hulfen corum?",
+          "kind": null,
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "gen-note-00728",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 5,
+          "retrieval": "fts",
+          "results_returned": 5
+        },
+        {
+          "question_id": "gen-15",
+          "question": "What is the setting code for delmar hulvexsol?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-00784",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 5,
+          "retrieval": "fts",
+          "results_returned": 5
+        },
+        {
+          "question_id": "gen-16",
+          "question": "What is the setting code for babazem galos?",
+          "kind": null,
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "gen-note-00840",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 5,
+          "retrieval": "fts",
+          "results_returned": 5
+        },
+        {
+          "question_id": "gen-17",
+          "question": "What is the setting code for solfenba delith?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-00896",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 5,
+          "retrieval": "fts",
+          "results_returned": 5
+        },
+        {
+          "question_id": "gen-18",
+          "question": "What is the setting code for jorhul yarsolnev?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-00952",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 5,
+          "retrieval": "fts",
+          "results_returned": 5
+        },
+        {
+          "question_id": "gen-19",
+          "question": "What is the setting code for rassol markelvex?",
+          "kind": null,
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "gen-note-01008",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 5,
+          "retrieval": "hybrid-fts-vector",
+          "results_returned": 5
+        },
+        {
+          "question_id": "gen-20",
+          "question": "What is the setting code for rasmar ithlumpry?",
+          "kind": null,
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "gen-note-01064",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 5,
+          "retrieval": "fts",
+          "results_returned": 5
+        },
+        {
+          "question_id": "gen-21",
+          "question": "What is the setting code for nevzem ithumkel?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-01120",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 5,
+          "retrieval": "fts",
+          "results_returned": 5
+        },
+        {
+          "question_id": "gen-22",
+          "question": "What is the setting code for ithba hulsol?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-01176",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 5,
+          "retrieval": "hybrid-fts-vector",
+          "results_returned": 5
+        },
+        {
+          "question_id": "gen-23",
+          "question": "What is the setting code for corsoldel galpry?",
+          "kind": null,
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "gen-note-01232",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 5,
+          "retrieval": "fts",
+          "results_returned": 5
+        },
+        {
+          "question_id": "gen-24",
+          "question": "What is the setting code for nevumum oshulquil?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-01288",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 5,
+          "retrieval": "fts",
+          "results_returned": 5
+        },
+        {
+          "question_id": "gen-25",
+          "question": "What is the setting code for rasvexsol badelquil?",
+          "kind": null,
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "gen-note-01344",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 5,
+          "retrieval": "fts",
+          "results_returned": 5
+        },
+        {
+          "question_id": "gen-26",
+          "question": "What is the setting code for lumnevnev keljorzem?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-01400",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 5,
+          "retrieval": "fts",
+          "results_returned": 5
+        },
+        {
+          "question_id": "gen-27",
+          "question": "What is the setting code for galhulgal yarfentov?",
+          "kind": null,
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "gen-note-01456",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 5,
+          "retrieval": "fts",
+          "results_returned": 5
+        },
+        {
+          "question_id": "gen-28",
+          "question": "What is the setting code for lumum corprynev?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-01512",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 5,
+          "retrieval": "fts",
+          "results_returned": 5
+        },
+        {
+          "question_id": "gen-29",
+          "question": "What is the setting code for kellumdel prygalras?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-01568",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 5,
+          "retrieval": "fts",
+          "results_returned": 5
+        },
+        {
+          "question_id": "gen-30",
+          "question": "What is the setting code for baospry soloshul?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-01624",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 5,
+          "retrieval": "fts",
+          "results_returned": 5
+        },
+        {
+          "question_id": "gen-31",
+          "question": "What is the setting code for umsol jorhul?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-01680",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 5,
+          "retrieval": "fts",
+          "results_returned": 5
+        },
+        {
+          "question_id": "gen-32",
+          "question": "What is the setting code for jorgal cortov?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-01736",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 5,
+          "retrieval": "fts",
+          "results_returned": 5
+        },
+        {
+          "question_id": "gen-33",
+          "question": "What is the setting code for yarsol quilras?",
+          "kind": null,
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "gen-note-01792",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 5,
+          "retrieval": "hybrid-fts-vector",
+          "results_returned": 5
+        },
+        {
+          "question_id": "gen-34",
+          "question": "What is the setting code for raslumvex umzemgal?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-01848",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 5,
+          "retrieval": "fts",
+          "results_returned": 5
+        },
+        {
+          "question_id": "gen-35",
+          "question": "What is the setting code for rascor galdel?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-01904",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 5,
+          "retrieval": "hybrid-fts-vector",
+          "results_returned": 5
+        },
+        {
+          "question_id": "gen-36",
+          "question": "What is the setting code for zemnev wynkel?",
+          "kind": null,
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "gen-note-01960",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 5,
+          "retrieval": "fts",
+          "results_returned": 5
+        },
+        {
+          "question_id": "gen-37",
+          "question": "What is the setting code for soldel solvexith?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-02016",
+              "rank": 2
+            }
+          ],
+          "hit": true,
+          "first_rank": 2,
+          "distinct_notes": 5,
+          "retrieval": "hybrid-fts-vector",
+          "results_returned": 5
+        },
+        {
+          "question_id": "gen-38",
+          "question": "What is the setting code for keltov nevjor?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-02072",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 5,
+          "retrieval": "hybrid-fts-vector",
+          "results_returned": 5
+        },
+        {
+          "question_id": "gen-39",
+          "question": "What is the setting code for nevdelmar jorithgal?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-02128",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 5,
+          "retrieval": "fts",
+          "results_returned": 5
+        },
+        {
+          "question_id": "gen-40",
+          "question": "What is the setting code for osnevras hulnevzem?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-02184",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 5,
+          "retrieval": "fts",
+          "results_returned": 5
+        }
+      ]
+    },
+    "8": {
+      "kind": null,
+      "k": 8,
+      "split": "all",
+      "holdout_ratio": 0.35,
+      "fusion_weights": {
+        "semantic": 0.7,
+        "lexical": 0.3
+      },
+      "reranker": null,
+      "embedding": {
+        "provider": "hash",
+        "model": "local-hash-v1:384",
+        "prompt": "none"
+      },
+      "evaluated": 40,
+      "skipped_by_split": 0,
+      "total": 40,
+      "hits": 2,
+      "required_note_ids": 40,
+      "required_note_ids_found": 2,
+      "recall_at_k": 0.05,
+      "mean_distinct_notes": 8,
+      "mrr": 0.0375,
+      "repair_targets": [
+        {
+          "note_id": "gen-note-00001",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-01"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-00112",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-03"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-00168",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-04"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-00224",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-05"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-00280",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-06"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-00336",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-07"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-00392",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-08"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-00448",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-09"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-00504",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-10"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-00560",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-11"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-00616",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-12"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-00672",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-13"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-00728",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-14"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-00784",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-15"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-00840",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-16"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-00896",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-17"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-00952",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-18"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-01008",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-19"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-01064",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-20"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-01120",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-21"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-01176",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-22"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-01232",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-23"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-01288",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-24"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-01344",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-25"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-01400",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-26"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-01456",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-27"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-01512",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-28"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-01568",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-29"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-01624",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-30"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-01680",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-31"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-01736",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-32"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-01792",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-33"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-01848",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-34"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-01904",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-35"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-01960",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-36"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-02072",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-38"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-02128",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-39"
+          ],
+          "gap": "no-lookup-vocabulary"
+        },
+        {
+          "note_id": "gen-note-02184",
+          "in_catalog": true,
+          "domain": null,
+          "aliases": 0,
+          "user_terms": 0,
+          "source_symbols": 0,
+          "blocked_questions": [
+            "gen-40"
+          ],
+          "gap": "no-lookup-vocabulary"
+        }
+      ],
+      "baseline": null,
+      "questions": [
+        {
+          "question_id": "gen-01",
+          "question": "What is the setting code for solras vexras?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-00001",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 8,
+          "retrieval": "hybrid-fts-vector",
+          "results_returned": 8
+        },
+        {
+          "question_id": "gen-02",
+          "question": "What is the setting code for bamar kelsolras?",
+          "kind": null,
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "gen-note-00056",
+              "rank": 1
+            }
+          ],
+          "hit": true,
+          "first_rank": 1,
+          "distinct_notes": 8,
+          "retrieval": "fts",
+          "results_returned": 8
+        },
+        {
+          "question_id": "gen-03",
+          "question": "What is the setting code for wynnevkel lumith?",
+          "kind": null,
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "gen-note-00112",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 8,
+          "retrieval": "fts",
+          "results_returned": 8
+        },
+        {
+          "question_id": "gen-04",
+          "question": "What is the setting code for vexlum ithmarpry?",
+          "kind": null,
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "gen-note-00168",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 8,
+          "retrieval": "fts",
+          "results_returned": 8
+        },
+        {
+          "question_id": "gen-05",
+          "question": "What is the setting code for nevfen ithwynjor?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-00224",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 8,
+          "retrieval": "fts",
+          "results_returned": 8
+        },
+        {
+          "question_id": "gen-06",
+          "question": "What is the setting code for galkelwyn kelmartov?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-00280",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 8,
+          "retrieval": "fts",
+          "results_returned": 8
+        },
+        {
+          "question_id": "gen-07",
+          "question": "What is the setting code for lumvexos keltovith?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-00336",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 8,
+          "retrieval": "fts",
+          "results_returned": 8
+        },
+        {
+          "question_id": "gen-08",
+          "question": "What is the setting code for delquil marcor?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-00392",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 8,
+          "retrieval": "fts",
+          "results_returned": 8
+        },
+        {
+          "question_id": "gen-09",
+          "question": "What is the setting code for jorgalba wynjorras?",
+          "kind": null,
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "gen-note-00448",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 8,
+          "retrieval": "fts",
+          "results_returned": 8
+        },
+        {
+          "question_id": "gen-10",
+          "question": "What is the setting code for marnev tovith?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-00504",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 8,
+          "retrieval": "hybrid-fts-vector",
+          "results_returned": 8
+        },
+        {
+          "question_id": "gen-11",
+          "question": "What is the setting code for galospry fendel?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-00560",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 8,
+          "retrieval": "fts",
+          "results_returned": 8
+        },
+        {
+          "question_id": "gen-12",
+          "question": "What is the setting code for tovzem ithjorlum?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-00616",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 8,
+          "retrieval": "fts",
+          "results_returned": 8
+        },
+        {
+          "question_id": "gen-13",
+          "question": "What is the setting code for tovos galhul?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-00672",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 8,
+          "retrieval": "hybrid-fts-vector",
+          "results_returned": 8
+        },
+        {
+          "question_id": "gen-14",
+          "question": "What is the setting code for hulfen corum?",
+          "kind": null,
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "gen-note-00728",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 8,
+          "retrieval": "hybrid-fts-vector",
+          "results_returned": 8
+        },
+        {
+          "question_id": "gen-15",
+          "question": "What is the setting code for delmar hulvexsol?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-00784",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 8,
+          "retrieval": "fts",
+          "results_returned": 8
+        },
+        {
+          "question_id": "gen-16",
+          "question": "What is the setting code for babazem galos?",
+          "kind": null,
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "gen-note-00840",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 8,
+          "retrieval": "fts",
+          "results_returned": 8
+        },
+        {
+          "question_id": "gen-17",
+          "question": "What is the setting code for solfenba delith?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-00896",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 8,
+          "retrieval": "hybrid-fts-vector",
+          "results_returned": 8
+        },
+        {
+          "question_id": "gen-18",
+          "question": "What is the setting code for jorhul yarsolnev?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-00952",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 8,
+          "retrieval": "hybrid-fts-vector",
+          "results_returned": 8
+        },
+        {
+          "question_id": "gen-19",
+          "question": "What is the setting code for rassol markelvex?",
+          "kind": null,
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "gen-note-01008",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 8,
+          "retrieval": "hybrid-fts-vector",
+          "results_returned": 8
+        },
+        {
+          "question_id": "gen-20",
+          "question": "What is the setting code for rasmar ithlumpry?",
+          "kind": null,
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "gen-note-01064",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 8,
+          "retrieval": "fts",
+          "results_returned": 8
+        },
+        {
+          "question_id": "gen-21",
+          "question": "What is the setting code for nevzem ithumkel?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-01120",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 8,
+          "retrieval": "fts",
+          "results_returned": 8
+        },
+        {
+          "question_id": "gen-22",
+          "question": "What is the setting code for ithba hulsol?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-01176",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 8,
+          "retrieval": "hybrid-fts-vector",
+          "results_returned": 8
+        },
+        {
+          "question_id": "gen-23",
+          "question": "What is the setting code for corsoldel galpry?",
+          "kind": null,
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "gen-note-01232",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 8,
+          "retrieval": "fts",
+          "results_returned": 8
+        },
+        {
+          "question_id": "gen-24",
+          "question": "What is the setting code for nevumum oshulquil?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-01288",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 8,
+          "retrieval": "fts",
+          "results_returned": 8
+        },
+        {
+          "question_id": "gen-25",
+          "question": "What is the setting code for rasvexsol badelquil?",
+          "kind": null,
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "gen-note-01344",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 8,
+          "retrieval": "fts",
+          "results_returned": 8
+        },
+        {
+          "question_id": "gen-26",
+          "question": "What is the setting code for lumnevnev keljorzem?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-01400",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 8,
+          "retrieval": "fts",
+          "results_returned": 8
+        },
+        {
+          "question_id": "gen-27",
+          "question": "What is the setting code for galhulgal yarfentov?",
+          "kind": null,
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "gen-note-01456",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 8,
+          "retrieval": "fts",
+          "results_returned": 8
+        },
+        {
+          "question_id": "gen-28",
+          "question": "What is the setting code for lumum corprynev?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-01512",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 8,
+          "retrieval": "hybrid-fts-vector",
+          "results_returned": 8
+        },
+        {
+          "question_id": "gen-29",
+          "question": "What is the setting code for kellumdel prygalras?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-01568",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 8,
+          "retrieval": "fts",
+          "results_returned": 8
+        },
+        {
+          "question_id": "gen-30",
+          "question": "What is the setting code for baospry soloshul?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-01624",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 8,
+          "retrieval": "fts",
+          "results_returned": 8
+        },
+        {
+          "question_id": "gen-31",
+          "question": "What is the setting code for umsol jorhul?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-01680",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 8,
+          "retrieval": "hybrid-fts-vector",
+          "results_returned": 8
+        },
+        {
+          "question_id": "gen-32",
+          "question": "What is the setting code for jorgal cortov?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-01736",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 8,
+          "retrieval": "fts",
+          "results_returned": 8
+        },
+        {
+          "question_id": "gen-33",
+          "question": "What is the setting code for yarsol quilras?",
+          "kind": null,
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "gen-note-01792",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 8,
+          "retrieval": "hybrid-fts-vector",
+          "results_returned": 8
+        },
+        {
+          "question_id": "gen-34",
+          "question": "What is the setting code for raslumvex umzemgal?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-01848",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 8,
+          "retrieval": "fts",
+          "results_returned": 8
+        },
+        {
+          "question_id": "gen-35",
+          "question": "What is the setting code for rascor galdel?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-01904",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 8,
+          "retrieval": "hybrid-fts-vector",
+          "results_returned": 8
+        },
+        {
+          "question_id": "gen-36",
+          "question": "What is the setting code for zemnev wynkel?",
+          "kind": null,
+          "split": "holdout",
+          "required_notes": [
+            {
+              "note_id": "gen-note-01960",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 8,
+          "retrieval": "hybrid-fts-vector",
+          "results_returned": 8
+        },
+        {
+          "question_id": "gen-37",
+          "question": "What is the setting code for soldel solvexith?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-02016",
+              "rank": 2
+            }
+          ],
+          "hit": true,
+          "first_rank": 2,
+          "distinct_notes": 8,
+          "retrieval": "hybrid-fts-vector",
+          "results_returned": 8
+        },
+        {
+          "question_id": "gen-38",
+          "question": "What is the setting code for keltov nevjor?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-02072",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 8,
+          "retrieval": "hybrid-fts-vector",
+          "results_returned": 8
+        },
+        {
+          "question_id": "gen-39",
+          "question": "What is the setting code for nevdelmar jorithgal?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-02128",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 8,
+          "retrieval": "fts",
+          "results_returned": 8
+        },
+        {
+          "question_id": "gen-40",
+          "question": "What is the setting code for osnevras hulnevzem?",
+          "kind": null,
+          "split": "dev",
+          "required_notes": [
+            {
+              "note_id": "gen-note-02184",
+              "rank": null
+            }
+          ],
+          "hit": false,
+          "first_rank": null,
+          "distinct_notes": 8,
+          "retrieval": "fts",
+          "results_returned": 8
+        }
+      ]
+    }
+  },
+  "latency_ms": {
+    "search": {
+      "p50": 68.05,
+      "p95": 82.432
+    },
+    "end_to_end": {
+      "p50": 68.034,
+      "p95": 104.133
+    },
+    "by_k": {
+      "5": {
+        "search": {
+          "p50": 66.519,
+          "p95": 97.238
+        },
+        "end_to_end": {
+          "p50": 88.822,
+          "p95": 147.93
+        }
+      },
+      "8": {
+        "search": {
+          "p50": 68.05,
+          "p95": 82.432
+        },
+        "end_to_end": {
+          "p50": 68.034,
+          "p95": 104.133
+        }
+      }
+    }
+  },
+  "negatives": {
+    "total": 0
+  }
+}
