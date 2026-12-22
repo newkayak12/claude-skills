@@ -29,7 +29,7 @@ compatibility:
 - NEVER let the agent that drafted a chapter review it. Review is a separate agent; its findings are applied, not argued.
 - ALWAYS stop the review↔revise loop on distinct 🔴🟡 = 0 or after three rounds, and say which — a fourth round is polishing.
 - NEVER run `write:like-me` without ≥ 2 samples the user wrote alone. like-me is the user's voice, not "like other
-  books"; the default copyedit is `references/house-style.md`.
+  books"; the default copyedit is `references/house-style.md` with `references/practical-book-style.md`.
 - ALWAYS invoke each routed skill by name, visibly (`references/skill-routing.md`): without its SME skill a chapter
   repeats what a general model guesses. Not installed → read its `SKILL.md` from the repo, follow it, and say so. A
   sub-agent without the Skill tool does the same and writes `skill: <name> — read from SKILL.md (no Skill tool)` as the
@@ -66,6 +66,7 @@ stage-6 step only if its file lacks `counts:` (tear down its labs by name; same 
    items. `knowledge:base-builder` / `knowledge:query` only when the user supplied sources.
 3. **draft/NN.md.** `agents:dispatching-parallel-agents`, one agent per chapter, its `sme:` skill mounted. No worktree
    (`tmp/` is gitignored: a worktree strands the file); each writes only its own absolute path in `tmp/books/<slug>/`.
+   The drafter reads `references/practical-book-style.md`.
    Follow the explanatory sequence in `references/learning-design.md`; every non-trivial chapter contains a reasoned
    worked example, the six elements of `references/teaching-elements.md` (counted there, readable,
    within `length:`), verification, and a compact answer key;
@@ -81,7 +82,7 @@ stage-6 step only if its file lacks `counts:` (tear down its labs by name; same 
    the printed method from N-1's `rebuild-end-state.sh` in an empty dir (`references/lab-recipe.md`), printed ≠ observed
    is 🔴 — every printed value, compared one by one (house-style). Every setting the chapter mentions: this version's default, checked against that version's docs (the brief's
    version page, not current/latest), URL in the review file — e.g. MySQL 8.4 `innodb_adaptive_hash_index` default is OFF.
-   `cognition:epistemic-reasoner`: analogies, absolute claims, 'why this number' explanations. It also asks whether each experiment is discriminating (it would print something else were the claim false). `write:writer-verification` review mode,
+   `cognition:epistemic-reasoner`: analogies, absolute claims, 'why this number' explanations, and weak arguments — circular (the definition offered as its own evidence) or a structure claimed from size alone. It also asks whether each experiment is discriminating. `write:writer-verification` review mode,
    genre `doc`, its passes inline in the one check agent (required book structure is not a [shape] finding), plus a referent pass: each 표/그림/코드 number points at that actual thing. The same pass applies house-style's style list. `write:prd`'s `agents/reader-agent.md` (repo: `write/skills/prd/agents/reader-agent.md`; installed: `<write plugin>/skills/prd/agents/reader-agent.md`), blind (1..N-1 by grep, N cut before `풀이와 정리`): each learning goal at
    its highest claimed level, at most 5 tests per round picked by a separate test picker (house-style), taught, exercised, assessed; each teaching element present, and every concept its toc `exit:` needs (learning-design). The main
    session (stage-4 runner) spawns the blind transfer sub-agents; each writes its answer to `review/NN-rK-reader-answers/Tn.md`, which the reader-check writer reads; it starts only after every blind reader has reported complete (house-style); a
@@ -96,7 +97,7 @@ stage-6 step only if its file lacks `counts:` (tear down its labs by name; same 
    `review/NN-closure.md` (with no closure pass, it re-checks the round-3 reviser's hunks; house-style) — not a 4th round; open items go to `status-NN.md` `## 남은 항목`, never final/.
    `- ✔` lines are not counted in `counts:`; rebuild scripts run twice means two runs (learning-design). Growth counted in characters,
    what a lab change is, closure re-check scope, resume from a missing resolution: house-style "Review file".
-6. **final/NN.md.** 6a per chapter: house-style copyedit (the editor takes the register from brief.md; roles, which 🟡 the editor fixes, meaning hunks: house-style "Review file"), one `write:writer-verification` pass not by the editor,
+6. **final/NN.md.** 6a per chapter: house-style copyedit, the editor also reading `references/practical-book-style.md` (the editor takes the register from brief.md; roles, which 🟡 the editor fixes, meaning hunks: house-style "Review file"), one `write:writer-verification` pass not by the editor,
    terms into `glossary-delta-NN.md`, `write:like-me` only with user samples, `write:diagram` draws every figure slot (SVG+PNG, IR `"lang":"ko"`, size check per house-style); no `[확인 필요]` and no production trace (teaching-elements "Length") reaches final/ (manuscript, image alt, `fig-*.json` IR incl. `note`) — each leftover `[확인 필요]` item moves to
    `status-NN.md` `## 남은 항목` (a trace is only recorded in `status-NN.md` / `sources-NN.md`, never as an open item) and its sentence is cut or rewritten from a source (a version goes to the 실습 환경 box with a
    footnote, or is dropped; captions stay one line, with only `코드 N-M의 관찰 결과` as marker; a block not run here keeps its caption '이 환경에서 실행하지 않음');

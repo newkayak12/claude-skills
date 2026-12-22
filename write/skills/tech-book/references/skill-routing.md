@@ -1,6 +1,7 @@
 # Skill routing — which repo skill runs at which stage
 
 Invoke each by name, visibly. "Conditional" rows run only when their condition holds. File paths are relative to this skill's folder.
+Stage 3 drafters and the stage 6a editor also read `references/practical-book-style.md`.
 
 ## Stages
 
@@ -14,7 +15,7 @@ Invoke each by name, visibly. "Conditional" rows run only when their condition h
 | 2 / 4 sources | `knowledge:query` | conditional: a vault exists | one fact to check | cited answer | the concept or review file |
 | 3 draft | `agents:dispatching-parallel-agents` | always | one chapter per agent, `sme:` persona mounted, no worktree | one draft file per agent | `draft/NN.md` |
 | 3–4 SME | per `sme:` (table below) | the chapter's subject | concepts/NN.md, then draft/NN.md | draft content; then a fact check incl. each mentioned setting's default in this version's docs | `draft/NN.md`, `review/NN-rK-fact.md` |
-| 4 review | `cognition:epistemic-reasoner` | always | every anchor analogy (Instrument 2), absolute claim (Instrument 1), and every 'why this number' explanation; is each experiment discriminating | mappings that hold / break; overclaims | `review/NN-rK-epistemic.md` |
+| 4 review | `cognition:epistemic-reasoner` | always | every anchor analogy (Instrument 2), absolute claim (Instrument 1), and every 'why this number' explanation; weak arguments; is each experiment discriminating | mappings that hold / break; overclaims | `review/NN-rK-epistemic.md` |
 | 4 review | `write:writer-verification` | always, review mode, genre `doc`; its passes run inline in one agent | draft/NN.md + audience from brief | 🔴🟡🟢 findings with fixes | `review/NN-rK-writer.md` |
 | 4 review | `write:prd`'s `agents/reader-agent.md` (repo: `write/skills/prd/agents/reader-agent.md`; installed: `<write plugin>/skills/prd/agents/reader-agent.md`) | always, ≤ 5 tests per chapter per round; the stage-4 runner (main session) spawns each blind transfer sub-agent, which writes its own answer file | chapters 1..N-1 by grep + chapter N cut before `풀이와 정리` + one test from the test picker (goal at its claimed level) | answer/artifact + ambiguity, unsupported prerequisite, and transfer failure | `review/NN-rK-reader-answers/Tn.md` (blind readers), then `review/NN-rK-reader.md` (writer reads them) |
 | 6 copyedit | `write:writer-verification` | always, one final pass | final/NN.md | remaining 🔴🟡 | `final/NN.md` |

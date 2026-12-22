@@ -73,7 +73,7 @@ A chapter's budget is set in toc.md (`length:`, sized to its core concepts, at m
 inside it. Adding a missing element is exempt from the round growth cap (SKILL
 stage 5), not from the budget. Padding is 🟡: a production trace anywhere in the manuscript, 부록 and 참고 자료 included (pipeline script paths, lab names, observation
 dates, checksums, element ids and `해당 없음` marks, round marks, source-file paths, element-location tables, reviewer notes; they belong in `status-NN.md` / `sources-NN.md`), a block repeated whole instead of referenced, material from outside the chapter's
-`requires:`..`exit:` scope, another chapter's concept explained beyond its one "N장에서" sentence, preview sentences in a row.
+`requires:`..`exit:` scope, another chapter's concept explained at length instead of referenced (one sentence, later-chapter references within the limit: house-style "Chapter skeleton"), preview sentences in a row.
 
 ## Readability
 
