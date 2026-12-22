@@ -1,0 +1,20 @@
+{"id":"note:hydrophone-unit","canonical_name":"Seal Hydrophone Unit","label":"Note","note_path":"notes/hydrophone-unit.md","source_refs":["notes/hydrophone-unit.md"]}
+{"id":"concept:seal-listener","canonical_name":"Seal listening device","label":"Concept","aliases":["thrumwit"],"source_refs":["notes/hydrophone-unit.md"]}
+{"id":"note:settling-tank","canonical_name":"Settling Tank","label":"Note","note_path":"notes/settling-tank.md","source_refs":["notes/settling-tank.md"]}
+{"id":"concept:silt-trap","canonical_name":"Silt trap","label":"Concept","aliases":["sallowkist"],"source_refs":["notes/settling-tank.md"]}
+{"id":"note:net-wash-station","canonical_name":"Net Wash Station","label":"Note","note_path":"notes/net-wash-station.md","source_refs":["notes/net-wash-station.md"]}
+{"id":"concept:net-washer","canonical_name":"Net washing bay","label":"Concept","aliases":["brackwig"],"source_refs":["notes/net-wash-station.md"]}
+{"id":"note:drying-loft","canonical_name":"Kelp Drying Loft","label":"Note","note_path":"notes/drying-loft.md","source_refs":["notes/drying-loft.md"]}
+{"id":"concept:kelp-dryer","canonical_name":"Kelp drying room","label":"Concept","aliases":["nettlecup"],"source_refs":["notes/drying-loft.md"]}
+{"id":"note:spat-collector-ropes","canonical_name":"Spat Collector Ropes","label":"Note","note_path":"notes/spat-collector-ropes.md","source_refs":["notes/spat-collector-ropes.md"]}
+{"id":"concept:spat-catcher","canonical_name":"Spat catching line","label":"Concept","aliases":["ossel"],"source_refs":["notes/spat-collector-ropes.md"]}
+{"id":"note:dive-air-compressor","canonical_name":"Dive Air Compressor","label":"Note","note_path":"notes/dive-air-compressor.md","source_refs":["notes/dive-air-compressor.md"]}
+{"id":"concept:cylinder-filler","canonical_name":"Cylinder filling machine","label":"Concept","aliases":["quillion"],"source_refs":["notes/dive-air-compressor.md"]}
+{"id":"note:raft-ballast-pump","canonical_name":"Raft Ballast Pump","label":"Note","note_path":"notes/raft-ballast-pump.md","source_refs":["notes/raft-ballast-pump.md"]}
+{"id":"concept:drum-emptier","canonical_name":"Drum emptying pump","label":"Concept","aliases":["widdershin"],"source_refs":["notes/raft-ballast-pump.md"]}
+{"id":"note:bird-deterrent-lines","canonical_name":"Bird Deterrent Lines","label":"Note","note_path":"notes/bird-deterrent-lines.md","source_refs":["notes/bird-deterrent-lines.md"]}
+{"id":"concept:duck-lines","canonical_name":"Duck scaring lines","label":"Concept","aliases":["mossbell"],"source_refs":["notes/bird-deterrent-lines.md"]}
+{"id":"note:uv-intake-steriliser","canonical_name":"Intake UV Steriliser","label":"Note","note_path":"notes/uv-intake-steriliser.md","source_refs":["notes/uv-intake-steriliser.md"]}
+{"id":"concept:intake-lamp","canonical_name":"Intake germ lamp","label":"Concept","aliases":["vellick"],"source_refs":["notes/uv-intake-steriliser.md"]}
+{"id":"note:order-desk","canonical_name":"Order Desk","label":"Note","note_path":"notes/order-desk.md","source_refs":["notes/order-desk.md"]}
+{"id":"concept:order-cutoff","canonical_name":"Weekly order cutoff","label":"Concept","aliases":["tolvane"],"source_refs":["notes/order-desk.md"]}
