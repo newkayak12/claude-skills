@@ -138,6 +138,94 @@ ahead of the order above.
 
 125. **teams retires the web viewer; `/teams-status` is the one live view, raised in quality** — E-8faf33b9 blocked on a PRD merge bug (fixed `899dba47`); E-701e2856 (2026-11-07, $35.82) planned
    - 2026-11-28 ccad7088 (E-dc7b8204, gate 94): STORY page clipped at 110, size-S rail draws its five steps, crumbs name the step, graph-route S steps mapped. Left: live click/refresh on the desktop app.
+   - **Desktop check — the one item left (`/teams-status` pane: click and refresh). A person runs it; this card stays open until they report.**
+
+     Before you start (all must hold):
+     - teams 0.70.0 or newer. Read the version in the plugin list (`/plugin`). If you cannot read it, write `version unknown` and do not count a pass.
+       After installing or updating teams, start a new session.
+     - Claude Code 2.1.292 or newer. If it says modules are not turned on for installed plugins, set `CLAUDE_CODE_ENABLE_FUNCTION_HOOKS=1`.
+     - A session started in the Claude desktop app's Code tab (not attached later, not through Remote Control), in the same repo as the task (main checkout or a linked worktree).
+     - A task of size L that is running, with a package STORY on HOME (`P1`, `P2`, …, not a `PLAN-…` planning STORY) whose page shows a worker under `Now`.
+       A size-S task has no STORY page.
+     - The pane is closed.
+
+     How the pane works:
+     - One click on a row opens it. HOME is the page headed `teams`; other pages show a path at the top.
+     - Back is the key `a`, not a click, on every page below HOME **except the answer page**. There letters are typed text, and back is Enter with the box empty
+       (clear the box first if you typed anything). **A typed answer is sent to the task.**
+     - Type `/teams-status` in the **chat box**, not in the pane's own input (there it closes the pane with no reply). The open pane takes the keys, so click the chat box first.
+     - Words here are English. With a Korean setting the pane and replies are Korean; the footer button `l KR` switches to English.
+
+     Steps:
+     1. In the chat box type `/teams-status`. The pane opens and the chat answers `pane opened`. If it is not on HOME, press `a` until it is. HOME may take a few seconds to fill.
+     2. On HOME click your task's row. Expect FLOOR.
+     3. Click a Phase row 1–5 (`Plan`, `Build`, `Integrate`, `QA`, `Gate`). Expect that Phase's page.
+     4. *Conditional:* click a row under `Handed over` or `Decisions`. Expect `Entry`. If this Phase shows only `–` there, press `a` and try another Phase; skip only if no Phase has such a row.
+     5. If you are on `Entry`, press `a` (expect its Phase page), then `a` again (expect FLOOR). If you skipped step 4, one `a` (expect FLOOR).
+     6. Click Phase row 6 `Report`. Expect the task's report page (path ends `6 Report`). `No report yet: <path>` is correct while there is none.
+     7. Press `a` (expect FLOOR), then `a` (expect HOME).
+     8. Click a STORY row. Expect the STORY page.
+     9. Click the `Log …` row (expect `Log`), then press `a` (expect STORY).
+     10. Click the `Report` row (before the gate passes it reads `Report: appears after the gate passes`). Expect the STORY's report (path ends `Report`), then press `a` (expect STORY).
+         Before the gate passes, the page reading `Not available yet: appears after the gate passes` is correct.
+     11. Press `a`. Expect HOME.
+     12. *Conditional (Phase `Build` has a row under `Running`):* click your task's row, then Phase row `Build`, then a row under `Running`.
+         Driver row: expect that STORY page; `a` goes to **HOME, not the Phase page**.
+         Judge row, or a worker with no STORY of its own: expect the same Phase page; `a` gives FLOOR, `a` again gives HOME.
+     13. *Conditional (a ⚑ or ⏸ row on HOME, or a `⏎ answer` row on a STORY page):* click it.
+         A question opens `Answer the question`: type nothing, press Enter, expect the page you came from. A `⏎ answer` row, or a row you know is a question, must open this page.
+         Any other kind of wait opens a STORY page or FLOOR: press `a`, expect HOME. **Do not type an answer: it is sent to the task.**
+     14. From HOME (from a STORY page press `a` first) open a package STORY with an active worker under `Now`, and do the refresh watch below.
+     15. Press `q`. The pane closes.
+     16. In the chat box type `/teams-status`: the pane reopens on the page you left. Click the chat box and type `/teams-status` again: the pane closes and the chat answers
+         `pane closed` (a Korean setting words it in Korean). Write down the exact reply: an earlier `pane opened` on closing was never explained.
+
+     Retry rules:
+     - `Loading...` for a moment on STORY or `Log` is normal.
+     - If `a` (or `q`) does nothing after a click, click the input at the bottom of the pane once and press it again. Write it down. It is a failure only if that also does nothing.
+     - If Enter on the empty answer box does nothing, click into the box once and press Enter again. If it still does nothing, that step fails: write it down and close with
+       `/teams-status` in the chat box.
+     - A conditional step is skipped and noted only when its row is absent; that is not a failure. If the row is there, the expected page and the way back must both hold,
+       otherwise the check fails.
+     - Esc is not a step. If you press it, write down what happened; it does not decide the pass.
+     - If the chat shows the board text instead of `pane opened` but the pane is there, write it down; it does not decide the pass.
+     - If the task finishes during the check, the pane falls back to HOME. That is "task ended", not a failure: repeat with another task.
+
+     Refresh watch (on the STORY page; during it do not click, type or reopen anything in that session):
+     - Write down the time and these three values. Only these count:
+       (1) the step and activity on the worker's line under `Now` (for example `editing <file>`);
+       (2) the `Last` line under it; (3) `n` in the `Log n · last … ago` row.
+       Elapsed time, `last … ago`, a stalled worker's minutes and the spinner do not count. The `Now` section disappearing (the worker finished) does count.
+     - Read the same values from outside, in a terminal or a second session at the repo root, once at the start and then about every 30 s:
+
+           node teams/scripts/view.mjs --once --format story --task <full task id> --story <Pn>
+
+       The full task id is the task's folder name under `~/.harness/tasks` (its first 8 characters follow `E-` in the key). Outside this repo, run the installed plugin's copy of the script.
+       In the JSON: value 1 is the `workers` entry whose `id` is your STORY, fields `node` (step) and `doing_key` / `doing_vars` (activity); an `idle` entry, or none, means no `Now` section.
+       Value 2 is the last entry of `log` (`time`, `what_key`, `numbers`, `note`). Value 3 is the number of entries in `log`.
+     - The 90 s starts at the first outside reading in which one of the three values differs from your starting ones. A difference only in elapsed time or age does not start it.
+     - One verdict per watch, set by whichever happens first:
+       - **Pass:** a watched value changes in the pane with no input, before any outside reading showed a change, or within 90 s after the first one that did. Write roughly how long it took.
+       - **Fail (pane did not refresh):** 90 s after that first outside reading the pane still shows the starting values. Final: a later update does not undo it (write down when it appeared).
+         Then press `a`, click the same STORY again, and note whether the new value shows now.
+       - **Inconclusive (task did not progress):** 10 minutes with no change in the pane and none outside. Not a pass; start a new watch.
+         If the first outside change comes near the end of the 10 minutes, its 90 s still run to the end.
+     - The 90 s and the 10 minutes are defaults nobody has confirmed.
+
+     Pass = yes to all:
+     1. Did the pane open from `/teams-status`?
+     2. Did every applicable step open the page named, including each conditional step whose row was there?
+     3. Did every way back reach the page named (`a`, or empty Enter on the answer page, with the retry rules)?
+     4. Did the refresh watch end in **Pass**? (Inconclusive is not a pass.)
+     5. Did the pane close both by `q` and by the command?
+
+     Report as a dated line under this card: yes or no, plus the exact close reply, any skipped conditional step, and how long the refresh took.
+     A close reply of `pane opened` while the pane was open is its own finding.
+     On a failure or an inconclusive result also write: teams version, app version and OS, task or EPIC key and size, page and action, expected, seen, and the time.
+
+     Not covered by this check: two EPICs running at once, a real EPIC watched through Build, the accuracy of the cost estimate (the 1.32 uplift), and the bare ⏎ the app draws after the pane's key input.
+
+     ---- end of the desktop check; the card's history follows ----
    it again (5 cards 88–94, plan-integrate accepted) and stopped partial at shape:3 (see card 129). Now one
    size-S task per feature area, in order F1 → F5 → F3 → F4 → F2, each from its section of that PRD (kept
    at `tmp/card125/F<n>.md` until the card closes). F1 shipped `c8328deb` (E-7b9c49d9, gate 95; teams
