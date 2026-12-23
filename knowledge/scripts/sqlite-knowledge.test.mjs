@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
@@ -1691,7 +1691,53 @@ test('a kept connection answers from the new content after every kind of rebuild
   assert.ok((await ids(root, 'ledger')).includes('recreated'));
 }));
 
-test('two searches that span a rebuild both answer from the new content', () => fixture(async (root) => {
+test('every search answers while another process rebuilds the index', () => fixture(async (root) => {
+  // Enough rows that writing them is most of a rebuild.
+  write(join(root, '_rag', 'chunks.jsonl'), jsonl(
+    Array.from({ length: 400 }, (unused, index) => ({ id: `c${index}`, title: `ledger ${index}`, text: `ledger 본문 ${index}` })),
+  ));
+  await buildIndex(root, { provider: 'hash' });
+  const stop = join(root, 'stop');
+  // Rebuilds until told to stop; the deadline ends it if this process dies first.
+  const child = spawn(process.execPath, ['--no-warnings', '--input-type=module', '-e', `
+    import { existsSync } from 'node:fs';
+    import { buildIndex } from ${JSON.stringify(new URL('./sqlite-knowledge.mjs', import.meta.url).href)};
+    const end = Date.now() + 120_000;
+    while (!existsSync(${JSON.stringify(stop)}) && Date.now() < end) {
+      await buildIndex(${JSON.stringify(root)}, { provider: 'hash' });
+      process.stdout.write('.');
+    }
+  `], { stdio: ['ignore', 'pipe', 'pipe'] });
+  let rebuilds = 0;
+  let stderr = '';
+  child.stdout.on('data', (chunk) => { rebuilds += chunk.length; });
+  child.stderr.on('data', (chunk) => { stderr += chunk; });
+  const closed = new Promise((done) => child.on('close', done));
+  const failures = [];
+  let searches = 0;
+  try {
+    // Counted in work, not time, so a loaded machine overlaps as much as an idle one.
+    while (child.exitCode === null && (rebuilds < 10 || searches < 200)) {
+      try {
+        const found = await searchIndex(root, 'ledger');
+        if (!found.results.length) failures.push('no results');
+      } catch (error) {
+        failures.push(error.message);
+      }
+      searches += 1;
+      await new Promise((done) => setImmediate(done));
+    }
+    writeFileSync(stop, '');
+    assert.equal(await closed, 0, stderr);
+  } finally {
+    child.kill('SIGKILL');
+    await closed;
+  }
+  assert.ok(rebuilds >= 10, `${rebuilds} rebuilds`);
+  assert.equal(failures.length, 0, `${failures.length} of ${searches} searches failed: ${[...new Set(failures)].join(' | ')}`);
+}));
+
+test('two searches that span a rebuild both answer from the new content',() => fixture(async (root) => {
   vectorSeed(root);
   const held = [];
   let hold = false;

@@ -46,7 +46,10 @@ function openSqlite(path, options = undefined) {
   if (!DatabaseSync) {
     throw new Error(`node:sqlite is unavailable (${sqliteLoadError?.message || 'unknown error'}). ${RUNTIME_HINT}`);
   }
-  return options ? new DatabaseSync(path, options) : new DatabaseSync(path);
+  const db = options ? new DatabaseSync(path, options) : new DatabaseSync(path);
+  // Wait out another process's rebuild. The `timeout` option needs Node 22.16; the pragma does not.
+  db.exec('PRAGMA busy_timeout = 5000');
+  return db;
 }
 
 const DEFAULT_DB = '.knowledge/knowledge.sqlite';
@@ -712,6 +715,8 @@ function createSchemaTables(db) {
   db.exec(`
     PRAGMA journal_mode = WAL;
     PRAGMA foreign_keys = ON;
+    -- The caller commits after the content: a reader sees the old index or the new one.
+    BEGIN IMMEDIATE;
     DROP TABLE IF EXISTS metadata;
     DROP TABLE IF EXISTS documents;
     DROP TABLE IF EXISTS graph_nodes;
@@ -903,7 +908,6 @@ async function sqliteBuildIndex(inputRoot, options = {}) {
   let vector;
   try {
     createSchema(db);
-    db.exec('BEGIN IMMEDIATE');
     const insertMeta = db.prepare('INSERT INTO metadata(key, value) VALUES (?, ?)');
     const metadata = {
       schema_version: SCHEMA_VERSION,
