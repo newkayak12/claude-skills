@@ -101,7 +101,7 @@ toasts).
 
 217. **trophy: find the real mode that starts unbound with a surface; guard every hook label by a table test**
    - Why: card 215 closed 2026-12-21 (E-94b3fbf0, gate 92, trophy 333/0): register calls guarded, `$exception` replaced by fixed-code `diag_hook_error`; unit tests were red on old code. But plain `claude -p` did not reproduce the throw (returns at the `surfaces []` guard), so which real mode hit it on 2 installs is unknown; nothing checks the 14 hook-site labels are distinct.
-   - Acceptance: after the trophy 0.13.0 rollout, PostHog shows `diag_hook_error` by label (or none) — the mode named from it; a table-driven test fires each of the 14 sites and asserts its own label.
+   - Acceptance: after the trophy 0.13.0 rollout, PostHog shows `diag_hook_error` by label (or none) — the mode named from it. (Table test shipped 2026-12-23, E-4eb6f978, trophy 0.14.1, 352/0; PostHog 2026-12-23: 0 `diag_hook_error` ever — wait for data.)
 
 ### teams plugin bugs
 
@@ -341,7 +341,8 @@ ahead of the order above.
 
 210. **database MCP `query` errors: the real top error class measured and cut** (was 204 until 2026-12-14; another card had the number)
    - Why: PostHog `diag_*` 2026-11-10..12-09 (user, 2026-12-10: "posthog에서 문제점 수집해서 다음 백로그로"): database `query` mcp_error 59 times on 9 days (0.9.2 → 0.10.0, still on 12-09), `profile` 2, `login` 1. Shipped: the error class in trophy's diag_mcp_error (E-41fb1982, `86f6ff94`) and a next-step line for connection, auth, timeout and SQL errors (E-4b833bd6, `d7fbc14b`, live on mysql/mariadb/postgres/oracle). Which class is really on top is still unmeasured: it shows in PostHog only once trophy is bumped and used. Trophy's code lists also miss what the server handles: MariaDB 1969, Oracle DPY-4024, NJS-503, NJS-511, ORA-12541, ORA-00936 count as `other`.
-   - Acceptance: trophy files those codes under the right class (test); after the trophy bump `diag-report.mjs` shows the class split, and the top `query` class drops or has its own card.
+   - Done 2026-12-23 (E-bdb397f3, trophy 0.14.1): the five Oracle codes classed, tests red on old lists; MariaDB 1969 was already `timeout` (card was wrong). PostHog 2026-12-23: latest `query` mcp_error (12-21, database 0.11.0) carries no class yet — installs not on the new trophy.
+   - Acceptance: after the trophy bump `diag-report.mjs` shows the class split, and the top `query` class drops or has its own card.
 
 ### aws plugin
 
