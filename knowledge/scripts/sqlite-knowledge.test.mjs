@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { createServer } from 'node:http';
@@ -11,6 +14,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { vectorLibraryPath } from './knowledge-vector.mjs';
 import {
   buildIndex,
   embeddingPrompt,
@@ -1474,3 +1479,258 @@ test('e5 prompt family is selected for openai e5 models only', () => {
   assert.equal(embeddingPrompt('openai', 'text-embedding-3-small'), null);
   assert.equal(embeddingPrompt('hash', 'intfloat/multilingual-e5-base'), null);
 });
+
+// ---- sqlite-vector: the extension path and its JS fallback ----
+
+const LIBRARY = vectorLibraryPath();
+const noLibrary = LIBRARY && existsSync(LIBRARY) ? false : 'sqlite-vector library absent: set KNOWLEDGE_SQLITE_VECTOR to it';
+
+// [id, score, semantic_score] as the 29462a33 engine answered on vectorSeed(), hash
+// provider, lexical weight 0.3. Recorded from that engine, never from this one.
+const RECORDED = {
+  '결제 승인': [['payments', 0.01639344, 0.487786], ['shipping', 0.01111111, 0.005261], ['checkout', 0.0109375, 0]],
+  'shipping tracking status': [['shipping', 0.01639344, 0.568536], ['checkout', 0.01129032, 0.045436], ['payment-retry', 0.01111111, -0.003727]],
+};
+
+function vectorSeed(root) {
+  write(join(root, 'notes', 'payments.md'), '# Payments\n\n결제 승인은 PaymentService가 담당한다.\n');
+  write(join(root, 'notes', 'shipping.md'), '# Shipping\n\n배송 추적과 택배 상태를 설명한다.\n');
+  write(join(root, '_knowledge', 'catalog.jsonl'), jsonl([
+    { id: 'payments', path: 'notes/payments.md', title: 'Payment Authorization', summary: '결제 승인 처리' },
+    { id: 'shipping', path: 'notes/shipping.md', title: 'Shipping Tracking', summary: '배송 조회' },
+  ]));
+  write(join(root, '_rag', 'chunks.jsonl'), jsonl([
+    { id: 'payment-retry', note_id: 'payments', title: 'Payment retry policy', text: '결제 승인 실패는 세 번 재시도한 뒤 수동 검토 큐로 보낸다.' },
+  ]));
+  // `bare-node` has no body: it must never get a semantic score.
+  write(join(root, '_graph', 'nodes.jsonl'), jsonl([{ id: 'checkout', canonical_name: 'CheckoutService' }, { id: 'bare-node' }]));
+}
+
+function addNote(root, id, title) {
+  write(join(root, '_rag', 'chunks.jsonl'), jsonl([{ id, title, text: `${title} 본문` }]));
+}
+
+async function withLibrary(value, run) {
+  const before = process.env.KNOWLEDGE_SQLITE_VECTOR;
+  const set = (next) => {
+    if (next === undefined) delete process.env.KNOWLEDGE_SQLITE_VECTOR;
+    else process.env.KNOWLEDGE_SQLITE_VECTOR = next;
+  };
+  set(value);
+  try {
+    return await run();
+  } finally {
+    set(before);
+  }
+}
+
+const brief = (found) => found.results.map((item) => [item.id, item.score, item.semantic_score]);
+
+async function assertRecorded(root, options, path) {
+  for (const [query, expected] of Object.entries(RECORDED)) {
+    const found = await searchIndex(root, query, { lexicalWeight: 0.3, ...options });
+    assert.deepEqual(brief(found), expected, query);
+    assert.equal(found.vector_path, path);
+  }
+}
+
+for (const [name, library, state] of [
+  ['switched off', () => 'off', /is off/],
+  ['a missing path', (dir) => join(dir, 'missing', 'vector.so'), /not installed/],
+  ['a file that is not a library', (dir) => join(dir, 'junk.so'), /failed to load/],
+]) {
+  test(`with the extension ${name}, build and search answer through JS as before`, () => fixture(async (root) => {
+    vectorSeed(root);
+    write(join(root, 'junk.so'), 'not a library');
+    await withLibrary(library(root), async () => {
+      const built = await buildIndex(root, { provider: 'hash' });
+      assert.equal(built.vector.state, 'js');
+      assert.match(built.vector.reason, state);
+      assert.deepEqual(indexStatus(root).vector, built.vector);
+      await assertRecorded(root, {}, 'js');
+      const found = await searchIndex(root, '결제 승인');
+      assert.equal(typeof found.vector_error, name.startsWith('a file') ? 'string' : 'undefined');
+      assert.ok(!('vector' in found));
+      await assert.rejects(searchIndex(root, '결제 승인', { vectorPath: 'vec0' }), (error) => /sqlite-vector/.test(error.message) && state.test(error.message));
+      if (name === 'a missing path') {
+        assert.ok(built.vector.install.includes(fileURLToPath(new URL('./knowledge-vector.mjs', import.meta.url))));
+        assert.match(built.vector.install, /knowledge-vector\.mjs" install/);
+      } else {
+        assert.equal(built.vector.install, null);
+      }
+    });
+  }));
+}
+
+test('the extension answers as recorded and equals JS at every limit, filter and grouping', { skip: noLibrary }, () => fixture(async (root) => {
+  vectorSeed(root);
+  const built = await buildIndex(root, { provider: 'hash' });
+  assert.deepEqual(built.vector, { state: 'sqlite-vector', reason: null, install: null });
+  assert.deepEqual(indexStatus(root).vector, built.vector);
+  await assertRecorded(root, { vectorPath: 'vec0' }, 'sqlite-vector');
+  await assertRecorded(root, {}, 'sqlite-vector');
+  await assertRecorded(root, { vectorPath: 'js' }, 'js');
+  for (const limit of [5, 8, 50]) {
+    for (const extra of [{}, { kind: 'note' }, { group: 'none' }]) {
+      for (const query of Object.keys(RECORDED)) {
+        const options = { limit, lexicalWeight: 0.3, ...extra };
+        const { vector_path: fast, ...left } = await searchIndex(root, query, { ...options, vectorPath: 'vec0' });
+        const { vector_path: slow, ...right } = await searchIndex(root, query, { ...options, vectorPath: 'js' });
+        assert.deepEqual([fast, slow], ['sqlite-vector', 'js']);
+        assert.deepEqual(left, right);
+      }
+    }
+  }
+  const all = await searchIndex(root, 'bare-node', { vectorPath: 'vec0', limit: 50 });
+  assert.equal(all.results.find((item) => item.id === 'bare-node').semantic_score, null);
+  assert.ok(all.results.filter((item) => item.id !== 'bare-node').every((item) => item.semantic_score !== null));
+}));
+
+test('only documents holds float vectors; the added vector data is int8', { skip: noLibrary }, () => fixture(async (root) => {
+  vectorSeed(root);
+  const built = await buildIndex(root, { provider: 'hash' });
+  const db = new DatabaseSync(built.database, { readOnly: true });
+  const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE '%vector%'").all().map((row) => row.name);
+  assert.deepEqual(tables.sort(), ['_sqliteai_vector', 'vector0_documents_embedding']);
+  const bytes = db.prepare('SELECT * FROM vector0_documents_embedding').all()
+    .flatMap((row) => Object.values(row)).reduce((sum, value) => sum + (value?.byteLength ?? 0), 0);
+  db.close();
+  assert.ok(bytes > 0 && bytes < built.documents * (384 + 16), `${bytes} bytes`);
+
+  // A rebuild without the extension leaves none of it behind.
+  await withLibrary('off', () => buildIndex(root, { provider: 'hash' }));
+  const after = new DatabaseSync(built.database, { readOnly: true });
+  assert.deepEqual(after.prepare("SELECT name FROM sqlite_master WHERE name LIKE '%vector%'").all(), []);
+  after.close();
+}));
+
+test('an index built with the extension answers without it, and the reverse', { skip: noLibrary }, () => fixture(async (root) => {
+  vectorSeed(root);
+  await buildIndex(root, { provider: 'hash' });
+  await withLibrary('off', () => assertRecorded(root, {}, 'js'));
+  await withLibrary('off', () => buildIndex(root, { provider: 'hash' }));
+  await assertRecorded(root, {}, 'js');
+  const found = await searchIndex(root, '결제 승인');
+  assert.ok(!('vector_error' in found));
+  assert.match(indexStatus(root).vector.reason, /run index again/);
+  await assert.rejects(searchIndex(root, '결제 승인', { vectorPath: 'vec0' }), /sqlite-vector.*run index again/);
+}));
+
+test('an index laid out as the 29462a33 engine made it still answers through JS', () => fixture(async (root) => {
+  vectorSeed(root);
+  // A build without the extension stands in for that engine: the tables and metadata
+  // keys below were read from an index it wrote.
+  const { database } = await withLibrary('off', () => buildIndex(root, { provider: 'hash' }));
+  const db = new DatabaseSync(database, { readOnly: true });
+  const names = (sql) => db.prepare(sql).all().map((row) => row.name);
+  assert.deepEqual(names("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT GLOB 'documents_*' ORDER BY name"),
+    ['document_relations', 'documents', 'graph_edges', 'graph_nodes', 'metadata']);
+  assert.deepEqual(names('SELECT key AS name FROM metadata ORDER BY key'), [
+    'embedding_context_chars', 'embedding_dimensions', 'embedding_model', 'embedding_prompt', 'embedding_provider',
+    'indexed_at', 'knowledge_root', 'schema_version', 'source_fingerprint',
+  ]);
+  db.close();
+  await assertRecorded(root, {}, 'js');
+}));
+
+test('a quantize failure still leaves a searchable index',{ skip: noLibrary }, () => fixture(async (root) => {
+  vectorSeed(root);
+  // Vectors of two sizes: the extension cannot quantize them, JS skips the odd ones.
+  const server = createServer((request, response) => {
+    let body = '';
+    request.on('data', (chunk) => { body += chunk; });
+    request.on('end', () => response.end(JSON.stringify({
+      embeddings: JSON.parse(body).input.map((text) => (text.includes('Shipping') ? [1, 0, 0] : [1, 0, 0, 0])),
+    })));
+  });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  const ollamaUrl = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const built = await buildIndex(root, { provider: 'ollama', ollamaUrl });
+    assert.equal(built.vector.state, 'js');
+    assert.match(built.vector.reason, /quantize failed/);
+    const found = await searchIndex(root, 'Payment', { ollamaUrl });
+    assert.equal(found.vector_path, 'js');
+    assert.equal(found.results[0].note_id, 'payments');
+  } finally {
+    server.close();
+  }
+}));
+
+const usual = noLibrary ? 'js' : 'sqlite-vector';
+const ids = async (root, query, options) => {
+  const found = await searchIndex(root, query, { limit: 50, ...options });
+  assert.equal(found.vector_path, usual);
+  assert.ok(!('vector_error' in found), found.vector_error);
+  return found.results.filter((item) => item.semantic_score !== null).map((item) => item.id);
+};
+
+test('a kept connection answers from the new content after every kind of rebuild', () => fixture(async (root) => {
+  vectorSeed(root);
+  const { database } = await buildIndex(root, { provider: 'hash' });
+  assert.ok((await ids(root, 'ledger')).includes('payment-retry'));
+
+  addNote(root, 'same-process', 'ledger one');
+  await buildIndex(root, { provider: 'hash' });
+  assert.ok(!existsSync(`${database}-wal`) || statSync(`${database}-wal`).size === 0);
+  assert.ok((await ids(root, 'ledger')).includes('same-process'));
+
+  addNote(root, 'child-process', 'ledger two');
+  execFileSync(process.execPath, ['--no-warnings', fileURLToPath(new URL('./sqlite-knowledge.mjs', import.meta.url)), 'index', '--root', root, '--provider', 'hash']);
+  const after = await ids(root, 'ledger');
+  assert.ok(after.includes('child-process') && !after.includes('same-process'));
+
+  addNote(root, 'other-dimension', 'ledger three');
+  await buildIndex(root, { provider: 'hash', dimensions: 128 });
+  assert.ok((await ids(root, 'ledger')).includes('other-dimension'));
+
+  for (const suffix of ['', '-wal', '-shm']) rmSync(`${database}${suffix}`, { force: true });
+  await assert.rejects(searchIndex(root, 'ledger'), /not found/);
+  addNote(root, 'recreated', 'ledger four');
+  await buildIndex(root, { provider: 'hash' });
+  assert.ok((await ids(root, 'ledger')).includes('recreated'));
+}));
+
+test('two searches that span a rebuild both answer from the new content', () => fixture(async (root) => {
+  vectorSeed(root);
+  const held = [];
+  let hold = false;
+  const server = createServer((request, response) => {
+    let body = '';
+    request.on('data', (chunk) => { body += chunk; });
+    request.on('end', () => {
+      const answer = () => response.end(JSON.stringify({ embeddings: JSON.parse(body).input.map(() => [1, 0, 0, 0]) }));
+      if (hold && body.includes('task: search result')) held.push(answer);
+      else answer();
+    });
+  });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  const ollamaUrl = `http://127.0.0.1:${server.address().port}`;
+  try {
+    await buildIndex(root, { provider: 'ollama', ollamaUrl });
+    await ids(root, 'ledger', { ollamaUrl });
+    hold = true;
+    const searches = [ids(root, 'ledger', { ollamaUrl }), ids(root, 'ledger', { ollamaUrl })];
+    while (held.length < 2) await new Promise((done) => setTimeout(done, 5));
+    addNote(root, 'mid-search', 'ledger');
+    await buildIndex(root, { provider: 'hash' });
+    held.forEach((answer) => answer());
+    for (const found of await Promise.all(searches)) assert.ok(found.includes('mid-search'));
+  } finally {
+    server.close();
+  }
+}));
+
+test('a reader that opens before quantizing ends does not stay on JS', { skip: noLibrary }, () => fixture(async (root) => {
+  vectorSeed(root);
+  const { database } = await buildIndex(root, { provider: 'hash' });
+  const other = new DatabaseSync(database);
+  const keys = other.prepare("SELECT key, value FROM metadata WHERE key LIKE 'vector%'").all();
+  assert.equal(keys.length, 2);
+  // The state between the content commit and the end of quantizing: no vector keys yet.
+  other.exec("DELETE FROM metadata WHERE key LIKE 'vector%'");
+  assert.equal((await searchIndex(root, '결제 승인')).vector_path, 'js');
+  for (const { key, value } of keys) other.prepare('INSERT INTO metadata(key, value) VALUES (?, ?)').run(key, value);
+  other.close();
+  assert.equal((await searchIndex(root, '결제 승인')).vector_path, 'sqlite-vector');
+}));

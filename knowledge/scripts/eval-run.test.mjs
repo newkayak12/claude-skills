@@ -338,7 +338,7 @@ test('the runner rejects anything outside its fixed command line', () => scratch
 test('a run writes the fixed keys, leaves the fixture alone and cleans up', () => scratch(async (directory) => {
   const before = tree(VAULT);
   const temporary = mkdtempSync(join(directory, 'tmp-'));
-  const result = await outputOf(hashArgs(join(directory, 'run.json')), { TMPDIR: temporary });
+  const result = await outputOf([...hashArgs(join(directory, 'run.json')), '--vector-path', 'js'], { TMPDIR: temporary });
 
   assert.deepEqual(tree(VAULT), before);
   assert.deepEqual(readdirSync(temporary), []);
@@ -364,6 +364,14 @@ test('a run writes the fixed keys, leaves the fixture alone and cleans up', () =
   }
   assert.ok(!JSON.stringify(result).includes(VAULT));
   assert.ok(!JSON.stringify(result).includes(temporary));
+}));
+
+test('--vector-path vec0 without the library fails with the reason and writes no file', () => scratch(async (directory) => {
+  const out = join(directory, 'run.json');
+  const { code, stderr } = await start([...hashArgs(out), '--vector-path', 'vec0'], { KNOWLEDGE_SQLITE_VECTOR: 'off' });
+  assert.notEqual(code, 0);
+  assert.match(stderr, /sqlite-vector is off/);
+  assert.ok(!existsSync(out));
 }));
 
 test('--split reaches evalQuestions and decides whether a baseline compares', () => scratch(async (directory) => {

@@ -16,8 +16,6 @@ import { fileURLToPath } from 'node:url';
 import { backendFor, registerBackend, sizeAdvice } from './knowledge-backend.mjs';
 import { CAPTURE_TOOL, KOREAN_PARTICLES, REPLACE_TOOL, captureNote, replaceNote } from './knowledge-capture.mjs';
 import { loadEmbedConfig } from './knowledge-config.mjs';
-import { listSources, pageText, readSource, readStoreFile } from './knowledge-files.mjs';
-import { countSql, countsOf, migrateSql, migrateTarget, readSqliteStore, runPsql } from './knowledge-migrate.mjs';
 import {
   ARTIFACT_PATHS,
   INDEXED_ARTIFACT_KINDS,
@@ -26,6 +24,7 @@ import {
   inside,
   readStoreConfig,
 } from './knowledge-paths.mjs';
+import { loadVector, vectorLibraryPath } from './knowledge-vector.mjs';
 
 let DatabaseSync = null;
 let sqliteLoadError = null;
@@ -34,6 +33,11 @@ try {
 } catch (error) {
   sqliteLoadError = error;
 }
+
+// A one-shot search never migrates. Everyone else loads the module up front, so
+// migrateToPgvector stays synchronous.
+const searchCommand = process.argv[2] === 'search' && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const migrate = searchCommand ? null : await import('./knowledge-migrate.mjs');
 
 const RUNTIME_HINT = 'Requires Node 24+, or Node 22.5-23 with --experimental-sqlite and an FTS5-enabled SQLite build. '
   + 'The bundled Docker image (knowledge/compose.yaml) provides a working runtime.';
@@ -599,6 +603,100 @@ function cosine(left, right) {
   return dot / Math.sqrt(leftNorm * rightNorm);
 }
 
+// sqlite-vector: an int8 copy of documents.embedding, made by the extension, orders
+// every row and the best are rescored with the float cosine. Without it, or without
+// the metadata a build writes last, the JS cosine answers.
+const RESCORE_DEPTH = 400;
+const NOT_BUILT = 'index built without sqlite-vector: run index again';
+const INSTALLER = fileURLToPath(new URL('./knowledge-vector.mjs', import.meta.url));
+
+function initVector(db, dimensions) {
+  db.prepare("SELECT vector_init('documents', 'embedding', ?)")
+    .get(`dimension=${dimensions},type=FLOAT32,distance=COSINE`);
+}
+
+// Whether the library loads at all, asked of a database that holds nothing.
+function probeVector() {
+  const db = openSqlite(':memory:', { allowExtension: true });
+  try {
+    return loadVector(db);
+  } finally {
+    db.close();
+  }
+}
+
+// What index and status say about the extension, and how to get it.
+function vectorSummary(loaded, built) {
+  const path = vectorLibraryPath();
+  let reason = built ? null : NOT_BUILT;
+  let install = null;
+  if (loaded.reason === 'off') {
+    reason = 'sqlite-vector is off (KNOWLEDGE_SQLITE_VECTOR=off)';
+  } else if (loaded.reason === 'not-installed') {
+    reason = `sqlite-vector is not installed: no file at ${path}`;
+    const where = process.env.KNOWLEDGE_SQLITE_VECTOR ? ` "${dirname(path)}"` : '';
+    install = `node "${INSTALLER}" install${where}`;
+  } else if (!loaded.loaded) {
+    reason = `sqlite-vector failed to load: ${loaded.error}`;
+  }
+  return { state: reason ? 'js' : 'sqlite-vector', reason, install };
+}
+
+// Runs after the content is committed: a failure leaves the index to the JS path.
+function quantizeIndex(db, dimensions, bodyless) {
+  const loaded = loadVector(db);
+  if (!loaded.loaded) return vectorSummary(loaded, false);
+  try {
+    initVector(db, dimensions);
+    db.prepare("SELECT vector_quantize('documents', 'embedding', 'qtype=INT8')").get();
+    db.prepare("INSERT INTO metadata(key, value) VALUES ('vector_index', 'int8'), ('vector_bodyless', ?)")
+      .run(JSON.stringify(bodyless));
+    return vectorSummary(loaded, true);
+  } catch (error) {
+    return { state: 'js', reason: `sqlite-vector quantize failed: ${error.message}`, install: null };
+  }
+}
+
+// Extension state of one search connection: init and preload happen once.
+function openVector(db, metadata) {
+  const built = metadata.vector_index === 'int8';
+  const loaded = built ? loadVector(db) : probeVector();
+  if (!loaded.loaded || !built) {
+    return { ready: false, reason: vectorSummary(loaded, built).reason, error: loaded.error };
+  }
+  try {
+    initVector(db, metadata.embedding_dimensions);
+    db.prepare("SELECT vector_quantize_preload('documents', 'embedding')").get();
+    return { ready: true, bodyless: new Set(JSON.parse(metadata.vector_bodyless)) };
+  } catch (error) {
+    return { ready: false, reason: `sqlite-vector failed: ${error.message}`, error: error.message };
+  }
+}
+
+// Order past RESCORE_DEPTH is the int8 order, so it is approximate on larger vaults.
+function vectorScores(db, queryVector, rowsById, bodyless) {
+  const best = (left, right) => (right.score - left.score) || (left.rowid - right.rowid);
+  const scored = db.prepare("SELECT id AS rowid, distance FROM vector_quantize_scan('documents', 'embedding', ?)")
+    .all(vectorBuffer(queryVector))
+    .filter((row) => rowsById.has(row.rowid) && !bodyless.has(row.rowid))
+    .map((row) => ({ rowid: row.rowid, score: 1 - row.distance }))
+    .sort(best);
+  const head = scored.slice(0, RESCORE_DEPTH).map((item) => item.rowid);
+  const exact = db.prepare(`SELECT rowid, embedding FROM documents WHERE rowid IN (${head.map(() => '?').join(', ')})`)
+    .all(...head)
+    .map((row) => ({ rowid: row.rowid, score: cosine(queryVector, bufferVector(row.embedding)) }))
+    .sort(best);
+  return [...exact, ...scored.slice(RESCORE_DEPTH)];
+}
+
+function jsScores(db, queryVector, filter) {
+  return db.prepare(`SELECT rowid, text, embedding FROM documents d WHERE 1 = 1${filter.sql}`).all(...filter.params)
+    .filter((row) => String(row.text || '').trim())
+    .map((row) => ({ rowid: Number(row.rowid), score: cosine(queryVector, bufferVector(row.embedding)) }))
+    .filter((item) => item.score !== null)
+    .sort((left, right) => right.score - left.score);
+}
+
 function createSchema(db) {
   try {
     createSchemaTables(db);
@@ -621,6 +719,8 @@ function createSchemaTables(db) {
     DROP TABLE IF EXISTS documents_fts;
     DROP TABLE IF EXISTS documents_trgm;
     DROP TABLE IF EXISTS document_relations;
+    DROP TABLE IF EXISTS vector0_documents_embedding;
+    DROP TABLE IF EXISTS _sqliteai_vector;
 
     CREATE TABLE metadata (
       key TEXT PRIMARY KEY,
@@ -798,7 +898,9 @@ async function sqliteBuildIndex(inputRoot, options = {}) {
   const embeddingsReused = windows.length - pending.length;
 
   mkdirSync(dirname(dbPath), { recursive: true });
-  const db = openSqlite(dbPath);
+  const db = openSqlite(dbPath, { allowExtension: true });
+  const bodyless = [];
+  let vector;
   try {
     createSchema(db);
     db.exec('BEGIN IMMEDIATE');
@@ -845,6 +947,7 @@ async function sqliteBuildIndex(inputRoot, options = {}) {
         textHashes[index],
         vectorBuffer(embeddings[index]),
       );
+      if (!document.text) bodyless.push(Number(result.lastInsertRowid));
       insertFts.run(result.lastInsertRowid, document.title || '', document.terms, document.body);
       insertTrgm.run(result.lastInsertRowid, document.title || '', document.terms, document.body);
       for (const participant of document.relation?.participants || []) {
@@ -893,6 +996,9 @@ async function sqliteBuildIndex(inputRoot, options = {}) {
       );
     });
     db.exec('COMMIT');
+    vector = quantizeIndex(db, embeddings[0]?.length || dimensions, bodyless);
+    // A search connection held open elsewhere would otherwise leave the whole rebuild in the WAL.
+    db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
   } catch (error) {
     try { db.exec('ROLLBACK'); } catch {}
     throw error;
@@ -922,6 +1028,7 @@ async function sqliteBuildIndex(inputRoot, options = {}) {
       ? 'hash is a dependency-free lexical feature baseline, not a semantic embedding. Search ranks full-text matches first; use --provider ollama for semantic retrieval.'
       : null,
     source_fingerprint: data.fingerprint,
+    vector,
   };
 }
 
@@ -929,19 +1036,63 @@ function readMetadata(db) {
   return Object.fromEntries(db.prepare('SELECT key, value FROM metadata').all().map((row) => [row.key, row.value]));
 }
 
-function openIndex(inputRoot, dbPath = null) {
+function openIndex(inputRoot, dbPath = null, extra = {}) {
   const root = findKnowledgeRoot(inputRoot);
   const database = resolveDbPath(root, dbPath);
   if (!existsSync(database)) {
     throw new Error(`SQLite knowledge index not found: ${database}. Run knowledge_index first.`);
   }
-  const db = openSqlite(database, { readOnly: true });
+  const db = openSqlite(database, { readOnly: true, ...extra });
   const version = readMetadata(db).schema_version;
   if (version !== SCHEMA_VERSION) {
     db.close();
     throw new Error(`SQLite knowledge index at ${database} uses schema ${version || 'unknown'}, but this build requires ${SCHEMA_VERSION}. Run knowledge_index to rebuild.`);
   }
   return { root, database, db };
+}
+
+// One search connection per database and process, so the extension is set up once.
+const heldIndexes = new Map();
+
+// Changes when another connection, in any process, commits.
+function dataVersion(db) {
+  return db.prepare('PRAGMA data_version').get().data_version;
+}
+
+function heldIndex(inputRoot, dbPath = null) {
+  const root = findKnowledgeRoot(inputRoot);
+  const database = resolveDbPath(root, dbPath);
+  const file = statSync(database, { throwIfNoEntry: false });
+  const stamp = `${file?.dev}:${file?.ino}:${file?.birthtimeMs}:${vectorLibraryPath()}`;
+  let entry = heldIndexes.get(database);
+  if (entry && (entry.stamp !== stamp || dataVersion(entry.db) !== entry.version)) {
+    entry.db.close();
+    heldIndexes.delete(database);
+    entry = undefined;
+  }
+  if (!entry) {
+    const { db } = openIndex(root, database, { allowExtension: true });
+    const version = dataVersion(db);
+    entry = { db, stamp, version, metadata: readMetadata(db), vector: null };
+    heldIndexes.set(database, entry);
+  }
+  return { root, database, entry };
+}
+
+// A read transaction whose snapshot is the one the held connection was set up on.
+function beginRead(inputRoot, dbPath) {
+  for (;;) {
+    const { entry } = heldIndex(inputRoot, dbPath);
+    entry.db.exec('BEGIN');
+    if (dataVersion(entry.db) === entry.version) return entry;
+    entry.db.exec('COMMIT');
+  }
+}
+
+// What a query vector depends on: an index rebuilt under another model needs another one.
+function embeddingKey(metadata) {
+  return ['embedding_provider', 'embedding_model', 'embedding_dimensions', 'embedding_prompt']
+    .map((key) => metadata[key]).join('\u0000');
 }
 
 // Korean attaches particles to the noun, and the commonest nouns — 재고, 출고,
@@ -1318,18 +1469,24 @@ function retrievalMode(lexicalReturned, total) {
 async function sqliteSearch(inputRoot, query, options = {}) {
   if (!String(query || '').trim()) throw new Error('query is required');
   const limit = Math.min(50, Math.max(1, Number(options.limit) || 8));
-  const { root, database, db } = openIndex(inputRoot, options.db);
-  try {
-    const metadata = readMetadata(db);
-    let weights = fusionWeights(metadata.embedding_provider, options.lexicalWeight ?? null);
+  const vectorPath = options.vectorPath || 'auto';
+  const { root, database, entry: before } = heldIndex(inputRoot, options.db);
+  let { metadata } = before;
+  let weights;
+  let queryVector;
+  let embeddingError;
+  let index;
+  // The index may be rebuilt while the query is embedded; a new model embeds again.
+  for (;;) {
+    weights = fusionWeights(metadata.embedding_provider, options.lexicalWeight ?? null);
     // A weight sweep re-scores the same questions several times over. The query
     // vector does not depend on the fusion weights, and with a real provider it
     // is the one part of a search that costs an HTTP round trip, so the caller
     // may hand in a cache to pay for it once.
     const cache = options.embeddingCache instanceof Map ? options.embeddingCache : null;
     const cacheKey = `${metadata.embedding_model}\u0000${query}`;
-    let queryVector = cache?.get(cacheKey);
-    let embeddingError = null;
+    queryVector = cache?.get(cacheKey);
+    embeddingError = null;
     if (!queryVector) {
       const embed = metadata.embedding_provider === 'openai' ? loadEmbedConfig(root, options) : null;
       try {
@@ -1345,19 +1502,41 @@ async function sqliteSearch(inputRoot, query, options = {}) {
         weights = { semantic: 0, lexical: 1 };
       }
     }
+    index = beginRead(inputRoot, options.db);
+    if (embeddingKey(index.metadata) === embeddingKey(metadata)) break;
+    index.db.exec('COMMIT');
+    metadata = index.metadata;
+  }
+  let { db } = index;
+  let reading = true;
+  try {
+    const vector = vectorPath === 'js' ? null : (index.vector ??= openVector(db, index.metadata));
+    if (vectorPath === 'vec0' && !vector.ready) {
+      throw new Error(`vector path vec0 needs sqlite-vector: ${vector.reason}`);
+    }
+    let vectorError = vector?.error;
     const filter = documentFilter(options);
-    const allRows = db.prepare(`SELECT * FROM documents d WHERE 1 = 1${filter.sql}`).all(...filter.params);
+    // Ranking needs only the ids; a reranker reads the text too, and rows read now
+    // cannot change under it.
+    const columns = options.rerankerUrl ? '*' : 'rowid, kind, document_id, note_id';
+    const allRows = db.prepare(`SELECT ${columns} FROM documents d WHERE 1 = 1${filter.sql}`).all(...filter.params);
     const rowsById = new Map(allRows.map((row) => [Number(row.rowid), row]));
 
     // Documents with no indexed body cannot be matched on meaning; scoring them
     // semantically lets short metadata-only records crowd out real notes.
+    let scored = null;
+    if (vector?.ready && queryVector) {
+      try {
+        scored = vectorScores(db, queryVector, rowsById, vector.bodyless);
+      } catch (error) {
+        if (vectorPath === 'vec0') throw new Error(`sqlite-vector scan failed: ${error.message}`);
+        vectorError = error.message;
+      }
+    }
+    const usedVector = Boolean(vector?.ready) && !vectorError;
+    scored ??= queryVector ? jsScores(db, queryVector, filter) : [];
     const semanticRanks = new Map();
-    allRows
-      .filter((row) => queryVector && String(row.text || '').trim())
-      .map((row) => ({ row, score: cosine(queryVector, bufferVector(row.embedding)) }))
-      .filter((item) => item.score !== null)
-      .sort((left, right) => right.score - left.score)
-      .forEach((item, rank) => semanticRanks.set(Number(item.row.rowid), { rank, score: item.score }));
+    scored.forEach((item, rank) => semanticRanks.set(item.rowid, { rank, score: item.score }));
 
     // Word matching is exact, so inflected forms ("재시도한" vs "재시도") miss it.
     // The trigram index recovers those substring hits before fusion.
@@ -1416,6 +1595,9 @@ async function sqliteSearch(inputRoot, query, options = {}) {
         grouped.length,
       );
       const shortlist = grouped.slice(0, depth);
+      // The held connection is shared, so no transaction stays open across the request.
+      db.exec('COMMIT');
+      reading = false;
       try {
         reranked = [...await rerankCandidates(query, shortlist, options), ...grouped.slice(depth)];
         rerankState = { applied: true, error: null, depth };
@@ -1425,6 +1607,8 @@ async function sqliteSearch(inputRoot, query, options = {}) {
         // so the failure is reported rather than swallowed.
         rerankState = { applied: false, error: error.message, depth };
       }
+      // A rebuild during the request may have replaced the connection.
+      db = heldIndex(inputRoot, options.db).entry.db;
     }
 
     // Participants are nominated off the fused order — a contrast note usually
@@ -1457,10 +1641,13 @@ async function sqliteSearch(inputRoot, query, options = {}) {
       : reranked.slice(0, limit);
 
     const lexicalReturned = results.filter((item) => item.lexicalRank !== undefined).length;
+    const fullRow = db.prepare('SELECT * FROM documents WHERE rowid = ?');
     return {
       query,
       root,
       database,
+      vector_path: usedVector ? 'sqlite-vector' : 'js',
+      ...(vectorError ? { vector_error: vectorError } : {}),
       retrieval: retrievalMode(lexicalReturned, results.length),
       lexical_candidates: lexicalRanks.size,
       lexical_word_matches: wordRanks.size,
@@ -1485,26 +1672,31 @@ async function sqliteSearch(inputRoot, query, options = {}) {
       rerank_model: rerankState.applied ? (options.rerankerModel || null) : null,
       rerank_depth: rerankState.depth || null,
       rerank_error: rerankState.error,
-      results: results.map(({ row, semantic: semanticScore, lexicalRank, promotion, score, rerank_score: rerankScore }) => ({
-        kind: row.kind,
-        id: row.document_id,
-        note_id: row.note_id,
-        title: row.title,
-        section: row.section,
-        path: row.path,
-        source_ref: row.source_ref,
-        domain: row.domain,
-        score: Number(score.toFixed(8)),
-        semantic_score: semanticScore === null ? null : Number(semanticScore.toFixed(6)),
-        rerank_score: rerankScore === undefined ? null : Number(rerankScore.toFixed(6)),
-        lexical_match: lexicalRank !== undefined,
-        relation_promoted: promotion ? promotion.matched : 0,
-        relation_promotion: promotion ? promotion.direction : null,
-        text: snippet(row.text, query),
-      })),
+      results: results.map(({ rowid, row: ranking, semantic, lexicalRank, promotion, score, rerank_score: rerankScore }) => {
+        const row = options.rerankerUrl ? ranking : fullRow.get(rowid);
+        // Past the rescored depth the ranking score is int8; report the float one.
+        const semanticScore = semantic === null ? null : cosine(queryVector, bufferVector(row.embedding));
+        return {
+          kind: row.kind,
+          id: row.document_id,
+          note_id: row.note_id,
+          title: row.title,
+          section: row.section,
+          path: row.path,
+          source_ref: row.source_ref,
+          domain: row.domain,
+          score: Number(score.toFixed(8)),
+          semantic_score: semanticScore === null ? null : Number(semanticScore.toFixed(6)),
+          rerank_score: rerankScore === undefined ? null : Number(rerankScore.toFixed(6)),
+          lexical_match: lexicalRank !== undefined,
+          relation_promoted: promotion ? promotion.matched : 0,
+          relation_promotion: promotion ? promotion.direction : null,
+          text: snippet(row.text, query),
+        };
+      }),
     };
   } finally {
-    db.close();
+    if (reading) db.exec('COMMIT');
   }
 }
 
@@ -1955,12 +2147,14 @@ function listDocuments(inputRoot, options = {}) {
 function sqliteStatus(inputRoot, options = {}) {
   const root = findKnowledgeRoot(inputRoot);
   const database = resolveDbPath(root, options.db);
+  const vectorStatus = (built) => vectorSummary(probeVector(), built);
   if (!existsSync(database)) {
-    return { root, database, exists: false, stale: hasArtifacts(root), backend: 'sqlite' };
+    return { root, database, exists: false, stale: hasArtifacts(root), backend: 'sqlite', vector: vectorStatus(false) };
   }
   const db = openSqlite(database, { readOnly: true });
   try {
-    const metadata = readMetadata(db);
+    // The bodyless rowids are the engine's own bookkeeping, one number per node.
+    const { vector_bodyless: _bodyless, ...metadata } = readMetadata(db);
     const counts = Object.fromEntries(
       db.prepare('SELECT kind, count(*) AS count FROM documents GROUP BY kind').all()
         .map((row) => [row.kind, Number(row.count)]),
@@ -1989,6 +2183,7 @@ function sqliteStatus(inputRoot, options = {}) {
       },
       bytes: statSync(database).size,
       backend: 'sqlite',
+      vector: vectorStatus(metadata.vector_index === 'int8'),
       size: sizeAdvice(
         Object.values(counts).reduce((sum, count) => sum + count, 0),
         [database, `${database}-wal`].filter(existsSync).reduce((sum, path) => sum + statSync(path).size, 0),
@@ -2008,6 +2203,7 @@ function migrateToPgvector(inputRoot, options = {}) {
   const root = findKnowledgeRoot(inputRoot);
   const database = resolveDbPath(root, options.db);
   if (!existsSync(database)) throw new Error(`SQLite knowledge index not found: ${database}. Run index first.`);
+  const { countSql, countsOf, migrateSql, migrateTarget, readSqliteStore, runPsql } = migrate;
   const target = migrateTarget(root, options);
   const db = openSqlite(database, { readOnly: true });
   let store;
@@ -2205,9 +2401,10 @@ async function callMcpTool(root, dbPath, name, args = {}) {
     const hasId = args.id !== undefined;
     const hasFile = args.file !== undefined;
     if (hasId === hasFile) throw new Error('knowledge_get needs exactly one of id or file');
-    if (hasFile) return readStoreFile(findKnowledgeRoot(root), args.file, args);
+    if (hasFile) return (await import('./knowledge-files.mjs')).readStoreFile(findKnowledgeRoot(root), args.file, args);
     const found = getDocument(root, args.id, { ...args, db: dbPath });
     if (args.offset === undefined && args.max_chars === undefined) return found;
+    const { pageText } = await import('./knowledge-files.mjs');
     return {
       ...found,
       results: found.results.map((item) => {
@@ -2216,8 +2413,8 @@ async function callMcpTool(root, dbPath, name, args = {}) {
       }),
     };
   }
-  if (name === 'knowledge_source_list') return listSources(findKnowledgeRoot(root), args);
-  if (name === 'knowledge_source') return readSource(findKnowledgeRoot(root), args.path, args);
+  if (name === 'knowledge_source_list') return (await import('./knowledge-files.mjs')).listSources(findKnowledgeRoot(root), args);
+  if (name === 'knowledge_source') return (await import('./knowledge-files.mjs')).readSource(findKnowledgeRoot(root), args.path, args);
   if (name === 'knowledge_neighbors') return graphNeighbors(root, args.query, { ...args, db: dbPath });
   if (name === 'knowledge_status') return indexStatus(root, { db: dbPath });
   if (name === 'knowledge_capture') {

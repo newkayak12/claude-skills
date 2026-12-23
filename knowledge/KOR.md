@@ -537,6 +537,20 @@ KNOWLEDGE_ROOT=$PWD docker compose -f "${CLAUDE_PLUGIN_ROOT}/compose.yaml" run -
 
 uid 1001 소유 프로젝트로 확인했습니다. `node`로는 거부되고 `--user 1001:1001`로는 색인됩니다.
 
+벡터 검색은 선택 확장 [sqlite-vector](https://github.com/sqliteai/sqlite-vector)를 쓸 수 있습니다.
+버전은 1.2.0으로 고정합니다(Apache-2.0. 이전 릴리스는 라이선스가 다릅니다). 요청하지 않으면 아무것도
+내려받지 않습니다:
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/scripts/knowledge-vector.mjs" install   # ~/.cache/knowledge/sqlite-vector/1.2.0/ 에 설치
+```
+
+설치한 뒤 `index`를 다시 실행하세요. `index`와 `status`는 `vector.state`를 보고하고, 라이브러리가 없으면
+정확한 설치 명령도 알려 줍니다. 색인 파일은 확장의 int8 테이블만큼 커집니다. 라이브러리가 없거나
+`KNOWLEDGE_SQLITE_VECTOR=off`이면 JavaScript 경로로 검색하며 결과는 같습니다. 이 변수에는 라이브러리
+파일 경로를 지정할 수도 있습니다. 상위 후보 400개는 float 벡터로 다시 채점하므로, 그보다 큰 저장소에서는
+그 아래 순서가 근사값입니다. Docker 이미지에는 확장이 없어 JavaScript 경로를 씁니다.
+
 ### 백엔드와 pgvector
 
 `index`, `search`, `get`, `neighbors`, `status`는 저장소가 지정한 백엔드(`_knowledge/config.json`의

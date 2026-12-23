@@ -559,6 +559,21 @@ KNOWLEDGE_ROOT=$PWD docker compose -f "${CLAUDE_PLUGIN_ROOT}/compose.yaml" run -
 
 Checked with a project owned by uid 1001: refused as `node`, indexed with `--user 1001:1001`.
 
+Vector search can use [sqlite-vector](https://github.com/sqliteai/sqlite-vector), an optional
+extension pinned at 1.2.0 (Apache-2.0; older releases carry a different licence). Nothing downloads
+it unless you ask:
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/scripts/knowledge-vector.mjs" install   # into ~/.cache/knowledge/sqlite-vector/1.2.0/
+```
+
+Run `index` again afterwards; `index` and `status` report `vector.state` and, while the library is
+absent, the exact install command. The index file grows by the extension's int8 table. Without the
+library — or with `KNOWLEDGE_SQLITE_VECTOR=off` — search uses the JavaScript path with the same
+results; the variable may also name a library file. The best 400 candidates are rescored with the
+float vectors, so on larger vaults the order below them is approximate. The Docker image does not
+carry the extension and stays on the JavaScript path.
+
 ### Backends and pgvector
 
 `index`, `search`, `get`, `neighbors` and `status` go through the backend a store names
