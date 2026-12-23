@@ -79,6 +79,7 @@ toasts).
 
 220. **trophy `/trophy-telemetry status` reads `unasked` after `/clear` while the store holds `no`**
    - Why: E-14af5dc9 live check (2026-12-22, cards 192/193 shipped there): on a `/clear`-ed screen `status` printed `unasked` (also right after `/trophy-telemetry off`) while `trophy_*.json` held `no`. Cause unverified: maybe the consent atom hydrates to its default (`mod.tsx:49`) before the store loads; not reproduced at `9a54d714`. Same run: the real store file's sha changed while every throwaway run wrote `no` and the real consent stayed `yes` — inferred to be the driving session, not proven.
+   - Reproduced 2026-12-23 (auto-clear live run, session mod dev copy): `/trophy-telemetry status` `yes (v3)` before a `/clear` → `unasked (earlier yes — needs re-consent)` after, and stayed so after a second clear; the guard-denials pane also went 2 → 0. So `/clear` drops the in-memory consent for a user who said `yes`, and the auto-clear makes that happen unprompted.
    - Acceptance: a test or tmux run where `/clear` then `status` reads the stored consent; if it reads `unasked`, the band does not reappear for a user who already said `no`.
 
 ### session plugin

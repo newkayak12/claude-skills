@@ -27,7 +27,7 @@ async function keepRecap($: any, text: string) {
 }
 
 // One fork over the transcript; kept as the project's recap, its Corrections added to the lessons.
-async function recapNow($: any): Promise<{ text: string } | { reason: string }> {
+export async function recapNow($: any): Promise<{ text: string } | { reason: string }> {
   const r = await $.model.fork({ prompt: RECAP_PROMPT })
   if (!r.isAnswered) return { reason: String(r.reason) }
   await keepRecap($, r.text)

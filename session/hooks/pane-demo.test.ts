@@ -236,8 +236,8 @@ for (const cols of WIDTHS) {
 
   for (const [view, tabs] of [
     ['retro', ['Retro', 'Orphans']],
-    ['sessions', ['Sessions', 'Recap', 'Lessons', 'Today', 'Worktrees']],
-    ['today', ['Sessions', 'Recap', 'Lessons', 'Today', 'Worktrees']],
+    ['sessions', ['board', 'Sessions [1]']],
+    ['today', ['board', 'Today [4]']],
   ] as const) {
     test(`${view} pane at ${cols} columns: one-line tab row, an [svg] alt line, fits, cuts end in an ellipsis`, async ($, on) => {
       const body = await chart($, on, view)
@@ -246,6 +246,54 @@ for (const cols of WIDTHS) {
       expect(glyphs(tabRows[0]!)).toBeLessThanOrEqual(cols - 4)
       expect(body.some(l => l.startsWith('[svg] '))).toBe(true)
       for (const l of body) if (l.includes('…')) expect(l).toMatch(/[^\s…]…/)
+    })
+  }
+}
+
+// ---- board Clears tab: one line per check, columns aligned, a hold line; fictional data ----
+for (const cols of WIDTHS) {
+  test(`Clears tab at ${cols} columns: one-line tab row, one line per check, hold line, fits`, async ($, on) => {
+    const e = (id: string, ago: number, percent: number, decision: string, outcome: string, tokensBefore?: number, tokensAfter?: number) =>
+      ({ id, ts: NOW - ago * 60000, session: 's1', percent, threshold: 30, decision, outcome, ...(tokensBefore ? { tokensBefore } : {}), ...(tokensAfter ? { tokensAfter } : {}) })
+    const store = {
+      'auto-clear.log': [
+        e('a', 190, 12, 'below', 'below'), e('b', 120, 34, 'clear', 'handoff-failed', 340000), e('c', 60, 36, 'skipped:latched', 'skipped:latched'),
+        e('d', 5, 41, 'clear', 'cleared', 410000, 12000),
+      ],
+      'auto-clear.hold': { kind: 'latch', session: 's1', threshold: 30, percent: 36, outcome: 'handoff-failed' },
+    }
+    guardWorld(on, { store, surfaces: ['desktop'], proc: () => ran('') })
+    on('session.id', () => ({ value: 'me' }))
+    await $.session.start({ cwd: '/w', surface: 'desktop', isInteractive: true })
+    await $.command.run({ command: 'board', args: 'clears' } as never)
+    const tree = await (await $.ui.mount({ plugin: 'session', surface: 'desktop', component: 'Pane', requestId: 'board', props: prop('Board', cols) })).drawn()
+    const body = generic('clears', frame(tree as any, 'Board', cols), cols)
+    expect(body.filter(l => l.includes('board') && l.includes('Clears [6]'))).toHaveLength(1)
+    if (SHOW) throw new Error('\n' + body.join('\n'))
+    expect(body.filter(l => /^[✓✗·⏸] \d/.test(l.trim()))).toHaveLength(4)
+    expect(body.some(l => l.includes('held after handoff-failed'))).toBe(true)
+  })
+}
+
+// The live pane is narrower than the terminal (82 columns of a 190 terminal, 46 of 110): six tabs must stay whole in it.
+// Before the fix the row was cut at `Clears [6` (and the live pane drew the stray `[6` / `]` over the rows).
+for (const cols of [190, 110, 82, 46]) {
+  for (const tab of ['clears', 'sessions', 'worktrees']) {
+    test(`board tab row at ${cols} columns (${tab} open): all six tabs, the open one named, no cut`, async ($, on) => {
+      guardWorld(on, { store: {}, surfaces: ['desktop'], proc: () => ran('') })
+      on('session.id', () => ({ value: 'me' }))
+      await $.session.start({ cwd: '/w', surface: 'desktop', isInteractive: true })
+      await $.command.run({ command: 'board', args: tab } as never)
+      const tree = await (await $.ui.mount({ plugin: 'session', surface: 'desktop', component: 'Pane', requestId: 'board', props: prop('Board', cols) })).drawn()
+      const body = frame(tree as any, 'Board', cols).filter(l => l.startsWith('│')).map(l => l.slice(2, -2).trimEnd())
+      const row = body[0]!
+      expect(glyphs(row)).toBeLessThanOrEqual(cols - 4)
+      expect(row).not.toContain('…')
+      const open = { clears: ['Clears', '6'], sessions: ['Sessions', '1'], worktrees: ['Worktrees', '5'] }[tab]!
+      // each tab is there by its number, the open one by its number or its name
+      for (const k of ['1', '2', '3', '4', '5', '6']) expect(row.includes(k) || (k === open[1] && row.includes(open[0]))).toBe(true)
+      // room for the open tab's name down to 82 columns; below that the row falls back to numbers
+      if (cols >= 82) expect(row).toContain(open[0])
     })
   }
 }

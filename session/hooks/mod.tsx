@@ -13,8 +13,8 @@ import { costText, statusLine } from './status.ts'
 import { isFresh, fmtAgo, lessonsKey, recapKey } from './recap.ts'
 import type { Recap } from './recap.ts'
 import {
-  BOARD_OPEN, BOARD_PANE, brokerCell, cellText, DETAIL, harnessCell, IDLE_MS, liveRows, mainMovedText, peersOf,
-  isInUse, parseWorktrees, pushesMain, ROW_MAX_AGE_MS, ROW_PREFIX, rowKey, rowText, SEND_GAP_MS, shortId, wtReason, wtText,
+  BOARD_OPEN, BOARD_PANE, brokerCell, cellText, clearLine, DETAIL, harnessCell, IDLE_MS, liveRows, mainMovedText, peersOf,
+  isInUse, parseWorktrees, pushesMain, ROW_MAX_AGE_MS, ROW_PREFIX, rowKey, rowText, SEND_GAP_MS, shortId, tabRow, wtReason, wtText,
 } from './board.ts'
 import type { BoardRow, BoardTab, Cell, Runs, WtRow } from './board.ts'
 import { appendLog, dayOf, fmtDur, parseTask, TASK_KEY, TASK_LOG_KEY, taskStatus, todayLines } from './timer.ts'
@@ -28,6 +28,9 @@ import { DENIALS_KEY, register as registerGuard } from './guard.tsx'
 import { register as registerMemo } from './memo.tsx'
 import { register as registerHint } from './hint.ts'
 import { register as registerCompact } from './compact.tsx'
+import { register as registerAutoClear } from './autoclear.tsx'
+import { asLog, fmtHold, HOLD_KEY, LOG_KEY, LOG_SHOWN } from './autoclear-logic.ts'
+import type { Hold } from './autoclear-logic.ts'
 import { aliveCount, register as registerAgents } from './agents.tsx'
 import { register as registerStatusLine } from './statusline.ts'
 
@@ -471,6 +474,7 @@ export const register: Register = (on, options) => {
       { name: 'memo', description: 'Pin notes the model reads in every conversation of this project' },
       { name: 'session-denials', description: 'Calls the guard or the permission rules denied this session' },
       { name: 'smart-compact', description: 'Deprecated: the built-in auto-compact covers it; /autocompact <size> sets the point' },
+      { name: 'auto-clear', description: 'Threshold auto-clear: /auto-clear on|off|<percent>|status|log; hands off, then starts a fresh conversation' },
       { name: 'handoff', description: 'Recap this session now and keep it for the next start; /handoff <session> also sends it there' },
       { name: 'last-recap', description: "Print this project's last recap (from /handoff)" },
       { name: 'lessons', description: 'Corrections collected from recaps; /lessons clear empties them' },
@@ -551,6 +555,7 @@ export const register: Register = (on, options) => {
   registerGuard(on, options)
   registerMemo(on, options)
   registerCompact(on)
+  registerAutoClear(on, options)
   registerHint(on, options)
   registerAgents(on, options)
   registerStatusLine(on, options)
@@ -610,7 +615,7 @@ export const register: Register = (on, options) => {
   // /board [recap|lessons|today]: the pane interactive; headless, the rows as text.
   on('command.run', { command: 'board' }, async ($, e) => {
     const arg = e.args.trim()
-    const to: BoardTab = arg === 'recap' || arg === 'lessons' || arg === 'today' || arg === 'worktrees' ? arg : 'sessions'
+    const to: BoardTab = arg === 'recap' || arg === 'lessons' || arg === 'today' || arg === 'worktrees' || arg === 'clears' ? arg : 'sessions'
     if ((await $.session.surfaces()).length > 0) {
       // bare /board on an open board closes it
       if (!arg && (await $.ui.panes()).some((p: { id: string }) => p.id === BOARD_PANE)) {
@@ -875,14 +880,15 @@ export const register: Register = (on, options) => {
     )
     const current = await read($, boardTab)
     const now = (await $.clock.now()) as number
-    const tabs: [BoardTab, string, string][] = [['sessions', 'Sessions', '1'], ['recap', 'Recap', '2'], ['lessons', 'Lessons', '3'], ['today', 'Today', '4'], ['worktrees', 'Worktrees', '5']]
+    const tabs: [BoardTab, string, string][] = [['sessions', 'Sessions', '1'], ['recap', 'Recap', '2'], ['lessons', 'Lessons', '3'], ['today', 'Today', '4'], ['worktrees', 'Worktrees', '5'], ['clears', 'Clears', '6']]
+    const tr = tabRow(tabs, current, Number(e.props.bodyColumns) || 999, current === 'sessions' || current === 'worktrees')
     const header = (
-      <Box borderStyle="round" borderColor="claude" gap={1}>
-        <Text key="title" bold>board</Text>
-        {tabs.map(([id, label, key]) => (
+      <Box borderStyle="round" borderColor="claude" gap={tr.gap}>
+        {tr.title && <Text key="title" bold>board</Text>}
+        {tabs.map(([id, , key], i) => (
           <Button
             key={`tab-${id}`}
-            label={`${label} [${key}]`}
+            label={tr.labels[i]!}
             hotkey={key}
             variant={current === id ? 'primary' : undefined}
             onPress={async () => {
@@ -892,9 +898,9 @@ export const register: Register = (on, options) => {
             }}
           />
         ))}
-        {current === 'sessions' && <Button key="refresh" label="refresh [r]" hotkey="r" onPress={() => refreshBoard($)} />}
-        {current === 'worktrees' && <Button key="refresh-wt" label="refresh [r]" hotkey="r" onPress={() => refreshWorktrees($)} />}
-        <Button key="close" role="dismiss" label="close [q]" hotkey="q" onPress={() => $.ui.close({ id: BOARD_PANE })} />
+        {current === 'sessions' && <Button key="refresh" label={tr.refresh} hotkey="r" onPress={() => refreshBoard($)} />}
+        {current === 'worktrees' && <Button key="refresh-wt" label={tr.refresh} hotkey="r" onPress={() => refreshWorktrees($)} />}
+        <Button key="close" role="dismiss" label={tr.close} hotkey="q" onPress={() => $.ui.close({ id: BOARD_PANE })} />
       </Box>
     )
     const root = String(await $.session.root())
@@ -962,6 +968,34 @@ export const register: Register = (on, options) => {
                   </Box>
                 )
               })}
+            </Box>
+          ))}
+        </Box>
+      )
+    }
+
+    if (current === 'clears') {
+      const log = asLog(await $.store.get(LOG_KEY).catch(() => undefined)).slice(-LOG_SHOWN).reverse()
+      const hold = (await $.store.get(HOLD_KEY).catch(() => undefined)) as Hold | undefined
+      const lines = log.map(l => clearLine(l, now))
+      const w = (k: 'age' | 'pct' | 'what') => Math.max(...lines.map(l => l[k].length))
+      return (
+        <Box flexDirection="column">
+          {header}
+          {section('clears', (
+            <Box flexDirection="column">
+              <Text bold color="claude">{`clears (${log.length})`}</Text>
+              {lines.length === 0 && <Text dimColor>○ no checks logged yet: /auto-clear on arms it</Text>}
+              {lines.map((l, i) => (
+                <Box key={`c-${log[i]!.id}`} gap={1}>
+                  <Text color={l.tone}>{l.icon}</Text>
+                  <Box flexShrink={0} width={w('age')}><Text dimColor>{l.age}</Text></Box>
+                  <Box flexShrink={0} width={w('pct')}><Text>{l.pct}</Text></Box>
+                  <Box flexShrink={1} width={w('what')}><Text color={l.tone === 'inactive' ? undefined : l.tone} dimColor={l.tone === 'inactive'} wrap="truncate-end">{l.what}</Text></Box>
+                  {l.ctx !== '' && <Box flexShrink={0}><Text dimColor>{`ctx ${l.ctx}`}</Text></Box>}
+                </Box>
+              ))}
+              {hold && <Text color="warning" wrap="truncate-end">{`⏸ ${fmtHold(hold)}`}</Text>}
             </Box>
           ))}
         </Box>

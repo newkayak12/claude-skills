@@ -1,6 +1,6 @@
 # session
 
-Claude Code 세션이 남긴 것(변경한 파일, 커밋, 거부된 호출, 도구 호출 사이 가장 긴 간격)을 보여 주고, 다음 시작 때 밴드로 다시 보여 주며, 남아 있는 `claude -p` 자식 프로세스를 나열하고 안전하게 중지하며, 위험한 명령과 비밀 파일 쓰기를 가드하고, `/memo` 메모를 보관하고, `/handoff`로 만든 recap을 보관해 `/last-recap`·`/lessons`에 쓰고, 작업 시간과 비용을 보여 주고, 열린 세션 전부를 `/board` 한 화면에(각 세션의 harness·graph·teams 실행과 함께) 보여 주며, main이 바뀌면 같은 저장소의 다른 세션에 알리고, 모델 없이 Agent를 호출하면 경고하며, 끝나지 않은 에이전트를 `/reap`으로 중지합니다. 버전 `0.11.0`. Claude Code 2.1.292 이상(hooks 모듈)이 필요합니다. 이 마켓플레이스의 다른 것은 필요 없습니다.
+Claude Code 세션이 남긴 것(변경한 파일, 커밋, 거부된 호출, 도구 호출 사이 가장 긴 간격)을 보여 주고, 다음 시작 때 밴드로 다시 보여 주며, 남아 있는 `claude -p` 자식 프로세스를 나열하고 안전하게 중지하며, 위험한 명령과 비밀 파일 쓰기를 가드하고, `/memo` 메모를 보관하고, `/handoff`로 만든 recap을 보관해 `/last-recap`·`/lessons`에 쓰고(켜 두면 정한 컨텍스트 %에서 그 handoff로 시작하는 새 대화로 clear: `/auto-clear`), 작업 시간과 비용을 보여 주고, 열린 세션 전부를 `/board` 한 화면에(각 세션의 harness·graph·teams 실행과 함께) 보여 주며, main이 바뀌면 같은 저장소의 다른 세션에 알리고, 모델 없이 Agent를 호출하면 경고하며, 끝나지 않은 에이전트를 `/reap`으로 중지합니다. 버전 `0.11.0`. Claude Code 2.1.292 이상(hooks 모듈)이 필요합니다. 이 마켓플레이스의 다른 것은 필요 없습니다.
 
 ## 설치
 ```
@@ -121,6 +121,44 @@ CLAUDE.md도 자동 메모리도 아닙니다. 메모는 파일이 아니고, �
 ## 스마트 compact
 > **Claude Code 2.1.356부터 deprecated.** 내장 auto-compact가 이 역할을 합니다. 1M 모델에서 기본 약 367k 토큰에서 compact하고, `/autocompact <크기>`로 지점을 정하며, 최근 턴을 그대로 두고 요약을 미리 만듭니다. `/smart-compact`는 이 안내만 출력합니다. 더는 compact하지 않고, compact에 훅을 걸지 않으며, `/config` 항목도 없습니다. `/handoff`, `/last-recap`, `/lessons`는 그대로 동작합니다.
 
+## 자동 clear
+기본값은 꺼짐입니다. 답변이 끝났을 때 컨텍스트가 정한 퍼센트에 닿으면 `/handoff`와 같은 방식으로 handoff를 쓰고(프로젝트의 recap으로 보관, Corrections는 lessons에 병합), 대화를 그 handoff만 담은 새 대화로 바꿉니다. 켜 둔 대화를 버리는 기능이라 기본은 꺼짐이며, 사람이 직접 켜야 합니다. handoff를 쓰지 못하면 아무것도 clear하지 않습니다.
+
+| 명령 | 하는 일 |
+| --- | --- |
+| `/auto-clear` | 상태: 켜짐/꺼짐, 임계값, 현재 컨텍스트 %, 마지막 확인, hold가 있으면 그 내용과 해제 방법 |
+| `/auto-clear on` · `off` | 켜고 끕니다. `on`은 hold도 해제합니다(명시적 재시도) |
+| `/auto-clear <5-95>` | 전체 창 대비 임계값(%)을 정합니다(기본 30). `60`, `60%` 모두 됩니다. 그 밖의 값은 거부되고 아무것도 쓰지 않습니다 |
+| `/auto-clear reset` | 명령이 저장한 값을 지워 `/config` 항목이 다시 적용되게 합니다. hold도 해제합니다 |
+| `/auto-clear log` | 보드의 Clears 탭을 엽니다(헤드리스: 로그를 출력) |
+
+**우선순위.** `/auto-clear on`·`off`·`<n>`이 저장한 값이 `/config` 항목(**Auto-clear** `auto_clear_enabled`, **Auto-clear threshold (%)** `auto_clear_threshold`)보다 우선하고, `/config`는 기본값(꺼짐, 30)보다 우선합니다. 그래서 명령을 한 번 쓰고 나면 `/auto-clear reset` 전까지 그 값에는 `/config`가 영향을 주지 못합니다. `/auto-clear`가 각 값의 출처(`command`, `/config`, `default`)를 보여 줍니다. 임계값은 내장 auto-compact 지점(1M 모델에서 약 367k 토큰, ≈37%, `/autocompact <크기>`로 이동)보다 낮게 두세요. 아니면 auto-compact가 먼저 동작합니다.
+
+![board-clears](docs/images/board-clears.png)
+*임계값 5%로 실제 실행한 뒤의 Clears 탭: 임계값 아래 확인 한 건, clear 한 건과 전 → 후 컨텍스트.*
+
+**동작 위치.** 인터랙티브 터미널 세션의 메인 스레드 답변이 끝났을 때만 동작합니다. 서브에이전트, 헤드리스, 데스크톱·vscode·모바일 표면에서는 동작하지 않습니다(엔진의 세션 교체가 터미널 전용이라 `skipped:surface`로 기록됩니다). handoff는 턴 밖에서 쓰므로 답변은 지연되지 않습니다.
+
+**실패한 실행이 바꾸는 것.** `handoff-failed`(fork가 답하지 못함)는 아무것도 바꾸지 않습니다. fork가 답한 뒤에는 handoff가 이미 프로젝트 recap으로 보관되고 Corrections도 lessons에 병합된 상태입니다. 그래서 쓰는 동안 대화가 움직였거나 턴이 시작되었거나(`stale`), 플러그인이 교체를 막았거나(`clear-skipped`), 교체가 거부되면(`clear-failed`) 대화는 그대로지만 recap과 lessons는 갱신됩니다. 토스트가 결과를 알리고 `/auto-clear on`으로 재시도할 수 있다고 안내합니다.
+
+**래치와 플로어.** clear하지 못한 실행 뒤에는 래치가 재시도를 막습니다(컨텍스트는 늘기만 하므로 매 턴 재시도하게 됩니다). clear 뒤 새 컨텍스트가 이미 임계값 이상이면(handoff와 `CLAUDE.md`만으로 임계값보다 큼) 플로어가 clear 반복을 막습니다. 둘은 하나의 hold이며 `/auto-clear`에 표시됩니다. 임계값 아래 읽기, 임계값 변경, 다른 세션 id(예: 수동 `/clear`), `/auto-clear on` 중 하나로 해제됩니다.
+
+**로그**는 최근 확인 50건을 보관하며 보드의 Clears 탭(헤드리스는 `/auto-clear log`)에 나옵니다. 항목: 경과 시간, 컨텍스트 % 대 임계값, 결정 → 결과(`cleared`, `handoff-failed:<이유>`, `stale`, `clear-skipped:<주체>`, `clear-failed:<이유>`, `error:<이유>`, `below`, `skipped:<이유>`), 컨텍스트 토큰 전 → 후. 후 값은 새 대화의 첫 답변이 끝날 때 채워지므로 그 전에는 `?`입니다. 에이전트·헤드리스 턴은 기록하지 않습니다.
+
+**`/clear`가 나머지에 하는 일**(자동 clear는 엔진의 clear 그 자체라 같은 일이 일어납니다):
+
+| 항목 | 자동 clear 뒤 |
+| --- | --- |
+| 세션 id | 새로 바뀝니다. 이전 보드 행은 지워지고 회고 요약이 저장되며, 새 행은 다음 턴 끝에 나타납니다 |
+| handoff | 새 세션 id로 다시 보관합니다. 핫 리로드 때 이 세션에 자기 recap을 밴드로 권하지 않기 위해서입니다 |
+| `/task` 타이머 | 계속 돕니다(상태줄 `⏱` 유지). 세션 시간은 다시 시작합니다 |
+| `/memo` 메모 | 다음 프롬프트와 함께 다시 보내집니다(새 대화의 첫 메시지) |
+| 지연 로드 도구 스키마 | 사라집니다. 검색으로 불러온 도구는 다시 검색해야 합니다 |
+| trophy 동의(카드 220) | 이 플러그인이 이어 주지 않습니다. 실행에서 clear 뒤 `/trophy-telemetry status`가 `unasked (earlier yes — needs re-consent)`로 나왔고, clear 전 기준값이 `yes (v3)`였으므로 clear 자체가 동의를 지웁니다(메모리의 동의가 유지되지 않음; 다시 yes 하기 전에는 아무것도 전송되지 않습니다) |
+| 다른 플러그인 상태 | 여기서는 확인하지 않았습니다 |
+
+`/smart-compact`는 0.18.0부터 그대로 동작하지 않는 deprecated 상태이며, 자동 clear는 이를 쓰지 않습니다.
+
 ## Recap, handoff, lessons
 recap은 `/handoff`만 만들고, 새 lessons도 거기서만 나옵니다. 프로젝트별로 마지막 하나가 보관됩니다. 다른 세션의 recap은 시작할 때 밴드로 한 번만 보여 줍니다. Recap이나 dismiss를 누르면 다시 보여 주지 않고, 세션이 직접 쓴 recap으로는 밴드를 띄우지 않습니다.
 
@@ -152,7 +190,7 @@ headless 실행(`claude -p`)에서는 이 명령들이 텍스트를 출력합니
 *Prompt hint 켬: `add logging`에 범위·검증 기준 toast가 뜨고, 프롬프트는 그대로 실행됩니다.*
 
 ## 보드
-`/board`는 이 플러그인이 있는 열린 인터랙티브 세션 전부를 한 패널에 보여 주는, 플러그인이 아는 것을 보는 기본 화면입니다. 탭은 **Sessions** `[1]`, **Recap** `[2]`, **Lessons** `[3]`, **Today** `[4]`, **Worktrees** `[5]`(`/board worktrees`)이고 `[r]`로 세션 또는 worktree 목록을 새로 고칩니다.
+`/board`는 이 플러그인이 있는 열린 인터랙티브 세션 전부를 한 패널에 보여 주는, 플러그인이 아는 것을 보는 기본 화면입니다. 탭은 **Sessions** `[1]`, **Recap** `[2]`, **Lessons** `[3]`, **Today** `[4]`, **Worktrees** `[5]`(`/board worktrees`), **Clears** `[6]`(`/board clears`)이고 `[r]`로 세션 또는 worktree 목록을 새로 고칩니다.
 
 ![board-sessions](docs/images/board-sessions.png)
 *Sessions 탭(세션 하나): 얼마나 찼는지에 따라 색이 바뀌는 컨텍스트 막대, 비용, 실행 세 칸. 컨텍스트 한도에 가까운 세션을 찾을 때 여세요.*
@@ -216,4 +254,5 @@ headless 실행(`claude -p`)에서는 이 명령들이 텍스트를 출력합니
 - 보드의 harness 칸은 통과한 subgoal 수를 spec과 실행 폴더의 subgoal 수와 비교해 셉니다. 전체 단계 보기는 `/harness-status`에 있습니다.
 - UI는 인터랙티브 세션 전용입니다. 헤드리스 실행은 기록과 요약 저장만 하고 아무것도 그리지 않습니다.
 - 상태줄 명령: `settings.read` 이벤트가 없는 빌드에서는 줄이 그려지지 않습니다. 조직 플러그인이 `settings.read`를 올리는 환경(팀 계정에서 확인)에서는 훅이 건너뛰어져 줄이 그려지지 않습니다. 이때는 `/session:statusline`이 `settings.json`에 항목을 대신 씁니다. Claude Code는 플러그인 `settings.json`의 `statusLine`을 무시하므로 그 방식으로는 설정할 수 없습니다. 실제 실행에서 줄이 그려지는 것은 아직 보지 못했습니다.
+- 자동 clear: 읽는 컨텍스트 %는 엔진 값이라 상태줄의 수치와 다를 수 있습니다. 보드의 탭 줄은 패널 너비에 맞춥니다. 라벨 여섯 개가 다 들어가지 않으면 열려 있는 탭만 이름을 남기고 나머지는 번호만 보여 주며, 아주 좁은 패널(110칼럼 터미널의 약 46칼럼)에서는 열린 탭이 `Clears`, 나머지는 번호만 나옵니다(`/board clears` 또는 `/auto-clear log`로 엽니다).
 - 실제 터미널 세션(2.1.294)에서 확인했습니다. 패널, `[stop]`, 회고 밴드, auto·bypass 모드의 가드 확인, `/clear` 뒤 `/memo`. 데스크톱 Code 탭은 아직 확인하지 않았습니다.

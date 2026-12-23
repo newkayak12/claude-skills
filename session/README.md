@@ -1,6 +1,6 @@
 # session
 
-Shows what a Claude Code session left behind (files changed, commits, denied calls, longest gap between tool calls), shows it again as a band on your next start, lists stray `claude -p` children and stops one safely, guards dangerous commands and secret writes, keeps `/memo` notes, keeps a recap made by `/handoff` for `/last-recap` and `/lessons`, times tasks and shows the cost, shows every open session on one `/board` (with its harness, graph and teams runs), tells the other sessions of a repo when main moves, warns when an Agent call names no model, and stops unfinished agents with `/reap`. Version `0.11.0`. Requires Claude Code 2.1.292+ (hooks module). It needs nothing else from this marketplace.
+Shows what a Claude Code session left behind (files changed, commits, denied calls, longest gap between tool calls), shows it again as a band on your next start, lists stray `claude -p` children and stops one safely, guards dangerous commands and secret writes, keeps `/memo` notes, keeps a recap made by `/handoff` for `/last-recap` and `/lessons` (and, if you turn it on, clears the conversation at a set context % starting from that handoff: `/auto-clear`), times tasks and shows the cost, shows every open session on one `/board` (with its harness, graph and teams runs), tells the other sessions of a repo when main moves, warns when an Agent call names no model, and stops unfinished agents with `/reap`. Version `0.11.0`. Requires Claude Code 2.1.292+ (hooks module). It needs nothing else from this marketplace.
 
 ## Install
 ```
@@ -121,6 +121,44 @@ Not CLAUDE.md, not auto-memory: notes are not files, are never written to your r
 ## Smart compact
 > **Deprecated on Claude Code 2.1.356.** The built-in auto-compact now covers it: on 1M models it compacts at about 367k tokens by default, `/autocompact <size>` sets the point, and it keeps the newest turns and precomputes its summary. `/smart-compact` only prints this notice; it no longer compacts, hooks a compaction or has `/config` rows. `/handoff`, `/last-recap` and `/lessons` keep working.
 
+## Auto-clear
+Off by default. When the context reaches a set percent at the end of an answer, it writes a handoff the way `/handoff` does (kept as the project's recap, Corrections merged into lessons) and then swaps the conversation for a new one whose only content is that handoff. It is off by default because it throws away the live conversation: a person has to turn it on. If the handoff cannot be written, nothing is cleared.
+
+| Command | What it does |
+| --- | --- |
+| `/auto-clear` | status: on or off, threshold, current context %, the last check, a hold if one is set and how it releases |
+| `/auto-clear on` · `off` | turn it on or off; `on` also releases a hold (an explicit retry) |
+| `/auto-clear <5-95>` | set the threshold in percent of the whole window (default 30); `60` and `60%` both work; anything else is refused and nothing is written |
+| `/auto-clear reset` | delete the values the command stored, so the `/config` rows apply again; also releases a hold |
+| `/auto-clear log` | open the board's Clears tab (headless: prints the log) |
+
+**Precedence.** A value stored by `/auto-clear on`, `off` or `<n>` wins over the `/config` rows (**Auto-clear**, `auto_clear_enabled`, and **Auto-clear threshold (%)**, `auto_clear_threshold`), which win over the defaults (off, 30). So once the command has been used, `/config` has no effect on that value until `/auto-clear reset`. `/auto-clear` shows where each value comes from (`command`, `/config` or `default`). Set the threshold below the built-in auto-compact point (about 367k tokens, ≈37% on 1M models, `/autocompact <size>` moves it), or auto-compact acts first.
+
+![board-clears](docs/images/board-clears.png)
+*The Clears tab after a real run at threshold 5%: one check below it, one clear with the context before → after.*
+
+**Where it runs.** Only at the end of an answer turn of the main thread in an interactive terminal session. Never for a subagent, never headless, and not on the desktop, vscode or mobile surfaces (the engine's session swap is terminal-only; there the run is logged as `skipped:surface`). The handoff is written off the turn, so the answer is never held.
+
+**What a failed run changes.** `handoff-failed` (the fork did not answer) changes nothing. Once the fork has answered, the handoff is already kept as the project's recap and its Corrections already merged into the lessons. So if the conversation then moved or a turn started during the write (`stale`), a plugin vetoed the swap (`clear-skipped`) or the swap was refused (`clear-failed`), the conversation stays as it was but the recap and lessons are updated. A toast names the outcome and says that `/auto-clear on` retries.
+
+**Latch and floor.** After a run that did not clear, a latch stops further tries (context only grows, so it would retry on every turn). After a clear whose new context is already at or over the threshold (the handoff plus `CLAUDE.md` is bigger than the threshold), a floor stops a clear loop. Both are one hold, shown by `/auto-clear`. It is released by any one of: a reading below the threshold, a changed threshold, a different session id (e.g. a manual `/clear`), or `/auto-clear on`.
+
+**The log** keeps the newest 50 checks, shown on the board's Clears tab (and `/auto-clear log` headless): age, context % against the threshold, decision → outcome (`cleared`, `handoff-failed:<reason>`, `stale`, `clear-skipped:<by>`, `clear-failed:<reason>`, `error:<reason>`, `below`, `skipped:<why>`), and the context tokens before → after. The after count is filled at the end of the first answer in the new conversation, so it shows `?` until then. Agent and headless turns are not logged.
+
+**What `/clear` does to the rest** (an auto-clear is the engine's own clear, so the same things happen):
+
+| Thing | After an auto-clear |
+| --- | --- |
+| Session id | new; the old board row is removed and the retro summary saved, the new row appears at the next turn end |
+| The handoff | kept again under the new session id, so a hot reload does not offer this session its own recap in a band |
+| `/task` timer | keeps running (`⏱` stays in the status line); the session time restarts |
+| `/memo` notes | sent again with the next prompt, in the new conversation's first message |
+| Deferred tool schemas | gone; a tool loaded by search has to be searched again |
+| Trophy consent (card 220) | not carried by this plugin: `/trophy-telemetry status` read `unasked (earlier yes — needs re-consent)` after the clear in the run; a pre-clear baseline of `yes (v3)` showed the clear itself drops it (the in-memory consent is not kept; nothing is sent until you say yes again) |
+| Other plugin state | not checked here |
+
+`/smart-compact` stays inert and deprecated since 0.18.0; auto-clear does not use it.
+
 ## Recap, handoff, lessons
 A recap is made only by `/handoff`, and new lessons come only from it. It is kept for this project, the last one only. A start offers another session's recap in a band once: after Recap or dismiss it is not offered again, and a session never gets a band for the recap it wrote itself.
 
@@ -152,7 +190,7 @@ Off by default (**Prompt hint** in `/config`). When on, a typed prompt of 20 cha
 *Prompt hint on: `add logging` gets the scope/check toast; the prompt still runs.*
 
 ## Board
-`/board` opens one pane for every open interactive session that has this plugin, the default place to see what the plugin knows. Tabs: **Sessions** `[1]`, **Recap** `[2]`, **Lessons** `[3]`, **Today** `[4]`, **Worktrees** `[5]` (`/board worktrees`); `[r]` refreshes the sessions or worktrees.
+`/board` opens one pane for every open interactive session that has this plugin, the default place to see what the plugin knows. Tabs: **Sessions** `[1]`, **Recap** `[2]`, **Lessons** `[3]`, **Today** `[4]`, **Worktrees** `[5]` (`/board worktrees`), **Clears** `[6]` (`/board clears`); `[r]` refreshes the sessions or worktrees.
 
 ![board-sessions](docs/images/board-sessions.png)
 *The Sessions tab (one session): a context bar tinted by how full it is, cost, and the three run cells. Open it to see which sessions are close to their context limit.*
@@ -216,4 +254,5 @@ When a `git push` to `main` goes through in one session (`origin main`, `HEAD:ma
 - The board's harness cell counts subgoals that passed against the spec's and the run folder's subgoals; the full stage view stays in `/harness-status`.
 - Interactive sessions only for UI; headless runs record the ledger and save the summary, nothing is drawn.
 - Status line command: on a build without the `settings.read` event no line is drawn. Where an organization plugin raises `settings.read` (seen on a team account), the hook is skipped and no line is drawn; `/session:statusline` writes the entry into `settings.json` instead. Claude Code ignores `statusLine` in a plugin's `settings.json`, so the plugin cannot set it that way. Drawing the line has not been seen in a real run.
+- Auto-clear: the context % it reads is the engine's, which can differ from the status line's figure. The board's tab row fits the pane's width: where six full labels do not fit, only the open tab keeps its name (the others show their number), and in a very narrow pane (about 46 columns, a 110-column terminal) the open tab is `Clears` and the rest bare numbers (open it with `/board clears` or `/auto-clear log`).
 - Checked in a live terminal session (2.1.294): panes, `[stop]`, the retro band, guard asks in auto and bypass mode, and `/memo` after `/clear`. The desktop Code tab is not checked yet.

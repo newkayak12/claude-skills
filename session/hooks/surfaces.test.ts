@@ -116,6 +116,16 @@ for (const surface of SURFACES) {
   pane('board, Lessons tab', 'board', 'Board', { store: { [lessonsKey('/proj')]: ['verify before saying done'] } }, async $ => { await run($, 'lessons') }, 'verify before saying done')
   pane('board, Today tab', 'board', 'Board', {}, async $ => { await run($, 'task', 'log') }, 'finished today', onlyRich)
   pane('board, Worktrees tab', 'board', 'Board', {}, async $ => { await run($, 'board', 'worktrees') }, 'worktrees (')
+  const CLEARS = [
+    { id: 'c1', ts: NOW - 120e3, session: 's1', percent: 41, threshold: 30, decision: 'clear', outcome: 'cleared', tokensBefore: 410000, tokensAfter: 12000 },
+    { id: 'c2', ts: NOW - 300e3, session: 's1', percent: 33, threshold: 30, decision: 'clear', outcome: 'handoff-failed', tokensBefore: 330000 },
+    { id: 'c3', ts: NOW - 900e3, session: 's1', percent: 12, threshold: 30, decision: 'below', outcome: 'below' },
+  ]
+  pane('Clears tab, drawn on every surface (log and hold)', 'board', 'Board', {
+    store: { 'auto-clear.log': CLEARS, 'auto-clear.hold': { kind: 'latch', session: 's1', threshold: 30, percent: 33, outcome: 'handoff-failed' } },
+  }, async $ => { await run($, 'board', 'clears') }, 'held after handoff-failed')
+  pane('Clears tab, empty, drawn on every surface', 'board', 'Board', {}, async $ => { await run($, 'board', 'clears') }, 'no checks logged yet')
+  pane('Clears tab rows, drawn on every surface', 'board', 'Board', { store: { 'auto-clear.log': CLEARS } }, async $ => { await run($, 'board', 'clears') }, '✓')
   pane('reap-list pane', 'reap-list', 'Reap list', {}, async $ => { await run($, 'reap-list') }, 'daemon.mjs')
   pane(
     'reap-result pane',

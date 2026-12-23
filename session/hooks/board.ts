@@ -17,7 +17,48 @@ export type BoardRow = {
   ts: number
 }
 
-export type BoardTab = 'sessions' | 'recap' | 'lessons' | 'today' | 'worktrees'
+export type BoardTab = 'sessions' | 'recap' | 'lessons' | 'today' | 'worktrees' | 'clears'
+
+// One auto-clear log entry as a board row: icon and colour tell the outcome, the columns follow.
+export type ClearLine = { icon: string; tone: 'success' | 'error' | 'inactive' | 'warning'; age: string; pct: string; what: string; ctx: string }
+export function clearLine(
+  e: { ts: number; percent: number; threshold: number; decision: string; outcome: string; tokensBefore?: number; tokensAfter?: number },
+  now: number,
+): ClearLine {
+  const s = Math.max(0, Math.round((now - e.ts) / 1000))
+  const age = s < 60 ? `${s}s ago` : s < 3600 ? `${Math.floor(s / 60)}m ago` : s < 86400 ? `${Math.floor(s / 3600)}h ago` : `${Math.floor(s / 86400)}d ago`
+  const held = e.outcome === 'skipped:floor' || e.outcome === 'skipped:latched'
+  const ok = e.outcome === 'cleared'
+  const failed = e.decision === 'clear' && !ok && e.outcome !== 'pending'
+  return {
+    icon: ok ? '✓' : failed ? '✗' : held ? '⏸' : '·',
+    tone: ok ? 'success' : failed ? 'error' : held ? 'warning' : 'inactive',
+    age,
+    pct: `${e.percent}% vs ${e.threshold}%`,
+    what: e.decision === e.outcome ? e.outcome : `${e.decision} → ${e.outcome}`,
+    ctx: e.tokensBefore !== undefined ? `${e.tokensBefore} → ${e.tokensAfter ?? '?'}` : '',
+  }
+}
+
+// The tab row, fitted to the pane's body width. A Button draws as `[ label ]` (4 more glyphs), the row sits in a
+// border (2) with a gap between cells. Four steps, first that fits: full labels; the open tab alone full;
+// no title and `q`/`r` keys; no gap and the open tab by name only; bare numbers. The last is the floor and always keeps all six tabs.
+export type TabRow = { title: boolean; gap: number; labels: string[]; refresh: string; close: string }
+export function tabRow(tabs: readonly (readonly [string, string, string])[], current: string, cols: number, withRefresh: boolean): TabRow {
+  const steps: TabRow[] = [
+    { title: true, gap: 1, labels: tabs.map(([, n, k]) => `${n} [${k}]`), refresh: 'refresh [r]', close: 'close [q]' },
+    { title: true, gap: 1, labels: tabs.map(([id, n, k]) => (id === current ? `${n} [${k}]` : k)), refresh: 'refresh [r]', close: 'close [q]' },
+    { title: false, gap: 1, labels: tabs.map(([id, n, k]) => (id === current ? `${n} [${k}]` : k)), refresh: 'r', close: 'q' },
+    { title: false, gap: 0, labels: tabs.map(([id, n, k]) => (id === current ? n : k)), refresh: 'r', close: 'q' },
+    { title: false, gap: 0, labels: tabs.map(([, , k]) => k), refresh: 'r', close: 'q' },
+  ]
+  const width = (s: TabRow) => {
+    const buttons = [...s.labels, ...(withRefresh ? [s.refresh] : []), s.close]
+    const cells = buttons.length + (s.title ? 1 : 0)
+    return buttons.reduce((n, l) => n + l.length + 4, s.title ? 5 : 0) + s.gap * (cells - 1) + 2
+  }
+  return steps.find(s => width(s) <= cols) ?? steps[steps.length - 1]!
+}
 
 export const BOARD_PANE = 'board'
 // Esc closes it while it has the keys; focus asks for them so [q] and the tab keys work at once.

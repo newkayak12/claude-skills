@@ -75,6 +75,20 @@
       "description": "A toast when a short task prompt names no scope or check (never changes the prompt).",
       "default": false
     },
+    "auto_clear_enabled": {
+      "type": "boolean",
+      "title": "Auto-clear",
+      "description": "Clear the conversation with a handoff when the context reaches the threshold. /auto-clear on|off overrides it.",
+      "default": false
+    },
+    "auto_clear_threshold": {
+      "type": "number",
+      "title": "Auto-clear threshold (%)",
+      "description": "Context percent that triggers auto-clear, 5 to 95. Keep it below the built-in auto-compact point (about 37% on 1M models).",
+      "default": 30,
+      "min": 5,
+      "max": 95
+    },
     "status_line": {
       "type": "boolean",
       "title": "Status line",
