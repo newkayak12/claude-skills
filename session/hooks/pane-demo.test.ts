@@ -294,7 +294,33 @@ for (const cols of [...WIDTHS, 82, 46]) {
     for (const l of figures) expect(l).toMatch(/ctx \d+k → (\d+k|\?)$/)
     expect(figures).toHaveLength(cols >= 82 ? 2 : 0)
     if (cols >= 82) expect(rows.filter(l => l.includes('deferred:2 subagents, 1 shell'))).toHaveLength(1)
-    expect(body.some(l => l.includes('held after handoff-failed'))).toBe(true)
+    const at = body.findIndex(l => l.includes('held after handoff-failed'))
+    expect(at).toBeGreaterThan(-1)
+    expect(body[at]).toMatch(/^⏸ held after handoff-failed$/)
+    expect(body[at + 1]).toBe('  /auto-clear shows how it releases')
+    // limit: failed-run outcomes are free-form (handoff-failed:<reason>, clear-failed:<err>, error:<err>), so a long one can
+    // still be cut by truncate-end on the head line at 46 columns; only the fixture outcome is tested
+  })
+}
+
+for (const cols of [190, 46]) {
+  test(`Clears tab floor hold at ${cols} columns`, async ($, on) => {
+    const e = (id: string, ago: number, percent: number, decision: string, outcome: string) =>
+      ({ id, ts: NOW - ago * 60000, session: 's1', percent, threshold: 30, decision, outcome })
+    const store = {
+      'auto-clear.log': [e('a', 10, 12, 'below', 'below'), e('b', 5, 44, 'skipped:floor', 'skipped:floor')],
+      'auto-clear.hold:me': { kind: 'floor', session: 'me', threshold: 30, percent: 44 },
+    }
+    guardWorld(on, { store, surfaces: ['desktop'], proc: () => ran('') })
+    on('session.id', () => ({ value: 'me' }))
+    await $.session.start({ cwd: '/w', surface: 'desktop', isInteractive: true })
+    await $.command.run({ command: 'board', args: 'clears' } as never)
+    const tree = await (await $.ui.mount({ plugin: 'session', surface: 'desktop', component: 'Pane', requestId: 'board', props: prop('Board', cols) })).drawn()
+    const body = generic('clears', frame(tree as any, 'Board', cols), cols)
+    const at = body.findIndex(l => l.includes('held by floor (44% ≥ 30%)'))
+    expect(at).toBeGreaterThan(-1)
+    expect(body[at]).toMatch(/^⏸ held by floor \(44% ≥ 30%\)$/)
+    expect(body[at + 1]).toBe('  /auto-clear shows how it releases')
   })
 }
 

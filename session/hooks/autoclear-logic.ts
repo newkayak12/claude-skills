@@ -147,10 +147,18 @@ export function fmtLog(list: LogEntry[], now: number): string {
     .join('\n')
 }
 
-export function fmtHold(hold: Hold): string {
+export function holdHead(hold: Hold): string {
   return hold.kind === 'floor'
-    ? `held by floor (${hold.percent}% ≥ ${hold.threshold}%), released by a reading under ${hold.threshold}%, a new threshold, a new session or /auto-clear on`
-    : `held after ${hold.outcome ?? 'a failed run'}, released by a reading under ${hold.threshold}%, a new threshold, a new session or /auto-clear on`
+    ? `held by floor (${hold.percent}% ≥ ${hold.threshold}%)`
+    : `held after ${hold.outcome ?? 'a failed run'}`
+}
+
+export function holdRelease(hold: Hold): string {
+  return `released by a reading under ${hold.threshold}%, a new threshold, a new session or /auto-clear on`
+}
+
+export function fmtHold(hold: Hold): string {
+  return `${holdHead(hold)}, ${holdRelease(hold)}`
 }
 
 export function fmtStatus(s: { enabled: boolean; threshold: number; percent?: number; last?: LogEntry; hold?: Hold; now: number }): string {

@@ -29,7 +29,7 @@ import { register as registerMemo } from './memo.tsx'
 import { register as registerHint } from './hint.ts'
 import { register as registerCompact } from './compact.tsx'
 import { register as registerAutoClear } from './autoclear.tsx'
-import { asLog, fmtHold, holdKey, LOG_KEY, LOG_SHOWN } from './autoclear-logic.ts'
+import { asLog, holdHead, holdKey, LOG_KEY, LOG_SHOWN } from './autoclear-logic.ts'
 import type { Hold } from './autoclear-logic.ts'
 import { aliveCount, register as registerAgents } from './agents.tsx'
 import { register as registerStatusLine } from './statusline.ts'
@@ -997,7 +997,8 @@ export const register: Register = (on, options) => {
                   {showCtx && l.ctx !== '' && <Box flexShrink={0}><Text dimColor>{`ctx ${l.ctx}`}</Text></Box>}
                 </Box>
               ))}
-              {hold && <Text color="warning" wrap="truncate-end">{`⏸ ${fmtHold(hold)}`}</Text>}
+              {hold && <Text color="warning" wrap="truncate-end">{`⏸ ${holdHead(hold)}`}</Text>}
+              {hold && <Text dimColor wrap="truncate-end">{'  /auto-clear shows how it releases'}</Text>}
             </Box>
           ))}
         </Box>
