@@ -8,7 +8,7 @@ answer is readable from the task text (the task's own sentences plus text before
 
 | # | element | what makes it count | does not count |
 |---|---|---|---|
-| E1 | prediction before run | only where readers go wrong (a misconception or boundary case in `concepts/NN.md`), the reader predicts a result (rows, value, error) before the block that shows it; narrative leads into other runs | "다음을 실행해 봅시다" with the result directly below |
+| E1 | prediction before run | only where readers go wrong (a misconception or boundary case in `concepts/NN.md`), the reader predicts a result (rows, value, error) before the block that shows it, the prompt labelled in bold `예측 N-K` with its own counter (apart from `직접 해보기 N-K` and `코드 N-M`); narrative leads into other runs | "다음을 실행해 봅시다" with the result directly below |
 | E2 | reproduced failure | the wrong version is run and its real error or wrong output is printed, then explained by mechanism | describing an error in prose without running it |
 | E3 | diagnosis without answer | a broken artifact plus its observed output; the reader finds the cause from evidence; the answer is only in the answer key | a checklist of "things to check" |
 | E4 | transfer with traps | different surface (other entity, period, policy) and ≥ 2 traps a copied solution would fall into, each named in the answer key | same task with renamed tables; a task sentence that names the method to use |
@@ -39,12 +39,12 @@ These exemplars come from a MySQL chapter on aggregation. Copy the shape; never 
 **E3 — diagnosis without answer**
 
 ```
-### 직접 해보기 N-K: <symptom in the reader's words>
+### 직접 해보기 N-K: <symptom in the reader's words>   ← K counts exercises only, apart from 예측 N-K and 코드 N-M
 <colleague's goal in one sentence>
-코드 N-a 진단할 <artifact>          ← runnable, broken in 2 independent ways
-코드 N-b 코드 N-a의 관찰 결과        ← real output
+코드 N-M 진단할 <artifact>          ← runnable, broken in 2 independent ways
+코드 N-(M+1) 코드 N-M의 관찰 결과        ← real output
 찾을 것:
-1. 기준 결과(코드 N-x)와 다른 곳을 모두 찾고, 진단 순서 몇 번으로 설명되는지
+1. 기준 결과(코드 N-(M-k))와 다른 곳을 모두 찾고, 진단 순서 몇 번으로 설명되는지
 2. <the one surprising value>의 원인
 3. 구조를 유지한 채 고친 <artifact>와 관찰 결과
 ```
@@ -57,7 +57,7 @@ other (e.g. `COUNT(o.order_id)` fixes the empty customer but not the item-vs-ord
 ```
 ## 직접 해보기
 (chapter end: <same skill, different surface>)
-코드 N-c 과제용 추가 데이터          ← plants the traps:
+코드 N-(M+k) 과제용 추가 데이터          ← plants the traps:
   - a row excluded by status (cancelled)
   - a row exactly on the half-open boundary
   - a tie that only the requested policy ranks correctly
