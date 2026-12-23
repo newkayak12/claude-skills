@@ -251,16 +251,18 @@ for (const cols of WIDTHS) {
 }
 
 // ---- board Clears tab: one line per check, columns aligned, a hold line; fictional data ----
-for (const cols of WIDTHS) {
+// 82 and 46 are the live pane widths of a 190 and a 110 column terminal.
+for (const cols of [...WIDTHS, 82, 46]) {
   test(`Clears tab at ${cols} columns: one-line tab row, one line per check, hold line, fits`, async ($, on) => {
     const e = (id: string, ago: number, percent: number, decision: string, outcome: string, tokensBefore?: number, tokensAfter?: number) =>
       ({ id, ts: NOW - ago * 60000, session: 's1', percent, threshold: 30, decision, outcome, ...(tokensBefore ? { tokensBefore } : {}), ...(tokensAfter ? { tokensAfter } : {}) })
     const store = {
       'auto-clear.log': [
         e('a', 190, 12, 'below', 'below'), e('b', 120, 34, 'clear', 'handoff-failed', 340000), e('c', 60, 36, 'skipped:latched', 'skipped:latched'),
-        e('d', 5, 41, 'clear', 'cleared', 410000, 12000),
+        // two agents, so the cut at 46 columns lands on a comma, not on a space
+        e('d', 5, 41, 'clear', 'cleared', 410000, 12000), e('e', 2, 44, 'deferred:2 subagents, 1 shell', 'deferred:2 subagents, 1 shell'),
       ],
-      'auto-clear.hold': { kind: 'latch', session: 's1', threshold: 30, percent: 36, outcome: 'handoff-failed' },
+      'auto-clear.hold:me': { kind: 'latch', session: 'me', threshold: 30, percent: 36, outcome: 'handoff-failed' },
     }
     guardWorld(on, { store, surfaces: ['desktop'], proc: () => ran('') })
     on('session.id', () => ({ value: 'me' }))
@@ -268,9 +270,30 @@ for (const cols of WIDTHS) {
     await $.command.run({ command: 'board', args: 'clears' } as never)
     const tree = await (await $.ui.mount({ plugin: 'session', surface: 'desktop', component: 'Pane', requestId: 'board', props: prop('Board', cols) })).drawn()
     const body = generic('clears', frame(tree as any, 'Board', cols), cols)
-    expect(body.filter(l => l.includes('board') && l.includes('Clears [6]'))).toHaveLength(1)
+    if (cols >= 82) expect(body.filter(l => l.includes('board') && l.includes('Clears [6]'))).toHaveLength(1)
     if (SHOW) throw new Error('\n' + body.join('\n'))
-    expect(body.filter(l => /^[✓✗·⏸] \d/.test(l.trim()))).toHaveLength(4)
+    const rows = body.filter(l => /^[✓✗·⏸] +\d/.test(l))
+    expect(rows).toHaveLength(5)
+    // the space after the icon stays: the icon sits in a box that does not give way
+    for (const l of rows) expect(l).toMatch(/^[✓✗·⏸] +\d+[smhd] ago /)
+    const icons: any[] = []
+    const walk = (n: any): void => {
+      if (n === null || typeof n !== 'object') return
+      const kid = n.children?.[0]
+      if (n.type === 'Box' && n.props?.flexShrink === 0 && kid?.type === 'Text' && /^[✓✗·⏸]$/.test(String(kid.children?.join('')))) icons.push(n)
+      ;(n.children ?? []).forEach(walk)
+    }
+    walk(tree)
+    expect(icons).toHaveLength(5)
+    // the outcome is whole, without the `clear →` prefix; the long deferred list may end in `…` after its first word
+    for (const word of [' cleared', ' handoff-failed', ' skipped:latched', ' below']) expect(rows.filter(l => l.includes(word))).toHaveLength(1)
+    expect(rows.filter(l => /^⏸ .* deferred:2 /.test(l))).toHaveLength(1)
+    expect(rows.some(l => l.includes('clear →'))).toBe(false)
+    // the token figures are whole or absent, never cut
+    const figures = rows.filter(l => l.includes('ctx'))
+    for (const l of figures) expect(l).toMatch(/ctx \d+k → (\d+k|\?)$/)
+    expect(figures).toHaveLength(cols >= 82 ? 2 : 0)
+    if (cols >= 82) expect(rows.filter(l => l.includes('deferred:2 subagents, 1 shell'))).toHaveLength(1)
     expect(body.some(l => l.includes('held after handoff-failed'))).toBe(true)
   })
 }

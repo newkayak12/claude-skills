@@ -84,6 +84,14 @@ async function record($: any, d: Omit<Denial, 'id' | 'ts'>) {
   } catch {}
 }
 
+// The pane's rows come from the store: a /clear empties plugin state and raises no session.start.
+export async function loadDenials($: any) {
+  try {
+    const kept = (await $.store.get(DENIALS_KEY)) as Denial[] | undefined
+    if (kept) await update($, guardAtom, () => ({ denials: kept }))
+  } catch {}
+}
+
 // A guard stop: log it, tell the person, answer the deny.
 async function stop($: any, ctx: Ctx, reason: string, source: 'guard' | 'declined', rule: string) {
   if (ctx.log) await record($, { tool: ctx.tool, call: ctx.call, reason, source, rule, agentId: ctx.agentId })
@@ -199,6 +207,7 @@ export const register: Register = (on, options) => {
       await $.ui.close({ id: PANE })
       return { text: 'Denials pane closed.' }
     }
+    await loadDenials($)
     await $.ui.open({ id: PANE, title: 'Denied calls', focus: true, closeOnEscape: true })
     return { text: 'Denials pane opened.' }
   }).catch(($, e, next) => next(e))

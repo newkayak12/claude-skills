@@ -6,17 +6,37 @@ export const DEFAULT_THRESHOLD = 30
 export const MIN = 5
 export const MAX = 95
 export const LOG_KEY = 'auto-clear.log'
-export const CONFIG_KEY = 'auto-clear.config'
-export const HOLD_KEY = 'auto-clear.hold'
 export const LOG_CAP = 50
 export const LOG_SHOWN = 10
 export const HANDOFF_HEADER =
   'This conversation was cleared automatically at the context threshold. The handoff below is its start; continue from it.\n\n'
 
+// Holds and claims are one store key per session: another session's turn end never touches them.
+export const HOLD_PREFIX = 'auto-clear.hold:'
+export const CLAIM_PREFIX = 'auto-clear.claim:'
+export const holdKey = (session: string) => HOLD_PREFIX + session
+export const claimKey = (session: string) => CLAIM_PREFIX + session
+export const HOLDS_MAX = 50
+export const HOLDS_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000
+
+// The claim of a run in progress, kept in the store so it outlasts a module reload. A recap fork takes far less than this.
+export const CLAIM_TTL_MS = 5 * 60 * 1000
+export type Claim = { owner: string; ts: number }
+export const claimLive = (claim: Claim | undefined, now: number) => !!claim && now - claim.ts < CLAIM_TTL_MS
+
+// Why a clear must wait: running work counted by kind, then what could not be read. Idle teammates do not count.
+export function deferReason(work: { items: { kind: string }[]; unknown: string[] }): string | undefined {
+  const count = new Map<string, number>()
+  for (const { kind } of work.items) count.set(kind, (count.get(kind) ?? 0) + 1)
+  const parts = [...count].map(([kind, n]) => `${n} ${kind}${n > 1 ? 's' : ''}`)
+  if (work.unknown.length) parts.push(`unknown ${work.unknown.join(', ')}`)
+  return parts.length ? parts.join(', ') : undefined
+}
+
 export type Settings = { enabled: boolean; threshold: number }
 
 // One hold: a latch after a run that did not clear, a floor after a clear whose new context is still over the threshold.
-export type Hold = { kind: 'latch' | 'floor'; session: string; threshold: number; percent: number; outcome?: string }
+export type Hold = { kind: 'latch' | 'floor'; session: string; threshold: number; percent: number; outcome?: string; ts?: number }
 
 export type LogEntry = {
   id: string
@@ -37,7 +57,6 @@ export type Parsed =
   | { kind: 'log' }
   | { kind: 'on' }
   | { kind: 'off' }
-  | { kind: 'reset' }
   | { kind: 'set'; value: number }
   | { kind: 'invalid'; arg: string }
 
@@ -46,7 +65,7 @@ const validThreshold = (v: unknown): v is number => typeof v === 'number' && Num
 export function parseAutoClearArgs(args: string | undefined): Parsed {
   const a = (args ?? '').trim().toLowerCase()
   if (a === '' || a === 'status') return { kind: 'status' }
-  if (a === 'log' || a === 'on' || a === 'off' || a === 'reset') return { kind: a }
+  if (a === 'log' || a === 'on' || a === 'off') return { kind: a }
   const m = /^(\d+(?:\.\d+)?)%?$/.exec(a)
   if (m) {
     const value = Number(m[1])
@@ -55,44 +74,14 @@ export function parseAutoClearArgs(args: string | undefined): Parsed {
   return { kind: 'invalid', arg: (args ?? '').trim() }
 }
 
-// Store (set by /auto-clear) first, then the plugin option, then the default. An invalid value falls through; nothing is clamped.
-export function effectiveSettings(store: unknown, options: unknown): Settings {
-  const s = (store && typeof store === 'object' ? store : {}) as Record<string, unknown>
+// The /config row is the only setting; /auto-clear writes that row. An invalid value falls to the default.
+export function effectiveSettings(options: unknown): Settings {
   const raw = (options && typeof options === 'object' ? options : {}) as Record<string, unknown>
   // /config delivers typed values; a string form ("true", "40") is read the same.
-  const o: Record<string, unknown> = { ...raw }
   const en = raw[ENABLED_FIELD]
-  if (en === 'true' || en === 'false') o[ENABLED_FIELD] = en === 'true'
   const th = raw[THRESHOLD_FIELD]
-  if (typeof th === 'string' && th.trim() !== '') o[THRESHOLD_FIELD] = Number(th)
-  const pick = <T,>(field: string, ok: (v: unknown) => v is T, dflt: T): T => {
-    for (const src of [s, o]) if (ok(src[field])) return src[field] as T
-    return dflt
-  }
-  return {
-    enabled: pick(ENABLED_FIELD, (v): v is boolean => typeof v === 'boolean', false),
-    threshold: pick(THRESHOLD_FIELD, validThreshold, DEFAULT_THRESHOLD),
-  }
-}
-
-export type Source = 'command' | 'config' | 'default'
-
-// Where each effective value comes from, by the same order effectiveSettings reads.
-export function settingSources(store: unknown, options: unknown): { enabled: Source; threshold: Source } {
-  const from = (field: 'enabled' | 'threshold'): Source => {
-    const key = field === 'enabled' ? ENABLED_FIELD : THRESHOLD_FIELD
-    const probe = (src: unknown) => {
-      const v = (src && typeof src === 'object' ? (src as Record<string, unknown>)[key] : undefined) as unknown
-      return field === 'enabled'
-        ? typeof v === 'boolean' || v === 'true' || v === 'false'
-        : validThreshold(typeof v === 'string' && v.trim() !== '' ? Number(v) : v)
-    }
-    // the store is strict: only typed values count
-    const strict = store && typeof store === 'object' ? (store as Record<string, unknown>)[key] : undefined
-    if (field === 'enabled' ? typeof strict === 'boolean' : validThreshold(strict)) return 'command'
-    return probe(options) ? 'config' : 'default'
-  }
-  return { enabled: from('enabled'), threshold: from('threshold') }
+  const value = typeof th === 'string' && th.trim() !== '' ? Number(th) : th
+  return { enabled: en === true || en === 'true', threshold: validThreshold(value) ? value : DEFAULT_THRESHOLD }
 }
 
 export type Reading = { percent: number; threshold: number; session: string; explicitOn?: boolean }
@@ -143,6 +132,9 @@ function age(ms: number): string {
   return `${Math.floor(s / 86400)}d ago`
 }
 
+// A check that never ran has one word for both.
+const what = (e: LogEntry) => (e.decision === e.outcome ? e.outcome : `${e.decision} → ${e.outcome}`)
+
 export function fmtLog(list: LogEntry[], now: number): string {
   if (list.length === 0) return 'auto-clear: no checks logged yet'
   return list
@@ -150,7 +142,7 @@ export function fmtLog(list: LogEntry[], now: number): string {
     .reverse()
     .map(e => {
       const ctx = e.tokensBefore !== undefined ? `  ctx ${e.tokensBefore} → ${e.tokensAfter ?? '?'}` : ''
-      return `${age(now - e.ts)}  ${e.percent}% vs ${e.threshold}%  ${e.decision} → ${e.outcome}${ctx}`
+      return `${age(now - e.ts)}  ${e.percent}% vs ${e.threshold}%  ${what(e)}${ctx}`
     })
     .join('\n')
 }
@@ -161,20 +153,12 @@ export function fmtHold(hold: Hold): string {
     : `held after ${hold.outcome ?? 'a failed run'}, released by a reading under ${hold.threshold}%, a new threshold, a new session or /auto-clear on`
 }
 
-const SRC: Record<Source, string> = { command: 'command', config: '/config', default: 'default' }
-
-export function fmtStatus(s: {
-  enabled: boolean; threshold: number; percent?: number; last?: LogEntry; hold?: Hold; now: number
-  sources?: { enabled: Source; threshold: Source }
-}): string {
+export function fmtStatus(s: { enabled: boolean; threshold: number; percent?: number; last?: LogEntry; hold?: Hold; now: number }): string {
   const lines = [
     `auto-clear: ${s.enabled ? 'on' : 'off'}, threshold ${s.threshold}%`,
     `context: ${s.percent === undefined ? '?' : `${s.percent}%`}`,
-    s.last ? `last check: ${age(s.now - s.last.ts)}, ${s.last.percent}%, ${s.last.decision} → ${s.last.outcome}` : 'last check: none',
+    s.last ? `last check: ${age(s.now - s.last.ts)}, ${s.last.percent}%, ${what(s.last)}` : 'last check: none',
   ]
-  if (s.sources) {
-    lines.push(`enabled from ${SRC[s.sources.enabled]}, threshold from ${SRC[s.sources.threshold]}${s.sources.enabled === 'command' || s.sources.threshold === 'command' ? ' (/auto-clear reset gives them back to /config)' : ''}`)
-  }
   if (s.hold) lines.push(fmtHold(s.hold))
   return lines.join('\n')
 }

@@ -88,6 +88,44 @@ test('/handoff still answers with the recap when storing it fails', async ($, on
   expect(store.size).toBe(0)
 })
 
+const RECAP = 'GOAL: ship\n6. Corrections\n- use tabs'
+// /handoff headless: the answer is the recap text, the store holds what was kept
+const handoff = async ($: any, on: any, agents: unknown[], tasks: unknown[]) => {
+  const store = memoryStore(on)
+  clockAt(on)
+  on('session.surfaces', () => ({ value: [] }))
+  on('session.root', () => ({ value: '/proj' }))
+  on('session.id', () => ({ value: 'sid' }))
+  on('model.fork', () => ({ value: { isAnswered: true, text: RECAP } }) as never)
+  on('agent.list', () => ({ value: agents }) as never)
+  on('process.run', () => ({ value: { exitCode: 0, stdout: JSON.stringify(tasks), stderr: '' } }) as never)
+  const text = (await run($, 'handoff')).text!
+  return { text, kept: (store.get('recap.project:/proj') as { text: string }).text, lessons: store.get('lessons.project:/proj') }
+}
+
+test('a recap written while work runs lists it above the recap text, lessons still parsed', async ($, on) => {
+  const r = await handoff(
+    $,
+    on,
+    [
+      { id: 'a1', status: 'running', type: 'Explore', description: 'map the hooks' },
+      { id: 'x', status: 'idle', type: 'teammate', teammateId: 'rev@team', description: 'review' },
+    ],
+    [{ id: 't1', name: 'card 9' }],
+  )
+  const list = 'Running when this was written:\n- subagent: map the hooks\n- teams task: card 9\n\nIdle teammates:\n- rev@team'
+  expect(r.text).toBe(`${list}\n\n${RECAP}`)
+  expect(r.kept).toBe(r.text)
+  expect(r.lessons).toEqual(['use tabs'])
+})
+
+test('a recap written with nothing running is the fork text unchanged, lessons parsed', async ($, on) => {
+  const r = await handoff($, on, [{ id: 'a1', status: 'completed', type: 'Explore', description: 'done' }], [])
+  expect(r.text).toBe(RECAP)
+  expect(r.kept).toBe(RECAP)
+  expect(r.lessons).toEqual(['use tabs'])
+})
+
 test('a recap stored with the old key and prewriteId fields still prints through /last-recap',async ($, on) => {
   memoryStore(on, { 'recap.project:/proj': { text: 'OLD', ts: NOW, sessionId: 's', key: '4:zz', prewriteId: 'pw' } })
   clockAt(on)

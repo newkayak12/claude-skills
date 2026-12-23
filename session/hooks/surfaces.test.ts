@@ -121,9 +121,42 @@ for (const surface of SURFACES) {
     { id: 'c2', ts: NOW - 300e3, session: 's1', percent: 33, threshold: 30, decision: 'clear', outcome: 'handoff-failed', tokensBefore: 330000 },
     { id: 'c3', ts: NOW - 900e3, session: 's1', percent: 12, threshold: 30, decision: 'below', outcome: 'below' },
   ]
+  const heldBy = (session: string, outcome: string) => ({ kind: 'latch', session, threshold: 30, percent: 33, outcome })
   pane('Clears tab, drawn on every surface (log and hold)', 'board', 'Board', {
-    store: { 'auto-clear.log': CLEARS, 'auto-clear.hold': { kind: 'latch', session: 's1', threshold: 30, percent: 33, outcome: 'handoff-failed' } },
+    store: { 'auto-clear.log': CLEARS, 'auto-clear.hold:me': heldBy('me', 'handoff-failed') },
   }, async $ => { await run($, 'board', 'clears') }, 'held after handoff-failed')
+  pane("Clears tab with two sessions' holds: only this session's hold line", 'board', 'Board', {
+    store: { 'auto-clear.log': CLEARS, 'auto-clear.hold:other': heldBy('other', 'clear-failed'), 'auto-clear.hold:me': heldBy('me', 'handoff-failed') },
+  }, async $ => { await run($, 'board', 'clears') }, 'held after handoff-failed', tree => {
+    onlyShared(tree)
+    expect(texts(tree).filter(t => t.includes('held '))).toHaveLength(1)
+    expect(texts(tree).join('\n')).not.toContain('held after clear-failed')
+  })
+  pane('Clears tab when only another session is held: no hold line', 'board', 'Board', {
+    store: { 'auto-clear.log': CLEARS, 'auto-clear.hold:other': heldBy('other', 'clear-failed') },
+  }, async $ => { await run($, 'board', 'clears') }, 'clears (3)', tree => {
+    onlyShared(tree)
+    expect(texts(tree).filter(t => t.includes('held '))).toEqual([])
+  })
+  const DEFERRED = 'deferred:1 subagent, 1 shell'
+  // deferred before the recap, and after it (decision clear)
+  for (const [when, decision, what] of [['a deferred row', DEFERRED, DEFERRED], ['a row deferred after the recap', 'clear', DEFERRED]] as const) {
+    pane(`Clears tab, ${when}: held icon, warning colour, one line`, 'board', 'Board', {
+      store: { 'auto-clear.log': [{ id: 'd1', ts: NOW - 60e3, session: 'me', percent: 41, threshold: 30, decision, outcome: DEFERRED }] },
+    }, async $ => { await run($, 'board', 'clears') }, what, tree => {
+      onlyShared(tree)
+      const warned: any[] = []
+      const walk = (n: any): void => {
+        if (Array.isArray(n)) return n.forEach(walk)
+        if (n === null || typeof n !== 'object') return
+        if (n.type === 'Text' && n.props?.color === 'warning') warned.push(n)
+        walk(n.children)
+      }
+      walk(tree)
+      expect(warned.map(n => texts(n).join(''))).toEqual(['⏸', what])
+      expect(warned[1].props.wrap).toBe('truncate-end')
+    })
+  }
   pane('Clears tab, empty, drawn on every surface', 'board', 'Board', {}, async $ => { await run($, 'board', 'clears') }, 'no checks logged yet')
   pane('Clears tab rows, drawn on every surface', 'board', 'Board', { store: { 'auto-clear.log': CLEARS } }, async $ => { await run($, 'board', 'clears') }, '✓')
   pane('reap-list pane', 'reap-list', 'Reap list', {}, async $ => { await run($, 'reap-list') }, 'daemon.mjs')

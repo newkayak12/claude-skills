@@ -29,7 +29,7 @@ import { register as registerMemo } from './memo.tsx'
 import { register as registerHint } from './hint.ts'
 import { register as registerCompact } from './compact.tsx'
 import { register as registerAutoClear } from './autoclear.tsx'
-import { asLog, fmtHold, HOLD_KEY, LOG_KEY, LOG_SHOWN } from './autoclear-logic.ts'
+import { asLog, fmtHold, holdKey, LOG_KEY, LOG_SHOWN } from './autoclear-logic.ts'
 import type { Hold } from './autoclear-logic.ts'
 import { aliveCount, register as registerAgents } from './agents.tsx'
 import { register as registerStatusLine } from './statusline.ts'
@@ -976,9 +976,11 @@ export const register: Register = (on, options) => {
 
     if (current === 'clears') {
       const log = asLog(await $.store.get(LOG_KEY).catch(() => undefined)).slice(-LOG_SHOWN).reverse()
-      const hold = (await $.store.get(HOLD_KEY).catch(() => undefined)) as Hold | undefined
+      const hold = (await $.store.get(holdKey(String(await $.session.id()))).catch(() => undefined)) as Hold | undefined
       const lines = log.map(l => clearLine(l, now))
-      const w = (k: 'age' | 'pct' | 'what') => Math.max(...lines.map(l => l[k].length))
+      const w = (k: 'age' | 'pct' | 'what' | 'ctx') => Math.max(...lines.map(l => l[k].length))
+      // the token figures give way first: shown only when every row has room (section border 4, icon 1, gaps 4, 'ctx ' 4)
+      const showCtx = lines.length > 0 && (Number(e.props.bodyColumns) || 999) >= 13 + w('age') + w('pct') + w('what') + w('ctx')
       return (
         <Box flexDirection="column">
           {header}
@@ -988,11 +990,11 @@ export const register: Register = (on, options) => {
               {lines.length === 0 && <Text dimColor>○ no checks logged yet: /auto-clear on arms it</Text>}
               {lines.map((l, i) => (
                 <Box key={`c-${log[i]!.id}`} gap={1}>
-                  <Text color={l.tone}>{l.icon}</Text>
+                  <Box flexShrink={0}><Text color={l.tone}>{l.icon}</Text></Box>
                   <Box flexShrink={0} width={w('age')}><Text dimColor>{l.age}</Text></Box>
                   <Box flexShrink={0} width={w('pct')}><Text>{l.pct}</Text></Box>
                   <Box flexShrink={1} width={w('what')}><Text color={l.tone === 'inactive' ? undefined : l.tone} dimColor={l.tone === 'inactive'} wrap="truncate-end">{l.what}</Text></Box>
-                  {l.ctx !== '' && <Box flexShrink={0}><Text dimColor>{`ctx ${l.ctx}`}</Text></Box>}
+                  {showCtx && l.ctx !== '' && <Box flexShrink={0}><Text dimColor>{`ctx ${l.ctx}`}</Text></Box>}
                 </Box>
               ))}
               {hold && <Text color="warning" wrap="truncate-end">{`⏸ ${fmtHold(hold)}`}</Text>}

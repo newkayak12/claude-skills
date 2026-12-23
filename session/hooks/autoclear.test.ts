@@ -2,18 +2,23 @@ import { test, expect } from 'claude-code/testing'
 
 import { register } from './autoclear.tsx'
 import { recapNow } from './compact.tsx'
-import { HANDOFF_HEADER, CONFIG_KEY, HOLD_KEY, LOG_KEY } from './autoclear-logic.ts'
+import { CLAIM_TTL_MS, claimKey, HANDOFF_HEADER, holdKey, LOG_KEY } from './autoclear-logic.ts'
 import { SURFACES } from './testkit.ts'
 import type { Surface } from './testkit.ts'
 
 // autoclear.tsx is not a hooks module the engine scans until mod.tsx wires it, so these tests drive its
 // handlers with a hand-made `$` (as statusline.test.ts does) and count every call.
 const TURN = { reason: 'answer', answer: 'ok', durationMs: 1, isAborted: false, turnId: 't' } as never
+const CUT = { ...(TURN as object), reason: 'interrupted', isAborted: true } as never
 const AGENT_TURN = { ...(TURN as object), agentId: 'a1' } as never
 const RECAP_KEY = 'recap.project:/proj'
 const OLD = { text: 'OLD', ts: 1, sessionId: 's1' }
+const ENABLED_ROW = 'session.auto_clear_enabled'
+const THRESHOLD_ROW = 'session.auto_clear_threshold'
+const START = Date.parse('2026-12-23T09:00:00Z')
 const settle = () => new Promise(r => setTimeout(r, 30))
 
+type Task = { type: string; id: string; command?: string; description?: string }
 type World = {
   surfaces?: readonly Surface[]
   percent?: number
@@ -26,38 +31,89 @@ type World = {
   options?: Record<string, unknown>
 }
 
+const SHELL: Task = { type: 'shell', id: 'b1', command: 'npm test' }
+const MONITOR: Task = { type: 'monitor', id: 'm1', description: 'watch the log' }
+
 // guardWorld's engine plus the calls the watcher makes; counts every fork and load.
 const world = (w: World = {}) => {
+  const options = w.options ?? { auto_clear_enabled: true }
   const store = Object.assign(
-    new Map<string, unknown>(Object.entries({ [RECAP_KEY]: OLD, [CONFIG_KEY]: { auto_clear_enabled: true }, ...w.store })),
+    new Map<string, unknown>(Object.entries({ [RECAP_KEY]: OLD, ...w.store })),
     { writes: 0 },
   )
   const cells = new Map<string, unknown>()
+  const rows = new Map<string, unknown>([
+    [ENABLED_ROW, options.auto_clear_enabled ?? false],
+    [THRESHOLD_ROW, options.auto_clear_threshold ?? 30],
+  ])
   const s = {
-    store, forks: 0, loads: [] as any[], toasts: [] as string[], opened: [] as unknown[], rows: 5, id: 's1',
-    percent: w.percent ?? 40, tokens: w.tokens ?? 400, status: w.status ?? ('idle' as string),
-    fork: w.fork ?? { isAnswered: true, text: 'HANDOFF TEXT' }, load: w.load ?? 'ok', changeRowsOnFork: false,
-    $: undefined as any, turn: undefined as unknown as (e: unknown) => Promise<unknown>,
-    run: undefined as unknown as (args?: string) => Promise<{ text?: string }>,
+    store, cells, rows, forks: 0, loads: [] as any[], toasts: [] as string[], opened: [] as unknown[], rowCount: 5, id: 's1',
+    now: START, percent: w.percent ?? 40, tokens: w.tokens ?? 400, status: w.status ?? ('idle' as string),
+    fork: w.fork ?? { isAnswered: true, text: 'HANDOFF TEXT' }, load: w.load ?? 'ok',
+    // what happens while the recap is being written
+    duringFork: undefined as undefined | (() => unknown),
+    agents: [] as { id: string; type: string; status: string; description: string }[], agentsFail: false,
+    tasks: [] as { id: string; name: string; session: string }[], tasksFail: false,
+    sets: [] as { key: string; value: unknown }[], deny: undefined as string | undefined, keep: false,
+    // store writes and config writes in the order they happened
+    order: [] as string[],
+    $: undefined as any,
+    handlers: new Map<string, (...a: any[]) => Promise<any>>(),
+    register: () => {},
+    stop: (tasks: Task[] = []) => s.handlers.get('classic.Stop')!(s.$, { background_tasks: tasks }, async () => ({})),
+    // the engine raises classic.Stop before turn.complete on a main turn; null = it raised none
+    turn: async (e: any = TURN, tasks: Task[] | null = []) => {
+      if (tasks && e.agentId === undefined) await s.stop(tasks)
+      return s.handlers.get(e.reason === 'answer' ? 'turn.complete' : 'turn.complete:other')!(s.$, e, async (x: any) => ({ text: x.answer }))
+    },
+    end: (reason = 'clear') => s.handlers.get('session.end')!(s.$, { reason, sessionId: s.id }, async (x: any) => ({ sessionId: x.sessionId })),
+    run: async (args?: string) =>
+      (await s.handlers.get('command.run:auto-clear')!(s.$, { args: args ?? '' }, async () => undefined)) as { text?: string },
   }
   const surfaces = w.surfaces ?? ['terminal']
   s.$ = {
-    clock: { now: async () => Date.parse('2026-12-23T09:00:00Z') },
+    plugin: { name: 'session', root: '/plugin' },
+    clock: { now: async () => s.now },
     store: {
       get: async (k: string) => (store.has(k) ? JSON.parse(JSON.stringify(store.get(k))) : undefined),
-      set: async (k: string, v: unknown) => void (store.writes++, store.set(k, JSON.parse(JSON.stringify(v)))),
-      delete: async (k: string) => void store.delete(k),
+      set: async (k: string, v: unknown) => void (store.writes++, s.order.push(`set ${k}`), store.set(k, JSON.parse(JSON.stringify(v)))),
+      delete: async (k: string) => void (s.order.push(`delete ${k}`), store.delete(k)),
+      keys: async () => [...store.keys()],
     },
     state: {
       get: async (a: any) => ({ value: cells.get(`${a.plugin}.${a.key}`), version: 1 }),
-      set: async (a: any) => (cells.set(`${a.plugin}.${a.key}`, a.value), { isSet: true, version: 2 }),
+      set: async (a: any, value: unknown) => (cells.set(`${a.plugin}.${a.key}`, value), { isSet: true, version: 2 }),
+    },
+    config: {
+      list: async () => [...rows].map(([key, value]) => ({ key, value })),
+      set: async ({ key, value }: { key: string; value: unknown }) => {
+        s.order.push(`config ${key}`)
+        s.sets.push({ key, value })
+        if (s.deny) return { deny: s.deny }
+        if (!s.keep) rows.set(key, value)
+        return { value }
+      },
+    },
+    agent: {
+      list: async () => {
+        if (s.agentsFail) throw new Error('no agent list')
+        return s.agents
+      },
+    },
+    process: {
+      run: async (argv: string[]) => {
+        if (s.tasksFail) return { exitCode: 1, stdout: '', stderr: 'EACCES' }
+        const ids = argv[argv.indexOf('--sessions') + 1]!.split(',')
+        const open = s.tasks.filter(t => ids.includes(t.session)).map(({ id, name }) => ({ id, name }))
+        return { exitCode: 0, stdout: JSON.stringify(open), stderr: '' }
+      },
     },
     ui: { toast: (t: string) => void s.toasts.push(t), open: async (o: unknown) => void s.opened.push(o) },
     model: {
       fork: async () => {
         s.forks++
         if (w.forkMs) await new Promise(r => setTimeout(r, w.forkMs))
-        if (s.changeRowsOnFork) s.rows++
+        await s.duringFork?.()
         return s.fork
       },
     },
@@ -66,7 +122,7 @@ const world = (w: World = {}) => {
       id: async () => s.id,
       root: async () => '/proj',
       usage: async () => ({ context: { window: 1000, tokens: s.tokens, percent: s.percent } }),
-      messages: async () => Array.from({ length: s.rows }, () => ({ role: 'user' })),
+      messages: async () => Array.from({ length: s.rowCount }, () => ({ role: 'user' })),
       info: async () => ({ state: { status: s.status } }),
       load: async (e: unknown) => {
         s.loads.push(e)
@@ -76,22 +132,23 @@ const world = (w: World = {}) => {
       },
     },
   }
-  const handlers = new Map<string, (...a: any[]) => Promise<any>>()
   const on: any = (event: string, m: any, h?: any) => {
-    handlers.set(event + (typeof m === 'object' && m.command ? `:${m.command}` : ''), h ?? m)
+    const suffix = m?.command ? `:${m.command}` : event === 'turn.complete' && m?.reason !== 'answer' ? ':other' : ''
+    s.handlers.set(event + suffix, h ?? m)
     return { catch: () => undefined }
   }
-  register(on, (w.options ?? {}) as never)
-  s.turn = e => handlers.get('turn.complete')!(s.$, e, async (x: any) => ({ text: x.answer }))
-  s.run = async args => handlers.get('command.run:auto-clear')!(s.$, { args: args ?? '' }, async () => undefined)
+  // a new copy of the module over the same store, as a reload makes
+  s.register = () => register(on, options as never)
+  s.register()
   return s
 }
 const log = (s: { store: Map<string, unknown> }) => (s.store.get(LOG_KEY) ?? []) as any[]
-const hold = (s: { store: Map<string, unknown> }) => s.store.get(HOLD_KEY) as any
+const hold = (s: { store: Map<string, unknown> }, session = 's1') => s.store.get(holdKey(session)) as any
+const LATCH = { kind: 'latch', session: 's1', threshold: 30, percent: 40, outcome: 'clear-failed:x' }
 
 test('AC-1 at or over the threshold: one fork, one load with the handoff row, log cleared, tokensAfter on the next turn', async () => {
   const s = world()
-  await s.turn(TURN)
+  await s.turn()
   await settle()
   expect(s.forks).toBe(1)
   expect(s.loads).toHaveLength(1)
@@ -104,35 +161,36 @@ test('AC-1 at or over the threshold: one fork, one load with the handoff row, lo
   expect(log(s)[0]).toMatchObject({ decision: 'clear', outcome: 'cleared', tokensBefore: 400, newSession: 'new1', handoffChars: 12 })
   expect(log(s)[0].tokensAfter).toBeUndefined()
   expect(s.toasts.some(t => t.includes('context cleared'))).toBe(true)
+  expect(s.store.has(claimKey('s1'))).toBe(false)
   // the new conversation's first answer turn: its context is the "after"
   s.id = 'new1'
   s.percent = 3
   s.tokens = 30
-  await s.turn(TURN)
+  await s.turn()
   await settle()
   expect(log(s)[0].tokensAfter).toBe(30)
   expect(log(s)[1]).toMatchObject({ decision: 'below' })
-  expect(hold(s)).toBeUndefined()
+  expect(hold(s, 'new1')).toBeUndefined()
   expect(s.forks).toBe(1)
 })
 
 test('floor: the new context is still over the threshold → floor hold, the next turn is skipped:floor', async () => {
   const s = world()
-  await s.turn(TURN)
+  await s.turn()
   await settle()
   s.id = 'new1'
   s.percent = 35
-  await s.turn(TURN)
-  await s.turn(TURN)
+  await s.turn()
+  await s.turn()
   await settle()
-  expect(hold(s)).toMatchObject({ kind: 'floor', session: 'new1', threshold: 30, percent: 35 })
+  expect(hold(s, 'new1')).toMatchObject({ kind: 'floor', session: 'new1', threshold: 30, percent: 35 })
   expect(log(s).map(e => e.decision)).toEqual(['clear', 'skipped:floor', 'skipped:floor'])
   expect(s.forks).toBe(1)
 })
 
 test('below the threshold: no fork, no load, logged below', async () => {
   const s = world({ percent: 10 })
-  await s.turn(TURN)
+  await s.turn()
   await settle()
   expect(s.forks).toBe(0)
   expect(s.loads).toHaveLength(0)
@@ -141,7 +199,7 @@ test('below the threshold: no fork, no load, logged below', async () => {
 
 test('AC-2 handoff-failed: no load, recap and lessons unchanged, latch', async () => {
   const s = world({ fork: { isAnswered: false, reason: 'aborted' }, store: { 'lessons.project:/proj': ['keep'] } })
-  await s.turn(TURN)
+  await s.turn()
   await settle()
   expect(s.loads).toHaveLength(0)
   expect(log(s)[0].outcome).toBe('handoff-failed:aborted')
@@ -159,99 +217,541 @@ test('AC-3 skipped:agent: no fork, no log entry', async () => {
   expect(log(s)).toEqual([])
 })
 
-test('AC-3 skipped:headless: no fork, no log entry', async () => {
+test('AC-3 skipped:headless: no fork, no log entry, nothing written', async () => {
   const s = world({ surfaces: [] })
-  await s.turn(TURN)
+  await s.turn()
+  await s.turn(CUT)
   await settle()
   expect(s.forks).toBe(0)
   expect(log(s)).toEqual([])
+  expect(s.store.writes).toBe(0)
 })
 
 test('AC-3 skipped:surface: surfaces without terminal → no fork, logged', async () => {
   const s = world({ surfaces: ['desktop', 'mobile'] })
-  await s.turn(TURN)
+  await s.turn()
   await settle()
   expect(s.forks).toBe(0)
   expect(log(s)[0].decision).toBe('skipped:surface')
 })
 
 test('AC-3 skipped:off: off is the default', async () => {
-  const s = world({ store: { [CONFIG_KEY]: {} } })
-  await s.turn(TURN)
+  const s = world({ options: {} })
+  await s.turn()
   await settle()
   expect(s.forks).toBe(0)
   expect(log(s)[0].decision).toBe('skipped:off')
 })
 
-test('options supply enabled and threshold when the store has none', async () => {
-  const s = world({ store: { [CONFIG_KEY]: {} }, options: { auto_clear_enabled: true, auto_clear_threshold: 50 }, percent: 40 })
-  await s.turn(TURN)
+test('the /config options are the only setting: threshold 50, a reading of 40 is below', async () => {
+  const s = world({ options: { auto_clear_enabled: true, auto_clear_threshold: 50 } })
+  await s.turn()
   await settle()
   expect(log(s)[0]).toMatchObject({ decision: 'below', threshold: 50 })
 })
 
+test('off in /config with a leftover stored auto-clear.config that says on: skipped:off, no fork', async () => {
+  const s = world({ options: { auto_clear_enabled: false }, store: { 'auto-clear.config': { auto_clear_enabled: true } } })
+  await s.turn()
+  await settle()
+  expect(s.forks).toBe(0)
+  expect(s.loads).toHaveLength(0)
+  expect(log(s)[0].decision).toBe('skipped:off')
+})
+
 test('AC-3 skipped:running: a second crossing while the first runs forks once', async () => {
   const s = world({ forkMs: 20 })
-  await Promise.all([s.turn(TURN), s.turn(TURN)])
+  await Promise.all([s.turn(), s.turn()])
   await settle()
   await settle()
   expect(s.forks).toBe(1)
+  expect(s.loads).toHaveLength(1)
   expect(log(s).map(e => e.decision).sort()).toEqual(['clear', 'skipped:running'])
+  expect(log(s).map(e => e.outcome).sort()).toEqual(['cleared', 'skipped:running'])
 })
 
 test('AC-3 skipped:floor and skipped:latched come from a stored hold', async () => {
   const floor = { kind: 'floor', session: 's1', threshold: 30, percent: 35 }
-  const a = world({ store: { [HOLD_KEY]: floor } })
-  await a.turn(TURN)
+  const a = world({ store: { [holdKey('s1')]: floor } })
+  await a.turn()
   await settle()
   expect(a.forks).toBe(0)
   expect(log(a)[0].decision).toBe('skipped:floor')
 })
 
 test('AC-3 skipped:latched from a stored latch', async () => {
-  const s = world({ store: { [HOLD_KEY]: { kind: 'latch', session: 's1', threshold: 30, percent: 40, outcome: 'stale' } } })
-  await s.turn(TURN)
+  const s = world({ store: { [holdKey('s1')]: LATCH } })
+  await s.turn()
   await settle()
   expect(s.forks).toBe(0)
   expect(log(s)[0].decision).toBe('skipped:latched')
 })
 
-test('AC-6 a reading under the threshold releases the hold; a different session releases it too', async () => {
-  const s = world({ percent: 10, store: { [HOLD_KEY]: { kind: 'latch', session: 's1', threshold: 30, percent: 40, outcome: 'stale' } } })
-  await s.turn(TURN)
+test('AC-6 a reading under the threshold releases the hold', async () => {
+  const s = world({ percent: 10, store: { [holdKey('s1')]: LATCH } })
+  await s.turn()
   await settle()
   expect(hold(s)).toBeUndefined()
   expect(log(s)[0].decision).toBe('below')
-  s.store.set(HOLD_KEY, { kind: 'latch', session: 'other', threshold: 30, percent: 40, outcome: 'stale' })
+})
+
+// ---- holds are per session ----
+
+test('two sessions on one store: A has a floor, B ends a turn, A is still skipped:floor', async () => {
+  const floor = { kind: 'floor', session: 's1', threshold: 30, percent: 35 }
+  const s = world({ store: { [holdKey('s1')]: floor } })
+  s.id = 'B'
+  s.percent = 10
+  await s.turn()
   s.percent = 40
-  await s.turn(TURN)
+  await s.turn()
+  await settle()
+  expect(s.forks).toBe(1)
+  expect(hold(s, 's1')).toEqual(floor)
+  s.id = 's1'
+  await s.turn()
+  await settle()
+  expect(s.forks).toBe(1)
+  expect(log(s).at(-1)).toMatchObject({ session: 's1', decision: 'skipped:floor' })
+})
+
+test('old holds are bounded: writing one drops those over 30 days old and keeps at most 50', async () => {
+  const day = 24 * 60 * 60 * 1000
+  const store: Record<string, unknown> = { [holdKey('ancient')]: { ...LATCH, session: 'ancient', ts: START - 31 * day } }
+  for (let i = 0; i < 60; i++) store[holdKey(`x${i}`)] = { ...LATCH, session: `x${i}`, ts: START - (i + 1) * 1000 }
+  const s = world({ load: 'reject', store })
+  await s.turn()
+  await settle()
+  const keys = [...s.store.keys()].filter(k => k.startsWith(holdKey('')))
+  expect(keys).toHaveLength(50)
+  expect(keys).toContain(holdKey('s1'))
+  expect(keys).toContain(holdKey('x0'))
+  expect(keys).not.toContain(holdKey('ancient'))
+})
+
+// ---- running work defers ----
+
+const KINDS: { kind: string; label: string; start: (s: ReturnType<typeof world>) => Task[]; finish: (s: ReturnType<typeof world>) => void }[] = [
+  {
+    kind: 'subagent', label: '1 subagent',
+    start: s => { s.agents = [{ id: 'a1', type: 'general-purpose', status: 'running', description: 'build' }]; return [] },
+    finish: s => { s.agents = [{ id: 'a1', type: 'general-purpose', status: 'completed', description: 'build' }] },
+  },
+  { kind: 'shell', label: '1 shell', start: () => [SHELL], finish: () => {} },
+  { kind: 'monitor', label: '1 monitor', start: () => [MONITOR], finish: () => {} },
+  { kind: 'teams task', label: '1 teams task', start: s => { s.tasks = [{ id: 't1', name: 'ship it', session: 's1' }]; return [] }, finish: s => { s.tasks = [] } },
+]
+
+for (const k of KINDS) {
+  test(`${k.kind} running → deferred:${k.label}, no fork, no load, no hold; finished → exactly one clear`, async () => {
+    const s = world()
+    const tasks = k.start(s)
+    await s.turn(TURN, tasks)
+    await settle()
+    expect(s.forks).toBe(0)
+    expect(s.loads).toHaveLength(0)
+    expect(hold(s)).toBeUndefined()
+    expect(s.store.has(claimKey('s1'))).toBe(false)
+    expect(log(s)).toMatchObject([{ decision: `deferred:${k.label}`, outcome: `deferred:${k.label}` }])
+    k.finish(s)
+    await s.turn()
+    await settle()
+    expect(s.forks).toBe(1)
+    expect(s.loads).toHaveLength(1)
+    expect(log(s)[1]).toMatchObject({ outcome: 'cleared' })
+  })
+}
+
+test('two kinds running, one finished: it still defers', async () => {
+  const s = world()
+  s.agents = [{ id: 'a1', type: 'general-purpose', status: 'running', description: 'build' }]
+  await s.turn(TURN, [SHELL])
+  await settle()
+  expect(log(s)[0].outcome).toBe('deferred:1 subagent, 1 shell')
+  s.agents = []
+  await s.turn(TURN, [SHELL])
+  await settle()
+  expect(log(s)[1].outcome).toBe('deferred:1 shell')
+  expect(s.forks).toBe(0)
+  expect(s.loads).toHaveLength(0)
+})
+
+test('work is asked only when the decision would be clear', async () => {
+  const s = world({ percent: 10 })
+  let asked = 0
+  const list = s.$.agent.list
+  s.$.agent.list = async () => (asked++, list())
+  await s.turn(TURN, [SHELL])
+  await settle()
+  expect(asked).toBe(0)
+  expect(log(s)[0].decision).toBe('below')
+})
+
+test('no Stop snapshot → deferred:unknown background tasks, no fork, no load', async () => {
+  const s = world()
+  await s.turn(TURN, null)
+  await settle()
+  expect(log(s)[0].outcome).toBe('deferred:unknown background tasks')
+  expect(s.forks).toBe(0)
+  expect(s.loads).toHaveLength(0)
+})
+
+test('a failing agent list → deferred:unknown agent list, no fork, no load', async () => {
+  const s = world()
+  s.agentsFail = true
+  await s.turn()
+  await settle()
+  expect(log(s)[0].outcome).toBe('deferred:unknown agent list')
+  expect(s.forks).toBe(0)
+  expect(s.loads).toHaveLength(0)
+})
+
+test('a failing open-tasks script → deferred:unknown teams tasks, no fork, no load', async () => {
+  const s = world()
+  s.tasksFail = true
+  await s.turn()
+  await settle()
+  expect(log(s)[0].outcome).toBe('deferred:unknown teams tasks')
+  expect(s.forks).toBe(0)
+  expect(s.loads).toHaveLength(0)
+})
+
+test('a snapshot serves one turn: Stop on turn 1 (below), none on turn 2 (over) → deferred:unknown', async () => {
+  const s = world({ percent: 10 })
+  await s.turn()
+  s.percent = 40
+  await s.turn(TURN, null)
+  await settle()
+  expect(log(s)[1].outcome).toBe('deferred:unknown background tasks')
+  expect(s.forks).toBe(0)
+})
+
+test('the same when turn 1 ends for a reason other than answer', async () => {
+  const s = world()
+  await s.turn(CUT)
+  await s.turn(TURN, null)
+  await settle()
+  expect(log(s)[0].outcome).toBe('deferred:unknown background tasks')
+  expect(s.forks).toBe(0)
+})
+
+test("a subagent's turn end leaves the main turn's snapshot alone", async () => {
+  const s = world()
+  await s.stop([])
+  await s.turn(AGENT_TURN)
+  await s.turn(TURN, null)
   await settle()
   expect(s.forks).toBe(1)
 })
 
-test('AC-4 stale: rows changed during the fork → no load, recap re-kept, latch', async () => {
+test('a Stop entry with no type → deferred:unknown background tasks; the next quiet turn clears', async () => {
   const s = world()
-  s.changeRowsOnFork = true
-  await s.turn(TURN)
+  await s.turn(TURN, [{ id: 'x1' } as never])
+  await settle()
+  expect(log(s)[0].outcome).toBe('deferred:unknown background tasks')
+  expect(s.forks).toBe(0)
+  await s.turn()
+  await settle()
+  expect(s.loads).toHaveLength(1)
+})
+
+test('a throw from the running-work check leaves neither running nor gathering set', async () => {
+  const s = world()
+  // a list that throws when walked: whatever makes runningWork throw, the claim must be given back
+  const broken: Task[] = []
+  Object.defineProperty(broken, Symbol.iterator, { value: () => { throw new Error('unreadable list') } })
+  await s.turn(TURN, broken).catch(() => {})
+  // a turn that claims nothing still discards its snapshot
+  s.percent = 10
+  await s.turn()
+  s.percent = 40
+  await s.turn(TURN, null)
+  expect(log(s).at(-1).outcome).toBe('deferred:unknown background tasks')
+  await s.turn()
+  await settle()
+  expect(s.loads).toHaveLength(1)
+})
+
+// ---- session ids ----
+
+test('a teams task opened under id A still defers after /clear and a reload under id B', async () => {
+  const s = world({ percent: 10 })
+  s.id = 'A'
+  s.tasks = [{ id: 't1', name: 'ship it', session: 'A' }]
+  await s.turn()
+  await s.end('clear')
+  s.id = 'B'
+  s.register()
+  s.percent = 40
+  await s.turn()
+  await settle()
+  expect(log(s).at(-1).outcome).toBe('deferred:1 teams task')
+  expect(s.forks).toBe(0)
+  expect(s.loads).toHaveLength(0)
+})
+
+test('session.end records the chain even when no turn had ended', async () => {
+  const s = world()
+  s.id = 'A'
+  s.tasks = [{ id: 't1', name: 'ship it', session: 'A' }]
+  await s.end('clear')
+  s.id = 'B'
+  s.register()
+  await s.turn()
+  await settle()
+  expect(log(s)[0].outcome).toBe('deferred:1 teams task')
+})
+
+test('after its own swap the old id is the parent of the new one', async () => {
+  const s = world()
+  await s.turn()
+  await settle()
+  s.id = 'new1'
+  s.tasks = [{ id: 't1', name: 'ship it', session: 's1' }]
+  s.percent = 3
+  await s.turn()
+  expect((s.store.get('running.session:new1') as any).ids).toEqual(['s1', 'new1'])
+})
+
+test('a turn that ends for another reason records its session id', async () => {
+  const s = world()
+  await s.turn(CUT)
+  expect(s.store.has('running.session:s1')).toBe(true)
+})
+
+test('/auto-clear on records the session id before the config write', async () => {
+  const s = world()
+  await s.run('on')
+  const chain = s.order.indexOf('set running.session:s1')
+  expect(chain).toBeGreaterThanOrEqual(0)
+  expect(s.order.indexOf(`config ${ENABLED_ROW}`)).toBeGreaterThan(chain)
+})
+
+// ---- while the recap is being written ----
+
+test('an agent starts during the fork → deferred, no load, no hold; the next quiet turn clears', async () => {
+  const s = world()
+  s.duringFork = () => { s.agents = [{ id: 'a1', type: 'general-purpose', status: 'running', description: 'late' }] }
+  await s.turn()
+  await settle()
+  expect(s.loads).toHaveLength(0)
+  expect(hold(s)).toBeUndefined()
+  expect(s.store.has(claimKey('s1'))).toBe(false)
+  expect(log(s)[0].outcome).toBe('deferred:1 subagent')
+  s.duringFork = undefined
+  s.agents = []
+  await s.turn()
+  await settle()
+  expect(s.loads).toHaveLength(1)
+})
+
+test('a teams script that fails after the fork → deferred:unknown teams tasks, no load', async () => {
+  const s = world()
+  s.duringFork = () => { s.tasksFail = true }
+  await s.turn()
+  await settle()
+  expect(s.loads).toHaveLength(0)
+  expect(log(s)[0].outcome).toBe('deferred:unknown teams tasks')
+  expect(hold(s)).toBeUndefined()
+})
+
+test('AC-4 rows change during the fork → stale, no load, no hold, recap kept; the next quiet turn clears', async () => {
+  const s = world()
+  s.duringFork = () => { s.rowCount++ }
+  await s.turn()
   await settle()
   expect(s.loads).toHaveLength(0)
   expect(log(s)[0].outcome).toBe('stale')
   expect(s.store.get(RECAP_KEY)).toMatchObject({ text: 'HANDOFF TEXT' })
-  expect(hold(s)).toMatchObject({ kind: 'latch', outcome: 'stale' })
+  expect(hold(s)).toBeUndefined()
   expect(s.toasts.some(t => t.includes('stale'))).toBe(true)
+  s.duringFork = undefined
+  await s.turn()
+  await settle()
+  expect(s.loads).toHaveLength(1)
 })
 
-test('AC-4 stale: the session is not idle after the fork → no load', async () => {
+test('AC-4 stale: the session is not idle after the fork → no load, no hold', async () => {
   const s = world({ status: 'busy' })
-  await s.turn(TURN)
+  await s.turn()
   await settle()
   expect(s.loads).toHaveLength(0)
   expect(log(s)[0].outcome).toBe('stale')
+  expect(hold(s)).toBeUndefined()
+})
+
+test('the /config row turned off during the fork → off-during-run, no load, no hold', async () => {
+  const s = world()
+  s.duringFork = () => { s.rows.set(ENABLED_ROW, false) }
+  await s.turn()
+  await settle()
+  expect(s.loads).toHaveLength(0)
+  expect(log(s)[0].outcome).toBe('off-during-run')
+  expect(hold(s)).toBeUndefined()
+  expect(s.store.has(claimKey('s1'))).toBe(false)
+})
+
+// A later turn runs to its end while the first run's fork is out, on the same row count.
+for (const [name, newId] of [['after a /clear, under a new id', 'B'], ['under the same id (rewind, then a new turn)', 's1']] as const) {
+  test(`a turn during the fork ${name} reports a shell → deferred, no load; the next quiet turn clears`, async () => {
+    const s = world()
+    s.duringFork = async () => {
+      if (newId !== s.id) {
+        await s.end('clear')
+        s.id = newId
+      }
+      await s.turn(TURN, [SHELL])
+    }
+    await s.turn()
+    await settle()
+    expect(s.loads).toHaveLength(0)
+    expect(log(s).map(e => [e.session, e.outcome])).toEqual([['s1', 'deferred:1 shell'], [newId, 'skipped:running']])
+    expect(hold(s)).toBeUndefined()
+    // the shell has finished: the old list does not hold the next turn, which brings its own
+    s.duringFork = undefined
+    await s.turn()
+    await settle()
+    expect(s.forks).toBe(2)
+    expect(s.loads).toHaveLength(1)
+    expect(log(s).at(-1)).toMatchObject({ session: newId, outcome: 'cleared' })
+  })
+}
+
+test('/clear and a new turn during the fork, nothing running, same row count → stale, no load, no hold', async () => {
+  const s = world()
+  s.duringFork = async () => {
+    await s.end('clear')
+    s.id = 'B'
+    await s.turn()
+  }
+  await s.turn()
+  await settle()
+  expect(s.loads).toHaveLength(0)
+  expect(log(s).map(e => [e.session, e.outcome])).toEqual([['s1', 'stale'], ['B', 'skipped:running']])
+  expect(hold(s)).toBeUndefined()
+  expect(hold(s, 'B')).toBeUndefined()
+})
+
+// A rewind and a new turn can land on the very same row count: the turn end itself says the conversation moved.
+for (const [name, end] of [['a quiet turn', TURN], ['an interrupted turn', CUT]] as const) {
+  test(`rewind to the same row count with ${name} during the fork → stale, no load, no hold; the next quiet turn clears`, async () => {
+    const s = world()
+    s.duringFork = () => s.turn(end)
+    await s.turn()
+    await settle()
+    expect(s.loads).toHaveLength(0)
+    expect(log(s)[0].outcome).toBe('stale')
+    expect(hold(s)).toBeUndefined()
+    expect(s.store.has(claimKey('s1'))).toBe(false)
+    s.duringFork = undefined
+    await s.turn()
+    await settle()
+    expect(s.loads).toHaveLength(1)
+  })
+}
+
+test("a subagent's turn end during the fork does not make the run stale", async () => {
+  const s = world()
+  s.duringFork = () => s.turn(AGENT_TURN)
+  await s.turn()
+  await settle()
+  expect(s.loads).toHaveLength(1)
+})
+
+// ---- a session that ends with a run a reload killed ----
+
+for (const reason of ['clear', 'other']) {
+  test(`session.end (${reason}) after a reload killed the run closes its pending entry as interrupted`, async () => {
+    const s = world()
+    s.duringFork = () => new Promise(() => {})
+    await s.turn()
+    await settle()
+    s.register()
+    await s.end(reason)
+    expect(log(s)[0].outcome).toBe('interrupted')
+    expect(hold(s)).toBeUndefined()
+  })
+}
+
+test('session.end leaves another session’s pending entry, and writes no log when none is pending', async () => {
+  const peer = { id: 'peer', ts: START, session: 'other', percent: 40, threshold: 30, decision: 'clear', outcome: 'pending' }
+  const s = world({ store: { [LOG_KEY]: [peer] } })
+  await s.end('other')
+  expect(log(s)).toEqual([peer])
+  expect(s.order).not.toContain(`set ${LOG_KEY}`)
+})
+
+// ---- the claim survives a reload ----
+
+test('the module reloaded during a fork: a second turn end starts no second fork', async () => {
+  const s = world()
+  let done = () => {}
+  s.duringFork = () => new Promise<void>(r => { done = r })
+  await s.turn()
+  await settle()
+  s.register()
+  await s.turn()
+  await settle()
+  expect(s.forks).toBe(1)
+  expect(log(s).map(e => e.outcome)).toEqual(['pending', 'skipped:running'])
+  done()
+  await settle()
+  expect(s.loads).toHaveLength(1)
+})
+
+test('after the claim expires the orphaned pending entry reads interrupted, with no hold, and a later turn clears', async () => {
+  const s = world()
+  // the run that never comes back: a reload killed it
+  s.duringFork = () => new Promise(() => {})
+  await s.turn()
+  await settle()
+  s.duringFork = undefined
+  s.register()
+  s.now += CLAIM_TTL_MS
+  await s.turn()
+  await settle()
+  expect(log(s)[0].outcome).toBe('interrupted')
+  expect(hold(s)).toBeUndefined()
+  expect(s.forks).toBe(2)
+  expect(s.loads).toHaveLength(1)
+  expect(log(s)[1].outcome).toBe('cleared')
+})
+
+test('an orphaned pending entry is closed as interrupted also when the row is off by then', async () => {
+  const s = world({
+    options: { auto_clear_enabled: false },
+    store: {
+      [LOG_KEY]: [{ id: 'old', ts: 1, session: 's1', percent: 40, threshold: 30, decision: 'clear', outcome: 'pending' },
+        { id: 'peer', ts: 2, session: 'other', percent: 40, threshold: 30, decision: 'clear', outcome: 'pending' }],
+    },
+  })
+  await s.turn()
+  await settle()
+  expect(log(s).map(e => e.outcome)).toEqual(['interrupted', 'pending', 'skipped:off'])
+  expect(hold(s)).toBeUndefined()
+})
+
+test('a run whose claim another run took does not load', async () => {
+  const s = world()
+  s.duringFork = () => { s.store.set(claimKey('s1'), { owner: 'someone else', ts: s.now }) }
+  await s.turn()
+  await settle()
+  expect(s.loads).toHaveLength(0)
+  expect(log(s)[0].outcome).toBe('interrupted')
+  expect(hold(s)).toBeUndefined()
+  expect(s.store.get(claimKey('s1'))).toMatchObject({ owner: 'someone else' })
+})
+
+test("another session's live claim does not hold this one", async () => {
+  const s = world({ store: { [claimKey('other')]: { owner: 'x', ts: START } } })
+  await s.turn()
+  await settle()
+  expect(s.forks).toBe(1)
 })
 
 test('AC-4 clear-skipped: a session.load hook vetoed → conversation kept, recap re-kept, latch', async () => {
   const s = world({ load: 'skip' })
-  await s.turn(TURN)
+  await s.turn()
   await settle()
   expect(log(s)[0].outcome).toBe('clear-skipped:vetoed')
   expect(s.store.get(RECAP_KEY)).toMatchObject({ text: 'HANDOFF TEXT' })
@@ -260,19 +760,28 @@ test('AC-4 clear-skipped: a session.load hook vetoed → conversation kept, reca
 
 test('AC-4 clear-failed: load rejects → first line logged, recap re-kept, latch', async () => {
   const s = world({ load: 'reject' })
-  await s.turn(TURN)
+  await s.turn()
   await settle()
   expect(log(s)[0].outcome).toBe('clear-failed:load refused')
   expect(s.store.get(RECAP_KEY)).toMatchObject({ text: 'HANDOFF TEXT' })
   expect(hold(s)).toMatchObject({ kind: 'latch' })
 })
 
+test('error: a throw inside the run → error outcome and latch', async () => {
+  const s = world()
+  s.$.session.info = async () => { throw new Error('no info') }
+  await s.turn()
+  await settle()
+  expect(log(s)[0].outcome).toBe('error:no info')
+  expect(hold(s)).toMatchObject({ kind: 'latch', outcome: 'error:no info' })
+})
+
 test('AC-5 two consecutive turns above T after clear-failed → exactly one fork', async () => {
   const s = world({ load: 'reject' })
-  await s.turn(TURN)
+  await s.turn()
   await settle()
-  await s.turn(TURN)
-  await s.turn(TURN)
+  await s.turn()
+  await s.turn()
   await settle()
   expect(s.forks).toBe(1)
   expect(log(s).map(e => e.decision)).toEqual(['clear', 'skipped:latched', 'skipped:latched'])
@@ -280,57 +789,84 @@ test('AC-5 two consecutive turns above T after clear-failed → exactly one fork
 
 test('AC-10 after a clear the stored recap carries the new session id', async () => {
   const s = world()
-  await s.turn(TURN)
+  await s.turn()
   await settle()
   expect(s.store.get(RECAP_KEY)).toMatchObject({ text: 'HANDOFF TEXT', sessionId: 'new1' })
 })
 
-test('AC-8 /auto-clear on, off, <n>, <n>% write the config; invalid and out of range write nothing', async () => {
-  const s = world({ store: { [CONFIG_KEY]: {} } })
-  expect((await s.run('60')).text).toBe('auto-clear: threshold 60%')
-  expect(s.store.get(CONFIG_KEY)).toEqual({ auto_clear_threshold: 60 })
-  await s.run('45%')
-  await s.run('on')
-  expect(s.store.get(CONFIG_KEY)).toEqual({ auto_clear_threshold: 45, auto_clear_enabled: true })
-  await s.run('off')
-  expect(s.store.get(CONFIG_KEY)).toMatchObject({ auto_clear_enabled: false })
-  const writes = s.store.writes
-  for (const bad of ['abc', '4', '96']) expect((await s.run(bad)).text).toMatch(/^auto-clear: not changed/)
-  expect(s.store.writes).toBe(writes)
-})
-
-test('/auto-clear on clears the hold', async () => {
-  const s = world({ store: { [HOLD_KEY]: { kind: 'latch', session: 's1', threshold: 30, percent: 40, outcome: 'stale' } } })
-  await s.run('on')
-  expect(hold(s)).toBeUndefined()
-})
-
-test('/auto-clear reset deletes the stored override so /config applies, and clears the hold', async () => {
-  const s = world({
-    store: { [CONFIG_KEY]: { auto_clear_enabled: true, auto_clear_threshold: 60 }, [HOLD_KEY]: { kind: 'floor', session: 's1', threshold: 60, percent: 70 } },
-    options: { auto_clear_enabled: false, auto_clear_threshold: 25 },
-  })
-  expect((await s.run('status')).text).toContain('enabled from command, threshold from command')
-  const r = await s.run('reset')
-  expect(r.text).toContain('auto-clear: off, threshold 25%')
-  expect(s.store.has(CONFIG_KEY)).toBe(false)
-  expect(hold(s)).toBeUndefined()
-  expect((await s.run('status')).text).toContain('enabled from /config, threshold from /config')
-  await s.turn(TURN)
+test('after a clear the denials atom is refilled from the store', async () => {
+  const kept = [{ id: 'd1', ts: 1, tool: 'Bash', call: 'rm -rf x', reason: 'why', source: 'guard' }]
+  const s = world({ store: { 'session.denials': kept } })
+  await s.turn()
   await settle()
-  expect(s.forks).toBe(0)
+  expect(s.cells.get('session.guard')).toEqual({ denials: kept })
 })
 
-test('AC-8 /auto-clear status shows on/off, threshold, context, last check and the hold', async () => {
-  const s = world({ store: { [HOLD_KEY]: { kind: 'latch', session: 's1', threshold: 30, percent: 40, outcome: 'clear-failed:x' } } })
-  await s.turn(TURN)
+// ---- /auto-clear writes the /config row ----
+
+test('on, off and <n> write this plugin’s /config row and no stored value', async () => {
+  const s = world({ options: {} })
+  expect((await s.run('on')).text).toBe('auto-clear: on, threshold 30%')
+  expect((await s.run('60')).text).toBe('auto-clear: on, threshold 60%')
+  expect((await s.run('45%')).text).toBe('auto-clear: on, threshold 45%')
+  expect((await s.run('off')).text).toBe('auto-clear: off, threshold 45%')
+  expect(s.sets).toEqual([
+    { key: ENABLED_ROW, value: true },
+    { key: THRESHOLD_ROW, value: 60 },
+    { key: THRESHOLD_ROW, value: 45 },
+    { key: ENABLED_ROW, value: false },
+  ])
+  expect(s.store.has('auto-clear.config')).toBe(false)
+})
+
+test('invalid, out of range and reset write nothing', async () => {
+  const s = world()
+  for (const bad of ['abc', '4', '96', 'reset']) expect((await s.run(bad)).text).toMatch(/^auto-clear: not changed/)
+  expect(s.store.writes).toBe(0)
+  expect(s.sets).toEqual([])
+})
+
+test('a denied write answers not changed with the reason', async () => {
+  const s = world({ options: {} })
+  s.deny = 'managed by your organization'
+  expect((await s.run('on')).text).toBe('auto-clear: not changed: managed by your organization')
+  expect((await s.run('50')).text).toBe('auto-clear: not changed: managed by your organization')
+})
+
+test('a row that keeps another value is reported as that value', async () => {
+  const s = world({ options: {} })
+  s.keep = true
+  expect((await s.run('on')).text).toBe('auto-clear: off, threshold 30% (asked for on, /config kept off)')
+  expect((await s.run('60')).text).toBe('auto-clear: off, threshold 30% (asked for 60%, /config kept 30%)')
+})
+
+test('on releases the hold before the config write, which reloads the module', async () => {
+  const s = world({ store: { [holdKey('s1')]: LATCH, [holdKey('other')]: { ...LATCH, session: 'other' } } })
+  await s.run('on')
+  expect(hold(s)).toBeUndefined()
+  expect(hold(s, 'other')).toBeDefined()
+  expect(s.order.indexOf(`delete ${holdKey('s1')}`)).toBeGreaterThanOrEqual(0)
+  expect(s.order.indexOf(`delete ${holdKey('s1')}`)).toBeLessThan(s.order.indexOf(`config ${ENABLED_ROW}`))
+  expect(s.order.slice(s.order.indexOf(`config ${ENABLED_ROW}`) + 1)).toEqual([])
+})
+
+test('AC-8 /auto-clear status shows on/off, threshold, context, last check and this session’s hold', async () => {
+  const s = world({ store: { [holdKey('s1')]: LATCH } })
+  await s.turn()
   await settle()
   const t = (await s.run('status')).text!
   expect(t).toContain('auto-clear: on, threshold 30%')
   expect(t).toContain('context: 40%')
   expect(t).toContain('skipped:latched')
   expect(t).toContain('held after clear-failed:x')
+  expect(t).not.toContain('enabled from')
   expect(s.forks).toBe(0)
+})
+
+test('status shows a deferral as the last check', async () => {
+  const s = world()
+  await s.turn(TURN, [SHELL])
+  expect((await s.run('status')).text).toContain('40%, deferred:1 shell')
 })
 
 test('AC-8 /auto-clear log: headless returns the log text, interactive opens the board and returns one line', async () => {
@@ -351,6 +887,8 @@ for (const surface of SURFACES) {
 
 test('AC-11 /handoff output is unchanged (compact.test.ts holds the rest): recapNow still keeps the text it returns', async () => {
   const s = world({ surfaces: [], fork: { isAnswered: true, text: 'RECAP' } })
+  // nothing running: the module keeps the last Stop list it saw
+  await s.stop([])
   const r = await recapNow(s.$)
   expect(r).toEqual({ text: 'RECAP' })
   expect(s.store.get(RECAP_KEY)).toMatchObject({ text: 'RECAP' })

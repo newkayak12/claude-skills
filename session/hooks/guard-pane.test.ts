@@ -263,6 +263,15 @@ test('/session-denials again on an open pane closes it', async ($, on) => {
   expect(seen.opened).toEqual([])
 })
 
+// /clear empties plugin state and raises no session.start: the command reads the store again
+test('/session-denials after a clear draws the stored denials into an empty pane', async ($, on) => {
+  guardWorld(on, { store: { 'session.denials': THREE.slice(0, 2) } })
+  await $.command.run({ command: 'session-denials', args: '' } as any)
+  const lines = texts(await (await mount($, 'terminal')).drawn())
+  expect(lines).toContain('confirm mode · 2 stopped')
+  expect(lines).not.toContain('no denials')
+})
+
 test('headless keeps the text answer and opens and closes nothing', async ($, on) => {
   const seen = guardWorld(on, { surfaces: [] })
   const r = await $.command.run({ command: 'session-denials', args: '' } as any)

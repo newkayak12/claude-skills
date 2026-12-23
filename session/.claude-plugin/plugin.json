@@ -78,13 +78,13 @@
     "auto_clear_enabled": {
       "type": "boolean",
       "title": "Auto-clear",
-      "description": "Clear the conversation with a handoff when the context reaches the threshold. /auto-clear on|off overrides it.",
+      "description": "Clear the conversation with a handoff when the context reaches the threshold and nothing is still running. /auto-clear on|off writes this row.",
       "default": false
     },
     "auto_clear_threshold": {
       "type": "number",
       "title": "Auto-clear threshold (%)",
-      "description": "Context percent that triggers auto-clear, 5 to 95. Keep it below the built-in auto-compact point (about 37% on 1M models).",
+      "description": "Context percent that triggers auto-clear, 5 to 95. Keep it below the built-in auto-compact point (about 37% on 1M models). /auto-clear <percent> writes this row.",
       "default": 30,
       "min": 5,
       "max": 95

@@ -5,6 +5,7 @@ import { corrections, fmtAgo, isFresh, lessonsKey, makeRecap, mergeLessons, RECA
 import type { Recap } from './recap.ts'
 import { BOARD_OPEN } from './board.ts'
 import type { BoardTab } from './board.ts'
+import { runningWork } from './running.ts'
 
 // smart-compact is deprecated: the built-in auto-compact covers it, and the command only says so.
 // /handoff, /last-recap and /lessons live here: a recap is kept per project, the next start shows it,
@@ -26,12 +27,27 @@ async function keepRecap($: any, text: string) {
   } catch {}
 }
 
+// Put above the recap: makeRecap cuts the end, and Corrections is read from the last section.
+async function runningList($: any): Promise<string> {
+  try {
+    const { items, idle } = await runningWork($, { stop: 'last' })
+    const blocks = [
+      items.length ? ['Running when this was written:', ...items.map(w => `- ${w.kind}: ${w.label}`)] : [],
+      idle.length ? ['Idle teammates:', ...idle.map(w => `- ${w.label}`)] : [],
+    ]
+    return blocks.filter(b => b.length).map(b => `${b.join('\n')}\n\n`).join('')
+  } catch {
+    return ''
+  }
+}
+
 // One fork over the transcript; kept as the project's recap, its Corrections added to the lessons.
 export async function recapNow($: any): Promise<{ text: string } | { reason: string }> {
   const r = await $.model.fork({ prompt: RECAP_PROMPT })
   if (!r.isAnswered) return { reason: String(r.reason) }
-  await keepRecap($, r.text)
-  return { text: r.text }
+  const text = (await runningList($)) + r.text
+  await keepRecap($, text)
+  return { text }
 }
 
 async function storedRecap($: any): Promise<Recap | undefined> {

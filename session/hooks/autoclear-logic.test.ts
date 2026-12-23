@@ -2,7 +2,8 @@ import { test, expect } from 'claude-code/testing'
 
 import {
   DEFAULT_THRESHOLD, ENABLED_FIELD, HANDOFF_HEADER, LOG_CAP, LOG_SHOWN, THRESHOLD_FIELD,
-  appendLog, asLog, decide, effectiveSettings, settingSources, fmtLog, fmtStatus, parseAutoClearArgs, patchLog, releaseHold,
+  appendLog, asLog, decide, effectiveSettings, fmtLog, fmtStatus, parseAutoClearArgs, patchLog, releaseHold,
+  CLAIM_TTL_MS, claimKey, claimLive, deferReason, holdKey,
 } from './autoclear-logic.ts'
 import type { Hold, LogEntry } from './autoclear-logic.ts'
 
@@ -61,24 +62,57 @@ test('releaseHold: still held (same session, same threshold, reading at or over)
   expect(releaseHold(latch, { percent: 60, threshold: 30, session: 's1', explicitOn: false })).toBe(false)
 })
 
-test('effectiveSettings: store, then options, then defaults', () => {
-  expect(effectiveSettings({ [ENABLED_FIELD]: true, [THRESHOLD_FIELD]: 50 }, { [ENABLED_FIELD]: false, [THRESHOLD_FIELD]: 70 }))
-    .toEqual({ enabled: true, threshold: 50 })
-  expect(effectiveSettings({}, { [ENABLED_FIELD]: true, [THRESHOLD_FIELD]: 70 })).toEqual({ enabled: true, threshold: 70 })
-  expect(effectiveSettings(undefined, undefined)).toEqual({ enabled: false, threshold: DEFAULT_THRESHOLD })
+test('effectiveSettings: the /config options, then the defaults', () => {
+  expect(effectiveSettings({ [ENABLED_FIELD]: true, [THRESHOLD_FIELD]: 70 })).toEqual({ enabled: true, threshold: 70 })
+  expect(effectiveSettings(undefined)).toEqual({ enabled: false, threshold: DEFAULT_THRESHOLD })
 })
 
 test('effectiveSettings: /config options as typed values or strings', () => {
-  expect(effectiveSettings({}, { [ENABLED_FIELD]: true, [THRESHOLD_FIELD]: 25 })).toEqual({ enabled: true, threshold: 25 })
-  expect(effectiveSettings({}, { [ENABLED_FIELD]: 'true', [THRESHOLD_FIELD]: '25' })).toEqual({ enabled: true, threshold: 25 })
-  expect(effectiveSettings({}, { [ENABLED_FIELD]: 'false', [THRESHOLD_FIELD]: '2' })).toEqual({ enabled: false, threshold: DEFAULT_THRESHOLD })
-  expect(effectiveSettings({ [ENABLED_FIELD]: false }, { [ENABLED_FIELD]: 'true' }).enabled).toBe(false)
+  expect(effectiveSettings({ [ENABLED_FIELD]: 'true', [THRESHOLD_FIELD]: '25' })).toEqual({ enabled: true, threshold: 25 })
+  expect(effectiveSettings({ [ENABLED_FIELD]: 'false', [THRESHOLD_FIELD]: '2' })).toEqual({ enabled: false, threshold: DEFAULT_THRESHOLD })
 })
 
-test('effectiveSettings: an invalid value is not clamped, it falls through', () => {
-  expect(effectiveSettings({ [THRESHOLD_FIELD]: 99 }, { [THRESHOLD_FIELD]: 40 }).threshold).toBe(40)
-  expect(effectiveSettings({ [THRESHOLD_FIELD]: 2 }, {}).threshold).toBe(DEFAULT_THRESHOLD)
-  expect(effectiveSettings({ [THRESHOLD_FIELD]: '60', [ENABLED_FIELD]: 'yes' }, null)).toEqual({ enabled: false, threshold: DEFAULT_THRESHOLD })
+test('effectiveSettings: an invalid value is not clamped, it falls to the default', () => {
+  expect(effectiveSettings({ [THRESHOLD_FIELD]: 99 }).threshold).toBe(DEFAULT_THRESHOLD)
+  expect(effectiveSettings({ [ENABLED_FIELD]: 'yes' })).toEqual({ enabled: false, threshold: DEFAULT_THRESHOLD })
+  expect(effectiveSettings(null)).toEqual({ enabled: false, threshold: DEFAULT_THRESHOLD })
+})
+
+const W = (kind: string) => ({ kind, id: kind, label: kind })
+
+test('deferReason: nothing running and nothing unknown is undefined, idle teammates do not count', () => {
+  expect(deferReason({ items: [], idle: [W('idle teammate')], unknown: [] })).toBeUndefined()
+})
+
+test('deferReason: running work counted by kind', () => {
+  expect(deferReason({ items: [W('subagent'), W('shell')], idle: [], unknown: [] })).toBe('1 subagent, 1 shell')
+  expect(deferReason({ items: [W('teams task'), W('teams task'), W('monitor')], idle: [], unknown: [] })).toBe('2 teams tasks, 1 monitor')
+})
+
+test('deferReason: what is unknown is named', () => {
+  expect(deferReason({ items: [], idle: [], unknown: ['background tasks'] })).toBe('unknown background tasks')
+  expect(deferReason({ items: [W('shell')], idle: [], unknown: ['agent list', 'teams tasks'] })).toBe('1 shell, unknown agent list, teams tasks')
+})
+
+test('claimLive: a claim lives for CLAIM_TTL_MS and no longer; junk is no claim', () => {
+  const claim = { owner: 'o', ts: 1000 }
+  expect(claimLive(claim, 1000 + CLAIM_TTL_MS - 1)).toBe(true)
+  expect(claimLive(claim, 1000 + CLAIM_TTL_MS)).toBe(false)
+  expect(claimLive(undefined, 1000)).toBe(false)
+  // longer than any recap fork seen: at least five minutes
+  expect(CLAIM_TTL_MS).toBeGreaterThanOrEqual(5 * 60_000)
+})
+
+test('holdKey and claimKey are per session', () => {
+  expect(holdKey('a')).not.toBe(holdKey('b'))
+  expect(claimKey('a')).not.toBe(claimKey('b'))
+})
+
+test('a deferral is written once in the log and the status, not as "x → x"', () => {
+  const e = L(1, { decision: 'deferred:1 shell', outcome: 'deferred:1 shell' })
+  expect(fmtLog([e], 1000)).toBe('0s ago  40% vs 30%  deferred:1 shell')
+  expect(fmtStatus({ enabled: true, threshold: 30, now: 1000, last: e })).toContain('40%, deferred:1 shell')
+  expect(fmtStatus({ enabled: true, threshold: 30, now: 1000, last: e })).not.toContain('→')
 })
 
 test('parseAutoClearArgs: numbers, with and without %', () => {
@@ -97,20 +131,8 @@ test('parseAutoClearArgs: words', () => {
   expect(parseAutoClearArgs('OFF')).toEqual({ kind: 'off' })
 })
 
-test('parseAutoClearArgs: reset', () => {
-  expect(parseAutoClearArgs('reset')).toEqual({ kind: 'reset' })
-  expect(parseAutoClearArgs(' RESET ')).toEqual({ kind: 'reset' })
-})
-
-test('settingSources: command (store), config (options), default', () => {
-  expect(settingSources({ [ENABLED_FIELD]: true }, { [THRESHOLD_FIELD]: 40 })).toEqual({ enabled: 'command', threshold: 'config' })
-  expect(settingSources({}, {})).toEqual({ enabled: 'default', threshold: 'default' })
-  expect(settingSources({ [THRESHOLD_FIELD]: 2 }, { [ENABLED_FIELD]: 'true', [THRESHOLD_FIELD]: '45' })).toEqual({ enabled: 'config', threshold: 'config' })
-})
-
-test('fmtStatus: a sources line when given', () => {
-  const t = fmtStatus({ enabled: true, threshold: 30, now: 0, sources: { enabled: 'command', threshold: 'config' } })
-  expect(t).toContain('enabled from command, threshold from /config')
+test('parseAutoClearArgs: reset is gone', () => {
+  expect(parseAutoClearArgs('reset')).toEqual({ kind: 'invalid', arg: 'reset' })
 })
 
 test('parseAutoClearArgs: abc, 4 and 96 are invalid', () => {
@@ -150,7 +172,7 @@ test('fmtLog: newest first, capped at LOG_SHOWN, ctx before → after, ? when af
 })
 
 test('fmtLog: an entry without tokens has no ctx part', () => {
-  expect(fmtLog([L(1, { decision: 'below', outcome: 'below', percent: 10 })], 1000)).toBe('0s ago  10% vs 30%  below → below')
+  expect(fmtLog([L(1, { decision: 'below', outcome: 'below', percent: 10 })], 1000)).toBe('0s ago  10% vs 30%  below')
 })
 
 test('fmtStatus shows on/off, threshold, current %, last check', () => {

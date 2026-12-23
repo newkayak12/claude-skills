@@ -27,18 +27,21 @@ export function clearLine(
 ): ClearLine {
   const s = Math.max(0, Math.round((now - e.ts) / 1000))
   const age = s < 60 ? `${s}s ago` : s < 3600 ? `${Math.floor(s / 60)}m ago` : s < 86400 ? `${Math.floor(s / 3600)}h ago` : `${Math.floor(s / 86400)}d ago`
-  const held = e.outcome === 'skipped:floor' || e.outcome === 'skipped:latched'
+  const held = e.outcome === 'skipped:floor' || e.outcome === 'skipped:latched' || e.outcome.startsWith('deferred:')
   const ok = e.outcome === 'cleared'
-  const failed = e.decision === 'clear' && !ok && e.outcome !== 'pending'
+  const failed = e.decision === 'clear' && !ok && !held && e.outcome !== 'pending'
   return {
     icon: ok ? '✓' : failed ? '✗' : held ? '⏸' : '·',
     tone: ok ? 'success' : failed ? 'error' : held ? 'warning' : 'inactive',
     age,
     pct: `${e.percent}% vs ${e.threshold}%`,
-    what: e.decision === e.outcome ? e.outcome : `${e.decision} → ${e.outcome}`,
-    ctx: e.tokensBefore !== undefined ? `${e.tokensBefore} → ${e.tokensAfter ?? '?'}` : '',
+    // `clear → ` says nothing the outcome does not, and a narrow pane has no room for it
+    what: e.decision === e.outcome || e.decision === 'clear' ? e.outcome : `${e.decision} → ${e.outcome}`,
+    ctx: e.tokensBefore !== undefined ? `${short(e.tokensBefore)} → ${e.tokensAfter !== undefined ? short(e.tokensAfter) : '?'}` : '',
   }
 }
+
+const short = (n: number) => (n < 1000 ? `${n}` : `${Math.round(n / 1000)}k`)
 
 // The tab row, fitted to the pane's body width. A Button draws as `[ label ]` (4 more glyphs), the row sits in a
 // border (2) with a gap between cells. Four steps, first that fits: full labels; the open tab alone full;
