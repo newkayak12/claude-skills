@@ -84,6 +84,7 @@ toasts).
 ### session plugin
 
 221. **smart-compact clears instead of compacting: handoff → `/clear` → handoff alone as the new context**
+   - Re-scoped 2026-12-23: session 0.18.0 (bf579a3c) made smart-compact inert (deprecated on Claude Code 2.1.356). User chose B: build a threshold auto-clear on the session mod (reusing `/handoff`'s writer), not reviving the compact path.
    - Why: user, 2026-12-23: "compact가 안되는 느낌이고 / 결국 길어지면 맨 위부터 다시 읽는 느낌이라(누수) / clear가 낫겠다". Today the new context is the handoff plus up to min(20, threshold/2)% of raw recent turns, so it refills fast. User chose: handoff only, injected automatically after `/clear` (no band, no raw tail).
    - Acceptance: at the threshold smart-compact writes the handoff, runs `/clear`, and the next context holds the handoff alone (context % after ≈ handoff size, shown in `/smart-compact log` as a new `clear` arm beside `after`/`off`); the auto-compact path and a failed handoff keep today's behaviour; what `/clear` resets (session id, `/task` timer, trophy consent — see card 220, loaded tool schemas) is checked and anything broken is carried over or named; session tests and `claude plugin test` pass with counts; one real run at a low threshold.
 
