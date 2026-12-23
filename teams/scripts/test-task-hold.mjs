@@ -13,6 +13,8 @@ import { dirname, join } from 'node:path';
 
 const ROOT = realpathSync(mkdtempSync(join(tmpdir(), 'task-hold-')));
 process.env.HARNESS_TASKS_DIR = ROOT;
+// tmpdir() may sit inside a git checkout; no dispatch here may find it and open a worktree (and driver) there.
+process.env.GIT_CEILING_DIRECTORIES = dirname(ROOT);
 process.env.HARNESS_TEST_NO_DAEMON = '1';
 delete process.env.HARNESS_TEST_NO_DRIVER;
 const STUB = join(ROOT, 'stay.mjs');
