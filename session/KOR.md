@@ -219,6 +219,7 @@ headless 실행(`claude -p`)에서는 이 명령들이 텍스트를 출력합니
 한 세션에서 `main`으로의 `git push`가 성공하면(`origin main`, `HEAD:main`, `x:main`, main 브랜치에서의 그냥 push), 같은 저장소에서 최근 30분 안에 움직인 다른 열린 세션마다 `main moved to <sha> … Fetch before editing or bumping versions.` 메시지가 갑니다. 세션당 2분에 한 번까지이고, 이 세션에는 `main moved: told N of M` toast가 뜹니다. headless 실행은 보내지 않습니다.
 
 ## 상태
+- `0.19.0`: 자동 clear(`/auto-clear`, 기본 꺼짐, 30%): 임계치에서 smart-compact의 handoff를 쓰고 `/clear`한 뒤 새 컨텍스트는 그 handoff만으로 시작합니다. 이 세션의 서브에이전트나 백그라운드 작업이 돌고 있으면 기다리고, handoff가 실패하면 clear하지 않으며, `/config`의 꺼짐이 항상 우선합니다(카드 221).
 - `0.18.0`: smart-compact가 Claude Code 2.1.356부터 deprecated되어 아무것도 하지 않습니다. PreCompact 훅, 임계치 점검, 미리 쓰기가 없고 `/smart-compact`는 `/autocompact`를 안내하는 문구만 출력합니다. `/handoff`, `/last-recap`, `/lessons`는 그대로입니다.
 - `0.17.0`: pane, board, retro, reap 화면이 지원되는 곳에서 차트와 카드로 그려집니다.
 - `0.15.0`: `/session:statusline`이 설정에 상태 줄 항목을 써 넣고(`off`로 지움), 플러그인이 스스로 설정하지 못하는 계정에서 씁니다.

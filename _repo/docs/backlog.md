@@ -84,10 +84,9 @@ toasts).
 
 ### session plugin
 
-221. **smart-compact clears instead of compacting: handoff → `/clear` → handoff alone as the new context**
-   - Re-scoped 2026-12-23: session 0.18.0 (bf579a3c) made smart-compact inert (deprecated on Claude Code 2.1.356). User chose B: build a threshold auto-clear on the session mod (reusing `/handoff`'s writer), not reviving the compact path.
-   - Why: user, 2026-12-23: "compact가 안되는 느낌이고 / 결국 길어지면 맨 위부터 다시 읽는 느낌이라(누수) / clear가 낫겠다". Today the new context is the handoff plus up to min(20, threshold/2)% of raw recent turns, so it refills fast. User chose: handoff only, injected automatically after `/clear` (no band, no raw tail).
-   - Acceptance: at the threshold smart-compact writes the handoff, runs `/clear`, and the next context holds the handoff alone (context % after ≈ handoff size, shown in `/smart-compact log` as a new `clear` arm beside `after`/`off`); the auto-compact path and a failed handoff keep today's behaviour; what `/clear` resets (session id, `/task` timer, trophy consent — see card 220, loaded tool schemas) is checked and anything broken is carried over or named; session tests and `claude plugin test` pass with counts; one real run at a low threshold.
+222. **session auto-clear: person checks left (shipped session 0.19.0, card 221, E-725e0161/E-bf824351/E-dbc5e41e, gate 92)**
+   - Why: the clear was seen live (`cleared ctx 80824 → 43935`, new context = handoff only); not yet checked by a person: a Remote Control run, the Clears demo, the deferral in a real session with a background agent. `/clear` also drops trophy consent (card 220) and the guard-denials pane (status-line count kept).
+   - Acceptance: a person runs `/auto-clear 20` in a real session with a background agent running and sees the clear wait, then happen; card 220 notes whether consent survives.
 
 ### develop plugin
 
