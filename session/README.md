@@ -1,6 +1,6 @@
 # session
 
-Shows what a Claude Code session left behind (files changed, commits, denied calls, longest gap between tool calls), shows it again as a band on your next start, lists stray `claude -p` children and stops one safely, guards dangerous commands and secret writes, keeps `/memo` notes, recaps before compacting at a % you set, keeps that recap for `/handoff`, `/last-recap` and `/lessons`, times tasks and shows the cost, shows every open session on one `/board` (with its harness, graph and teams runs), tells the other sessions of a repo when main moves, warns when an Agent call names no model, and stops unfinished agents with `/reap`. Version `0.11.0`. Requires Claude Code 2.1.292+ (hooks module). It needs nothing else from this marketplace.
+Shows what a Claude Code session left behind (files changed, commits, denied calls, longest gap between tool calls), shows it again as a band on your next start, lists stray `claude -p` children and stops one safely, guards dangerous commands and secret writes, keeps `/memo` notes, keeps a recap made by `/handoff` for `/last-recap` and `/lessons`, times tasks and shows the cost, shows every open session on one `/board` (with its harness, graph and teams runs), tells the other sessions of a repo when main moves, warns when an Agent call names no model, and stops unfinished agents with `/reap`. Version `0.11.0`. Requires Claude Code 2.1.292+ (hooks module). It needs nothing else from this marketplace.
 
 ## Install
 ```
@@ -119,27 +119,10 @@ Two scopes: project (keyed by the repo root) and global. Caps count both togethe
 Not CLAUDE.md, not auto-memory: notes are not files, are never written to your repository, and are not shared. Put lasting rules in `CLAUDE.md`; use a memo for something you want pinned for now.
 
 ## Smart compact
-> **Deprecated on Claude Code 2.1.356.** The built-in auto-compact now covers it: on 1M models it compacts at about 367k tokens by default, `/autocompact <size>` sets the point, and it keeps the newest turns and precomputes its summary. Turn it off with `/smart-compact off`; `/handoff`, `/last-recap` and `/lessons` keep working.
-
-At a context % you choose, smart-compact runs `/compact` and answers that compaction itself. It writes a handoff of the conversation being compacted, built around the next steps: goal, direction, what was in progress with its file:line, decisions, open items, corrections. The new context is that handoff followed by the newest raw turns that fit in min(20, threshold/2)% of the window, kept verbatim. That is one model call, and the engine's summarizer does not run. The built-in auto-compact gets the same handoff. Your own `/compact` and a subagent's compaction are left to the engine, and so is a compaction whose handoff cannot be made.
-
-Where a policy plugin that runs first keeps the `session.compact` hook from this plugin (the screen says `its session.compact hook was skipped`), smart-compact's `/compact` carries the handoff sections as its instructions, so the engine's summarizer writes the handoff in the one call it makes anyway; that compaction is logged `compacted:guided` and its summary is kept as the project's recap. There the engine's own auto-compact gets the same handoff sections through a `PreCompact` command hook (`scripts/precompact.mjs`), which adds nothing for your own `/compact`, for smart-compact's, or when smart-compact is off. A compaction no hook reported is told from the drop in context tokens at the next turn end.
-
-| Command | What it does |
-| --- | --- |
-| `/smart-compact` | print the current threshold (default 70%), the last check, and this process's counts |
-| `/smart-compact <10-95>` | set it; `60` and `60%` both work |
-| `/smart-compact log` | the last 10 checks, newest first: `23% vs 10% → recapping → compacted:recap+4 · tokens recap 41200 in/900 out`, then per-arm totals |
-| `/smart-compact off` / `on` | off: the engine compacts alone, its compactions still logged as the `off` arm (the **Smart compact** row in `/config`) |
-
-The same value is the **Smart compact threshold (%)** row in `/config`. It runs after a main-loop turn that ended with an answer, and usage is also checked between tool calls inside a long turn; crossed mid-turn, it compacts when the turn ends. Interactive sessions only; never for subagents. If the handoff fails, the engine summarizes as usual. Set it below the auto-compact point, or auto-compact fires first: the % is of the model's whole window as the status line shows it, so on a 1M window 70% is 700k tokens.
-
-Each check of an interactive main-loop turn is kept in a 50-entry log (raw %, threshold, decision, outcome) that `/smart-compact log` prints. An auto-compact gets an entry too (`auto-compact`). `compacted:recap+N` means the handoff plus N raw messages; `compacted` or `recap-failed:<why>` means the engine's summarizer ran. A `tokens` suffix shows the handoff's input/output or, on the engine path, the summarizer's and the context before and after. Subagent and headless turns are only counted in the process, shown on `/smart-compact`, which also shows log write errors.
-
-Every compaction is also kept in a 200-entry list under its arm: `before` (entries from 0.10.0), `after` (this version, on) and `off`. `/smart-compact` and `/smart-compact log` end with one line per arm: compactions, mean context tokens before→after, and mean model tokens spent per compaction, so the three can be compared in normal use.
+> **Deprecated on Claude Code 2.1.356.** The built-in auto-compact now covers it: on 1M models it compacts at about 367k tokens by default, `/autocompact <size>` sets the point, and it keeps the newest turns and precomputes its summary. `/smart-compact` only prints this notice; it no longer compacts, hooks a compaction or has `/config` rows. `/handoff`, `/last-recap` and `/lessons` keep working.
 
 ## Recap, handoff, lessons
-Every recap (from smart-compact or `/handoff`) is kept for this project, the last one only. A start offers another session's recap in a band once: after Recap or dismiss it is not offered again, and a session never gets a band for the recap it wrote itself (a smart-compact's own recap).
+A recap is made only by `/handoff`, and new lessons come only from it. It is kept for this project, the last one only. A start offers another session's recap in a band once: after Recap or dismiss it is not offered again, and a session never gets a band for the recap it wrote itself.
 
 | Command | What it does |
 | --- | --- |
@@ -151,7 +134,7 @@ Every recap (from smart-compact or `/handoff`) is kept for this project, the las
 In a headless run (`claude -p`) these commands print their text instead. On the next start a band shows `last recap of this project, <age>` with a **Recap** button that opens the board's Recap tab. Lessons are never written anywhere for you: move the ones worth keeping to `CLAUDE.md` yourself.
 
 ![handoff](docs/images/handoff.png)
-*`/smart-compact 60` then `/handoff`: the six-part recap, printed and kept.*
+*`/handoff`: the six-part recap, printed and kept.*
 
 ## Task timer
 `/task <name>` starts a task, `/task` shows it, `/task done` stops it, `/task log` opens today's totals by name on the board's Today tab (headless: prints them). The status line shows `⏱ <name> 12m` while it runs, refreshed each minute; starting a new task finishes the old one.

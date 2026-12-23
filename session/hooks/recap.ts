@@ -1,4 +1,4 @@
-// The recap smart-compact and /handoff make, and what is kept of it. Pure: callers do the $ calls.
+// The recap /handoff makes, and what is kept of it. Pure: callers do the $ calls.
 
 export const RECAP_PROMPT = `Write a recap of this session that a fresh context can continue from. Use the session's language.
 Keep only what the next steps need; leave out finished work they do not depend on.

@@ -166,7 +166,7 @@ test('recap band: another session\'s recap shows; dismiss keeps it gone on the n
   expect(await recapShown($)).toBe(false)
 })
 
-test('recap band: this session\'s own recap (a smart-compact just wrote it) never shows', async ($, on) => {
+test('recap band: this session\'s own recap (a /handoff just wrote it) never shows', async ($, on) => {
   recapWorld(on, 'me')
   await start($)
   expect(await recapShown($)).toBe(false)

@@ -27,7 +27,7 @@ import type { Say } from './session-chart'
 import { DENIALS_KEY, register as registerGuard } from './guard.tsx'
 import { register as registerMemo } from './memo.tsx'
 import { register as registerHint } from './hint.ts'
-import { midTurnCheck, register as registerCompact, turnEnd } from './compact.tsx'
+import { register as registerCompact } from './compact.tsx'
 import { aliveCount, register as registerAgents } from './agents.tsx'
 import { register as registerStatusLine } from './statusline.ts'
 
@@ -470,9 +470,9 @@ export const register: Register = (on, options) => {
     for (const c of [
       { name: 'memo', description: 'Pin notes the model reads in every conversation of this project' },
       { name: 'session-denials', description: 'Calls the guard or the permission rules denied this session' },
-      { name: 'smart-compact', description: 'Set the context % at which the session is recapped and compacted (/smart-compact 60); /smart-compact log lists its checks' },
+      { name: 'smart-compact', description: 'Deprecated: the built-in auto-compact covers it; /autocompact <size> sets the point' },
       { name: 'handoff', description: 'Recap this session now and keep it for the next start; /handoff <session> also sends it there' },
-      { name: 'last-recap', description: "Print this project's last recap (smart-compact or /handoff)" },
+      { name: 'last-recap', description: "Print this project's last recap (from /handoff)" },
       { name: 'lessons', description: 'Corrections collected from recaps; /lessons clear empties them' },
       { name: 'task', description: 'Time a task: /task <name> starts, /task done stops, /task log shows today' },
       { name: 'reap', description: "Stop this session's unfinished agents and claude -p children (asks first)" },
@@ -485,7 +485,7 @@ export const register: Register = (on, options) => {
     }
     await heartbeat($)
     try {
-      // Offered once: never this session's own recap (a smart-compact just wrote it), never one dismissed.
+      // Offered once: never this session's own recap (a /handoff just wrote it), never one dismissed.
       const root = await $.session.root()
       const r = (await $.store.get(recapKey(root))) as Recap | undefined
       const seen = ((await $.store.get(recapSeenKey(root)).catch(() => undefined)) as number | undefined) ?? 0
@@ -529,7 +529,6 @@ export const register: Register = (on, options) => {
       at = (await $.clock.now()) as number
     } catch {}
     const result = await next(e)
-    await midTurnCheck($, e, options)
     const r = result as { deny?: string; isError?: boolean; result?: { stdout?: string } }
     await track($, l => {
       let out = at > 0 ? addStep(l, at) : l
@@ -551,13 +550,12 @@ export const register: Register = (on, options) => {
   // Registered after the ledger, so the ledger wraps the guard and counts its denials too.
   registerGuard(on, options)
   registerMemo(on, options)
-  registerCompact(on, options)
+  registerCompact(on)
   registerHint(on, options)
   registerAgents(on, options)
   registerStatusLine(on, options)
 
   on('turn.complete', async ($, e, next) => {
-    turnEnd(e)
     if (e.agentId === undefined) {
       await track($, endTurn)
       if ((await $.session.surfaces()).length > 0) {

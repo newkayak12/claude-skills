@@ -62,8 +62,6 @@ const world = (on: any, w: W = {}) => {
     }),
     answer: w.answer ?? 'Run',
   } as never)
-  let done = (_: string) => {}
-  const compacted = new Promise<string>(r => (done = r))
   const sends: string[] = []
   on('turn.complete', (_$: any, e: any) => ({ text: e.answer }))
   on('prompt.submit', (_$: any, e: any) => ({ text: e.text }))
@@ -72,10 +70,6 @@ const world = (on: any, w: W = {}) => {
     value: { startedAt: 0, context: { window: 100, tokens: w.percent ?? 0, percent: w.percent ?? 0 }, rateLimits: [], cost: { usd: w.cost ?? 0.5 } },
   }) as never)
   on('model.fork', () => ({ value: { isAnswered: true, text: '1. Goal: ship\n6. Corrections:\n- none', usage: USAGE } }) as never)
-  on('session.compact', (_$: any, e: any) => {
-    done(e.instructions ?? '')
-    return { messages: [{ role: 'user', text: 'summary', toolUses: [] }] }
-  })
   on('session.send', (_$: any, e: any) => {
     sends.push(e.text)
     return { isDelivered: true } as never
@@ -86,7 +80,7 @@ const world = (on: any, w: W = {}) => {
     const { Box } = $.ui.resolve(e)
     return Box({}) as never
   })
-  return { seen, compacted, sends }
+  return { seen, sends }
 }
 
 // ---- panes, on every surface ----
@@ -117,7 +111,7 @@ for (const surface of SURFACES) {
   pane('guard pane', 'guard-denials', 'Denied calls', { store: { 'session.denials': DENIALS } }, async () => {}, 'git reset --hard', onlyRich)
   pane('guard pane, empty', 'guard-denials', 'Denied calls', {}, async () => {}, 'no denials')
   pane('board, Sessions tab', 'board', 'Board', { store: { [rowKey('a')]: peer } }, async $ => { await run($, 'board') }, 'sessions (', onlyRich)
-  pane('board, Recap tab (compact, /handoff and /last-recap land here)', 'board', 'Board', { store: { [recapKey('/proj')]: RECAP } }, async $ => { await run($, 'last-recap') }, 'Goal: ship')
+  pane('board, Recap tab (/handoff and /last-recap land here)', 'board', 'Board', { store: { [recapKey('/proj')]: RECAP } }, async $ => { await run($, 'last-recap') }, 'Goal: ship')
   pane('board, Recap tab with no recap', 'board', 'Board', {}, async $ => { await run($, 'last-recap') }, 'no recap for this project')
   pane('board, Lessons tab', 'board', 'Board', { store: { [lessonsKey('/proj')]: ['verify before saying done'] } }, async $ => { await run($, 'lessons') }, 'verify before saying done')
   pane('board, Today tab', 'board', 'Board', {}, async $ => { await run($, 'task', 'log') }, 'finished today', onlyRich)
@@ -192,19 +186,6 @@ for (const surface of SURFACES) {
     expect(seen.toasts.filter(t => t.startsWith('memo:'))).toHaveLength(1)
   })
 
-  test(`${surface}: toast, smart-compact`, async ($, on) => {
-    guardOn = on
-    const { seen } = here({ percent: 75 })
-    // smart-compact's /compact comes back as the engine's session.compact; the plugin's hook makes the handoff
-    const rows = [{ role: 'user', text: 'q', toolUses: [] }, { role: 'assistant', text: 'a', toolUses: [] }]
-    on('command.run', { command: 'compact' }, async (_$: any, e: any) =>
-      ({ value: await $.session.compact({ trigger: 'manual', instructions: e.args, messages: rows } as never) }) as never)
-    await start($, surface)
-    await $.turn.complete(TURN)
-    for (let i = 0; i < 100 && !seen.toasts.some(t => t.startsWith('smart-compact')); i++) await settle()
-    expect(seen.toasts).toContain('smart-compact: handed off and compacted')
-  })
-
   test(`${surface}: toast, cost budget`, { options: { cost_budget_usd: 1 } }, async ($, on) => {
     guardOn = on
     const { seen } = here({ cost: 2 })
@@ -265,7 +246,7 @@ for (const surface of SURFACES) {
 }
 
 // ---- headless: surfaces [] opens nothing and toasts nothing ----
-test('headless: no ui.open and no toast from any command, guard, hint, budget, push or compact', {
+test('headless: no ui.open and no toast from any command, guard, hint, budget or push', {
   options: { cost_budget_usd: 1, prompt_hint: true },
 }, async ($, on) => {
   const { seen, sends } = world(on, {

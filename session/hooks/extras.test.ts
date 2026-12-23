@@ -14,13 +14,13 @@ const RECAP = `1. Goal: ship\n6. Corrections:\n- verify before saying done\n- re
 const cmd = ($: any, command: string, args = '') =>
   $.command.run({ command, args } as never) as Promise<{ text?: string }>
 
-const world = (on: any, w: { store?: Record<string, unknown>; percent?: number; cost?: number; surfaces?: 'terminal'[] } = {}) => {
+const world = (on: any, w: { store?: Record<string, unknown>; cost?: number; surfaces?: 'terminal'[] } = {}) => {
   const seen = guardWorld(on, { store: w.store, surfaces: w.surfaces })
   const sends: { to: unknown; text: string }[] = []
   on('turn.complete', (_$: any, e: any) => ({ text: e.answer }))
   on('session.id', () => ({ value: 'sess-1' }))
   on('session.usage', () => ({
-    value: { startedAt: 0, context: { window: 100, tokens: w.percent ?? 0, percent: w.percent ?? 0 }, rateLimits: [{ kind: '5h', percentUsed: 42 }], cost: { usd: w.cost ?? 1.234 } },
+    value: { startedAt: 0, context: { window: 100, tokens: 0, percent: 0 }, rateLimits: [{ kind: '5h', percentUsed: 42 }], cost: { usd: w.cost ?? 1.234 } },
   }) as never)
   on('model.fork', () => ({ value: { isAnswered: true, text: RECAP, usage: USAGE } }) as never)
   on('session.send', (_$: any, e: any) => {
@@ -105,22 +105,6 @@ test('/handoff <name> sends the recap to that session', async ($, on) => {
   expect(w.sends).toHaveLength(1)
   expect(w.sends[0]!.to).toBe('other')
   expect(w.sends[0]!.text).toContain('Goal: ship')
-})
-
-test('smart-compact keeps its recap too', async ($, on) => {
-  const w = world(on, { percent: 90 })
-  let done = () => {}
-  const compacted = new Promise<void>(r => (done = r))
-  // smart-compact's /compact comes back as the engine's session.compact; the plugin's hook makes the handoff
-  const rows = [{ role: 'user', text: 'q', toolUses: [] }, { role: 'assistant', text: 'a', toolUses: [] }]
-  on('command.run', { command: 'compact' }, async (_$: any, e: any) => {
-    const r = await $.session.compact({ trigger: 'manual', instructions: e.args, messages: rows } as never)
-    done()
-    return { value: r } as never
-  })
-  await $.turn.complete(TURN)
-  await compacted
-  expect((w.seen.store.get(recapKey('/proj')) as { text: string }).text).toBe(RECAP)
 })
 
 test('/last-recap with nothing stored says how to make one', async ($, on) => {
