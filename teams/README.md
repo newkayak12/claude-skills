@@ -228,7 +228,7 @@ stateDiagram-v2
 | State | Meaning |
 |---|---|
 | `running` | The daemon is working on it. |
-| `waiting_human` | A card needs you: an `ask` question, a stage you took with `teams:take`, or a `human_gates` verdict. See `teams:inbox`. |
+| `waiting_human` | A card needs you: an `ask` question, a stage you took with `teams:take`, or a `human_gates` verdict. See `/teams-status`, or `teams:status` without the pane. |
 | `blocked` | It stopped with work left and nothing it can run on its own, for example a spent retry budget, a driver that kept dying, or a usage limit. `tm_retry` opens a fresh attempt. When the task daemon itself died and used up its restarts (`driver_restarts`), a bare `tm_retry({task_id})` resets the budget and starts the daemon again on the same run: nothing is re-planned and no shape is re-run. |
 | `complete` | The report is written and everything was delivered. |
 | `partial` | **New.** The report is written but something was not delivered: a package not accepted or never dispatched, integrate failed, QA or audit gave no verdict, `gate:goal` did not pass, or nodes were settled/unreachable. `partial_reasons: [...]` says what. A bare `tm_retry({task_id})` reopens it on the same run and worktree: size S gets a repair round over its last goal gate with the gaps as feedback and a fresh driver; size L continues the packages, integrate or goal gate that did not pass with one more retry round. A cancelled task, a `tm_clean`'ed task (even if its directory remains) or a size-S task whose worktree is gone is refused. The push hold holds again until the new attempt's report. |
@@ -262,10 +262,10 @@ bump for this repository's source).
 
 | To see | Use |
 |---|---|
-| Every EPIC, or one EPIC's STORY board | `teams:board` (`tm_board`) |
-| One ticket (`E-xxxxxxxx`, `E-xxxxxxxx/P2`) | `teams:ticket` (`tm_ticket`) |
-| What a ticket is doing right now | `teams:log` (`tm_log`) |
-| What is waiting on you | `teams:inbox`; answer with `teams:submit`; claim a card with `teams:take` |
+| The one view: EPICs, STORYs, STORY logs, reports, what waits on you | `/teams-status` (the mod pane) |
+| The same state where there is no mod (Codex, `claude -p`): boards, tickets, logs, what waits on you | `teams:status` (`tm_board`, `tm_ticket`, `tm_log`, `tm_inbox`) |
+| With the pane: the EPIC-level log and the auto-decided list, which it does not show | `teams:status` |
+| Answer or claim what waits on you | answer with `teams:submit`; claim a card with `teams:take` |
 | Status as text, without the pane | `node teams/scripts/view.mjs --once` (pipeline, tickets and resources views; prints a text tree) |
 
 Tickets follow `Initiative (optional) > EPIC > STORY > TASK`: `I-<slug>`, `E-xxxxxxxx` (the
