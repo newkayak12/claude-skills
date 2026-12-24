@@ -1,0 +1,334 @@
+// Hybrid search: semantic and lexical fusion, grouping, reranking and promotion.
+import { cachedQueryEmbedding } from './knowledge-cache.mjs';
+import { loadEmbedConfig } from './knowledge-config.mjs';
+import { beginRead, heldIndex } from './sqlite-db.mjs';
+import { embeddingKey, embeddingQuality, queryEmbedding } from './sqlite-embed.mjs';
+import {
+  RRF_K,
+  documentFilter,
+  ftsRanks,
+  ftsTokens,
+  fuseLexicalRanks,
+  snippet,
+  trigramTokens,
+} from './sqlite-lexical.mjs';
+import {
+  RELATION_PARTICIPANT_WINDOW_SHARE,
+  RELATION_RRF_WEIGHT,
+  relationParticipantRanks,
+  relationRanks,
+} from './sqlite-relation.mjs';
+import { bufferVector, cosine, jsScores, openVector, vectorScores } from './sqlite-vector.mjs';
+
+const DEFAULT_RERANK_DEPTH = 50;
+const RERANK_DOCUMENT_CHARS = 1200;
+
+// A cross-encoder reads the query and one candidate together, so it can settle
+// what bi-encoder similarity and lexical rank can only approximate — but it
+// costs a forward pass per candidate, which is why it reorders a shortlist
+// instead of the corpus. Same contract as the embedding provider: nothing is
+// installed, nothing is required, and an absent endpoint is not an error. The
+// wire format is the Cohere/Jina shape that llama.cpp `/v1/rerank` and
+// text-embeddings-inference both speak.
+async function rerankCandidates(query, candidates, options) {
+  const endpoint = new URL('/v1/rerank', options.rerankerUrl).toString();
+  const documents = candidates.map((item) => [
+    item.row.title,
+    item.row.section,
+    String(item.row.text || '').slice(0, RERANK_DOCUMENT_CHARS),
+  ].filter(Boolean).join('\n'));
+  const response = await fetch(endpoint, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      model: options.rerankerModel || undefined,
+      query,
+      documents,
+      top_n: documents.length,
+    }),
+    signal: AbortSignal.timeout(60_000),
+  });
+  if (!response.ok) {
+    throw new Error(`rerank failed (${response.status}): ${(await response.text()).slice(0, 200)}`);
+  }
+  const payload = await response.json();
+  const results = Array.isArray(payload.results) ? payload.results : null;
+  if (!results) throw new Error('rerank returned no results array');
+  const scored = results
+    .map((entry) => ({
+      candidate: candidates[Number(entry.index)],
+      score: Number(entry.relevance_score ?? entry.score),
+    }))
+    .filter((entry) => entry.candidate && Number.isFinite(entry.score));
+  if (scored.length !== candidates.length) {
+    throw new Error(`rerank returned ${scored.length} usable scores for ${candidates.length} candidates`);
+  }
+  scored.sort((left, right) => right.score - left.score);
+  return scored.map((entry) => ({ ...entry.candidate, rerank_score: entry.score }));
+}
+
+function noteKey(row) {
+  return row.note_id || `${row.kind}:${row.document_id}`;
+}
+
+// The hash provider is a lexical feature hash, not a trained embedding: its
+// nearest neighbours are noise on short queries, and a long note's vector is
+// diluted enough that it loses to any short note repeating the term. Giving it
+// no weight leaves lexical evidence to decide the order whenever there is any;
+// with no lexical match every score is zero and the secondary sort on
+// semantic_score still orders the vector-only fallback.
+// The semantic split is a starting point, not a measured constant. A trained
+// embedding wins the paraphrased questions lexical search cannot reach, and
+// loses the ones that quote an exact screen label back at the index — meaning
+// similarity dilutes an exact term match. Sweep `--lexical-weight` against a
+// saved eval run before treating either number as settled.
+function fusionWeights(provider, lexicalWeight = null) {
+  if (lexicalWeight !== null && Number.isFinite(lexicalWeight)) {
+    return { semantic: Number((1 - lexicalWeight).toFixed(4)), lexical: Number(lexicalWeight.toFixed(4)) };
+  }
+  return provider === 'hash'
+    ? { semantic: 0, lexical: 1 }
+    : { semantic: 0.7, lexical: 0.3 };
+}
+
+function retrievalMode(lexicalReturned, total) {
+  if (!total) return 'empty';
+  if (!lexicalReturned) return 'vector';
+  return lexicalReturned === total ? 'fts' : 'hybrid-fts-vector';
+}
+
+async function sqliteSearch(inputRoot, query, options = {}) {
+  if (!String(query || '').trim()) throw new Error('query is required');
+  const limit = Math.min(50, Math.max(1, Number(options.limit) || 8));
+  const vectorPath = options.vectorPath || 'auto';
+  const { root, database, entry: before } = heldIndex(inputRoot, options.db);
+  let { metadata } = before;
+  let weights;
+  let queryVector;
+  let embeddingError;
+  let index;
+  // The index may be rebuilt while the query is embedded; a new model embeds again.
+  for (;;) {
+    weights = fusionWeights(metadata.embedding_provider, options.lexicalWeight ?? null);
+    // A weight sweep re-scores the same questions several times over. The query
+    // vector does not depend on the fusion weights, and with a real provider it
+    // is the one part of a search that costs an HTTP round trip, so the caller
+    // may hand in a cache to pay for it once.
+    const cache = options.embeddingCache instanceof Map ? options.embeddingCache : null;
+    const cacheKey = `${metadata.embedding_model}\u0000${query}`;
+    queryVector = cache?.get(cacheKey);
+    embeddingError = null;
+    if (!queryVector) {
+      const embed = metadata.embedding_provider === 'openai' ? loadEmbedConfig(root, options) : null;
+      try {
+        queryVector = await cachedQueryEmbedding(database, metadata, query, () => queryEmbedding(query, metadata, embed
+          ? { ...options, embedUrl: embed.url, embedApiKey: embed.apiKey }
+          : options));
+        cache?.set(cacheKey, queryVector);
+      } catch (error) {
+        // An embedding server that is down (a nightly-only TEI, a stopped
+        // ollama) leaves search lexical, not broken; the reply says so.
+        embeddingError = error.message;
+        queryVector = null;
+        weights = { semantic: 0, lexical: 1 };
+      }
+    }
+    index = beginRead(inputRoot, options.db);
+    if (embeddingKey(index.metadata) === embeddingKey(metadata)) break;
+    index.db.exec('COMMIT');
+    metadata = index.metadata;
+  }
+  let { db } = index;
+  let reading = true;
+  try {
+    const vector = vectorPath === 'js' ? null : (index.vector ??= openVector(db, index.metadata));
+    if (vectorPath === 'vec0' && !vector.ready) {
+      throw new Error(`vector path vec0 needs sqlite-vector: ${vector.reason}`);
+    }
+    let vectorError = vector?.error;
+    const filter = documentFilter(options);
+    // Ranking needs only the ids; a reranker reads the text too, and rows read now
+    // cannot change under it.
+    const columns = options.rerankerUrl ? '*' : 'rowid, kind, document_id, note_id';
+    const allRows = db.prepare(`SELECT ${columns} FROM documents d WHERE 1 = 1${filter.sql}`).all(...filter.params);
+    const rowsById = new Map(allRows.map((row) => [Number(row.rowid), row]));
+
+    // Documents with no indexed body cannot be matched on meaning; scoring them
+    // semantically lets short metadata-only records crowd out real notes.
+    let scored = null;
+    if (vector?.ready && queryVector) {
+      try {
+        scored = vectorScores(db, queryVector, rowsById, vector.bodyless);
+      } catch (error) {
+        if (vectorPath === 'vec0') throw new Error(`sqlite-vector scan failed: ${error.message}`);
+        vectorError = error.message;
+      }
+    }
+    const usedVector = Boolean(vector?.ready) && !vectorError;
+    scored ??= queryVector ? jsScores(db, queryVector, filter) : [];
+    const semanticRanks = new Map();
+    scored.forEach((item, rank) => semanticRanks.set(item.rowid, { rank, score: item.score }));
+
+    // Word matching is exact, so inflected forms ("재시도한" vs "재시도") miss it.
+    // The trigram index recovers those substring hits before fusion.
+    const wordRanks = ftsRanks(db, 'documents_fts', ftsTokens(query), filter);
+    const trigramRanks = ftsRanks(db, 'documents_trgm', trigramTokens(query), filter);
+    const lexicalRanks = fuseLexicalRanks(wordRanks, trigramRanks);
+    const relationPromotions = relationRanks(db, lexicalRanks, rowsById);
+
+    // Fuse over the union of both candidate sets. Ranking only the semantic list
+    // would cap how far a lexical match can climb, no matter how exact it is.
+    const candidates = new Set([
+      ...semanticRanks.keys(),
+      ...lexicalRanks.keys(),
+      ...relationPromotions.keys(),
+    ]);
+    const ranked = [...candidates].map((rowid) => {
+      const semanticHit = semanticRanks.get(rowid);
+      const lexicalRank = lexicalRanks.get(rowid);
+      const promotion = relationPromotions.get(rowid);
+      const semanticRrf = semanticHit ? 1 / (RRF_K + semanticHit.rank + 1) : 0;
+      const lexicalRrf = lexicalRank === undefined ? 0 : 1 / (RRF_K + lexicalRank + 1);
+      const relationRrf = promotion ? 1 / (RRF_K + promotion.rank + 1) : 0;
+      return {
+        rowid,
+        row: rowsById.get(rowid),
+        semantic: semanticHit ? semanticHit.score : null,
+        lexicalRank,
+        promotion,
+        // Promotion is lexical evidence read through declared membership, so it
+        // scales with the lexical weight. A fixed bonus stays below a top lexical
+        // hit only while lexical weight is 1; at 0.7 / 0.3 it outranked one.
+        score: (weights.semantic * semanticRrf) + (weights.lexical * lexicalRrf)
+          + (weights.lexical * RELATION_RRF_WEIGHT * relationRrf),
+      };
+    }).sort((left, right) => (right.score - left.score)
+      || ((right.semantic ?? -1) - (left.semantic ?? -1)));
+
+    // A note split into chunks would otherwise fill the top slots with itself
+    // and leave no room for the sibling notes a multi-note question needs.
+    const seen = new Set();
+    const grouped = options.group === 'none' ? ranked : ranked.filter((item) => {
+      const key = noteKey(item.row);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+
+    // Reranking runs before the window is built, so promotion still decides
+    // retrievability on the order a reader would actually see. A shortlist is
+    // reordered and spliced back; the tail keeps its fused order.
+    let reranked = grouped;
+    let rerankState = { applied: false, error: null, depth: 0 };
+    if (options.rerankerUrl) {
+      const depth = Math.min(
+        Math.max(limit, Number(options.rerankDepth) || DEFAULT_RERANK_DEPTH),
+        grouped.length,
+      );
+      const shortlist = grouped.slice(0, depth);
+      // The held connection is shared, so no transaction stays open across the request.
+      db.exec('COMMIT');
+      reading = false;
+      try {
+        reranked = [...await rerankCandidates(query, shortlist, options), ...grouped.slice(depth)];
+        rerankState = { applied: true, error: null, depth };
+      } catch (error) {
+        // Falling back to the fused order keeps search working, but a silent
+        // fallback would quietly turn a benchmark into a different experiment,
+        // so the failure is reported rather than swallowed.
+        rerankState = { applied: false, error: error.message, depth };
+      }
+      // A rebuild during the request may have replaced the connection.
+      db = heldIndex(inputRoot, options.db).entry.db;
+    }
+
+    // Participants are nominated off the fused order — a contrast note usually
+    // arrives at the top through forward promotion rather than its own keywords,
+    // so reading lexical rank here would disqualify exactly the notes that
+    // earned their place — and then take the last slots of the window instead of
+    // the best ones.
+    const participantPromotions = relationParticipantRanks(db, reranked, relationPromotions, rowsById, limit);
+    const promotedRowids = new Set(participantPromotions.keys());
+    const promoted = [...participantPromotions.entries()]
+      .sort(([, left], [, right]) => left.rank - right.rank)
+      .slice(0, Math.max(1, Math.floor(limit * RELATION_PARTICIPANT_WINDOW_SHARE)))
+      .map(([rowid, promotion]) => ({
+        ...(reranked.find((item) => item.rowid === rowid)
+          ?? { rowid, row: rowsById.get(rowid), semantic: null, lexicalRank: undefined, score: 0 }),
+        promotion,
+      }))
+      .filter((item) => item.row);
+    // Promotion appends to the window, so somebody leaves it. Naming who turns
+    // "a sibling note dropped out" from a guess into a measurement.
+    const evicted = promoted.length
+      ? reranked.slice(Math.max(0, limit - promoted.length), limit)
+        .filter((item) => !promotedRowids.has(item.rowid))
+      : [];
+    const results = promoted.length
+      ? [
+        ...reranked.filter((item) => !promotedRowids.has(item.rowid)).slice(0, limit - promoted.length),
+        ...promoted,
+      ]
+      : reranked.slice(0, limit);
+
+    const lexicalReturned = results.filter((item) => item.lexicalRank !== undefined).length;
+    const fullRow = db.prepare('SELECT * FROM documents WHERE rowid = ?');
+    return {
+      query,
+      root,
+      database,
+      vector_path: usedVector ? 'sqlite-vector' : 'js',
+      ...(vectorError ? { vector_error: vectorError } : {}),
+      retrieval: retrievalMode(lexicalReturned, results.length),
+      lexical_candidates: lexicalRanks.size,
+      lexical_word_matches: wordRanks.size,
+      lexical_trigram_matches: trigramRanks.size,
+      lexical_matches_returned: lexicalReturned,
+      group: options.group === 'none' ? 'none' : 'note',
+      distinct_notes: new Set(results.map((item) => noteKey(item.row))).size,
+      candidates_before_grouping: ranked.length,
+      relation_promotions: relationPromotions.size,
+      relation_promoted_ids: [...relationPromotions.keys()].map((rowid) => rowsById.get(rowid).document_id),
+      relation_participant_promotions: participantPromotions.size,
+      relation_participant_promoted_ids: [...participantPromotions.keys()]
+        .map((rowid) => rowsById.get(rowid).document_id),
+      relation_participant_evicted_ids: evicted.map((item) => item.row.document_id),
+      fusion_weights: weights,
+      query_embedding: embeddingError ? { applied: false, error: embeddingError } : { applied: true, error: null },
+      embedding_quality: embeddingQuality(metadata.embedding_provider),
+      embedding_provider: metadata.embedding_provider,
+      embedding_model: metadata.embedding_model,
+      embedding_prompt: metadata.embedding_prompt || 'none',
+      reranked: rerankState.applied,
+      rerank_model: rerankState.applied ? (options.rerankerModel || null) : null,
+      rerank_depth: rerankState.depth || null,
+      rerank_error: rerankState.error,
+      results: results.map(({ rowid, row: ranking, semantic, lexicalRank, promotion, score, rerank_score: rerankScore }) => {
+        const row = options.rerankerUrl ? ranking : fullRow.get(rowid);
+        // Past the rescored depth the ranking score is int8; report the float one.
+        const semanticScore = semantic === null ? null : cosine(queryVector, bufferVector(row.embedding));
+        return {
+          kind: row.kind,
+          id: row.document_id,
+          note_id: row.note_id,
+          title: row.title,
+          section: row.section,
+          path: row.path,
+          source_ref: row.source_ref,
+          domain: row.domain,
+          score: Number(score.toFixed(8)),
+          semantic_score: semanticScore === null ? null : Number(semanticScore.toFixed(6)),
+          rerank_score: rerankScore === undefined ? null : Number(rerankScore.toFixed(6)),
+          lexical_match: lexicalRank !== undefined,
+          relation_promoted: promotion ? promotion.matched : 0,
+          relation_promotion: promotion ? promotion.direction : null,
+          text: snippet(row.text, query),
+        };
+      }),
+    };
+  } finally {
+    if (reading) db.exec('COMMIT');
+  }
+}
+
+export { DEFAULT_RERANK_DEPTH, rerankCandidates, sqliteSearch };

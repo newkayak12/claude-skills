@@ -446,7 +446,19 @@ test('the generated vault is repeatable, sized in windows and labelled', () => s
 // The cells of every pipe-table row in some output, the delimiter row left out.
 const tableRows = (stdout) => stdout.split('\n').filter((line) => line.startsWith('|') && !/^\|[ |-]*$/.test(line))
   .map((line) => line.split('|').slice(1, -1).map((cell) => cell.trim()));
-const sha = (path) => createHash('sha256').update(readFileSync(path)).digest('hex');
+// The engine hash recomputed here: name, byte length and content of each engine module, in name order.
+function engineModules() {
+  const directory = fileURLToPath(new URL('.', import.meta.url));
+  const names = readdirSync(directory)
+    .filter((name) => name.startsWith('sqlite-') && name.endsWith('.mjs') && !name.endsWith('.test.mjs'))
+    .sort();
+  const hash = createHash('sha256');
+  for (const name of names) {
+    const content = readFileSync(join(directory, name));
+    hash.update(`${name}\0${content.length}\0`).update(content);
+  }
+  return { names, hash: hash.digest('hex') };
+}
 
 // recall and MRR of some saved questions, as the table prints them.
 const recallOf = (list) => {
@@ -481,7 +493,9 @@ test('a run prints one table whose figures are those of its JSON', () => scratch
   assert.ok(result.latency_ms.one_shot.p50 > 0 && result.latency_ms.one_shot.p95 >= result.latency_ms.one_shot.p50);
   assert.ok(result.index.bytes > 0);
   assert.ok(result.index.documents >= catalog.length + chunks.length);
-  assert.equal(result.conditions.engine_hash, sha(new URL('./sqlite-knowledge.mjs', import.meta.url)));
+  const engine = engineModules();
+  assert.ok(engine.names.includes('sqlite-knowledge.mjs') && engine.names.includes('sqlite-search.mjs'), engine.names.join());
+  assert.equal(result.conditions.engine_hash, engine.hash);
   assert.ok(Number.isFinite(result.conditions.load_average));
   const groups = groupMetrics(result.runs['5'], questions);
   for (const [group, metrics] of Object.entries(groups)) {
