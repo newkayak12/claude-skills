@@ -110,6 +110,22 @@ toasts).
 
 ### teams plugin bugs
 
+223. **teams: fill the 장 (EPIC leader) seat — CEO (main) / 장 / 구성원, only real problems reach main**
+   - Why: user, 2026-12-24, comparing teams with https://code.claude.com/docs/en/agent-teams: "현재 구조가 Main(나, CEO) 그 아래 장, 그래 구성원 이렇게"; "장 자리가 사실상 비어 있다 -> 이거 채워야만 해"; "진짜 문제가 있는 것만 나한테 올라와야함 그러니까 main SEssion을 자꾸 쓰지". Today the TaskLeader is the daemon (code), so leader judgment rises to main: picking carry-over and opening the next Sprint, `tm_retry({repackage})` on an integrate conflict, asks the answer node forwards, coordinating several EPICs. History: v0.13.0 removed the model TaskLeader because it only polled and relayed ($14.19 of a $45.92 run, 0 files, 0 decisions; `_repo/docs/plans/2026-09-21-teams-server-owns-the-loop.md`). Official agent teams cannot be the whole answer: one team per session, a lead's teammates stop when its session ends, `-p` forms no team.
+   - Acceptance: (1) the daemon keeps the loop and state; the 장 never polls or relays and is woken only by a decision event; (2) the four duties above move from main to the 장; main gets only approval and what only the person can decide, counted on one real run (escalations to main before vs after); (3) judges stay separate `-p` calls (author ≠ judge); (4) every 장 decision is a ledger event, cost per decision measured against the v0.13.0 baseline; (5) the 장's vehicle is chosen by experiment — a daemon-spawned interactive agent-teams lead (tmux; teammates run `-p` drivers; lead killed and respawned resumes from the ledger; its permission prompts reach `tm_inbox`) vs a long-lived `-p` session — and teams still runs when `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS` is off. A design doc in `_repo/docs/plans/` before code.
+
+224. **teams:install warns when `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1` turns named Agent calls into teammates**
+   - Why: 2026-12-24, agent-teams docs: with the variable on, an Agent call with a `name` launches as a teammate (lead's permission mode, prompts in the lead). Unverified whether teams/harness/agents skills name their Agent calls.
+   - Acceptance: grep of named Agent calls reported; `teams:install` detects the setting and says what changes; test in `test-install.mjs`.
+
+225. **harness fallback: `TaskCompleted` / `TeammateIdle` hooks enforce the stage checklist**
+   - Why: 2026-12-24, `harness/engine/fallback.md` keeps its `TaskCreate` checklist by prose only; agent-teams hooks can refuse a completion (exit 2). harness is stable: needs the user to reopen it.
+   - Acceptance: user reopens harness; a hook refuses completing a stage whose gate did not pass; `node harness/scripts/test-goal-gate.mjs` all passed.
+
+226. **Subagent model rule enforced by `CLAUDE_CODE_SUBAGENT_MODEL`, not prose**
+   - Why: 2026-12-24, `maintaining.md` "every subagent call names its model" is prose only; the agent-teams docs list `CLAUDE_CODE_SUBAGENT_MODEL` / `_FORCE` as the model source.
+   - Acceptance: decide where it is set (repo `.claude/settings.json` or not at all); `enforcement.md` row updated.
+
 218. **teams fan-out (shipped E-02d82433, gate 93): close its test gaps and see one real fan-out run**
    - Why: E-02d82433 (2026-12-22) shipped `tm_open({requests})` with >1 item and no size → one size-S task per item under a `fanout.json` parent. Left by its report: the concurrency sampler stops with the test, not when all children end; `fanout.json` budget split checked by reading code only; no assert that size L writes no `fanout.json`; `tm_clean`/`tm_retry` refusal on a parent untested. Assumed defaults (user may change): fan-out is `tm_open` only (`tm_run` keeps one L task); the parent has no daemon or ledger; `tm_wait`/`tm_cancel` on the parent refuse and name the children.
    - Acceptance: those four tests added; the next multi-card Sprint opened without `size` runs as a fan-out, counts reported.
