@@ -7,8 +7,14 @@ import { existsSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { findKnowledgeRoot } from './knowledge-paths.mjs';
-import { buildIndex, getDocument, graphNeighbors, indexStatus, searchIndex } from './sqlite-backend.mjs';
-import { DEFAULT_HOLDOUT_RATIO, collectKnowledge } from './sqlite-collect.mjs';
+import {
+  buildIndex,
+  getDocument,
+  graphNeighbors,
+  indexStatus,
+  listDocuments,
+  searchIndex,
+} from './sqlite-backend.mjs';
 import { openSqlite, resolveDbPath } from './sqlite-db.mjs';
 import {
   DEFAULT_DIMENSIONS,
@@ -19,7 +25,7 @@ import {
   promptById,
   textWindows,
 } from './sqlite-embed.mjs';
-import { listDocuments } from './sqlite-read.mjs';
+import { DEFAULT_HOLDOUT_RATIO, collectKnowledge } from './sqlite-index.mjs';
 import { DEFAULT_RERANK_DEPTH, rerankCandidates } from './sqlite-search.mjs';
 
 // A one-shot search never migrates. Everyone else loads the module up front, so

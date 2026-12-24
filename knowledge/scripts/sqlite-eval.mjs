@@ -2,8 +2,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { findKnowledgeRoot } from './knowledge-paths.mjs';
 import { searchIndex } from './sqlite-backend.mjs';
-import { DEFAULT_HOLDOUT_RATIO, artifactPath, asStrings, readJsonl } from './sqlite-collect.mjs';
 import { resolveDbPath } from './sqlite-db.mjs';
+import { DEFAULT_HOLDOUT_RATIO, artifactPath, asStrings, readJsonl } from './sqlite-index.mjs';
 
 function requiredNoteRanks(results, requiredNoteIds) {
   // A required note counts as retrieved when its own record ranks, or when one
