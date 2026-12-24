@@ -6809,3 +6809,98 @@ for (const cols of [190, 110]) {
   }
 }
 
+// F1-US-4: an ask on the EPIC itself shows and answers its own card (the listing keys it by the EPIC, the inbox by a TASK node)
+const EPIC_ASK_QUESTION = 'Ship the EPIC as planned?'
+const EPIC_ASK_KEY = 'E-3f9a2c11/TASK/ask:plan:requester:1'
+const EPIC_ASK = { key: 'E-3f9a2c11', title: 'plan', question: EPIC_ASK_QUESTION, who: 'E-3f9a2c11', since: ago(4), stage: 'ask' }
+const inboxCard = (key: string, since: number, question: string, options: string[] = [], story_key: string | null = null) =>
+  ({ key, node_id: key.split('/')[2], title: 'card title', story_key, ask_id: null, since, questions: [{ question, options }] })
+// the STORY's card first: the EPIC's is never cards[0]
+function epicAskData(options: string[] = [], o: { listed?: unknown[]; cards?: ReturnType<typeof inboxCard>[] } = {}) {
+  const sent: { key: string; task: string; decisions: { question: string; chose: string }[] }[] = []
+  const cards = o.cards ?? [inboxCard('E-3f9a2c11/S2/ask:U1:1', ago(9), ASK_QUESTION), inboxCard(EPIC_ASK_KEY, ago(4), EPIC_ASK_QUESTION, options)]
+  const listed = o.listed ?? [P_ASK, EPIC_ASK]
+  const data = PAGES_FIXTURE({
+    tasks: P_TASKS({ you: { count: listed.length, items: [], cards: listed } }),
+    answer: argv => {
+      if (argv.includes('--card')) {
+        const story = argv.includes('--story') ? argv[argv.indexOf('--story') + 1] : undefined
+        const mine = cards.filter(c => story === undefined || c.key.split('/')[1] === story)
+        return ok(JSON.stringify(mine.length ? { ok: true, task_id: 'tA', cards: mine } : { ok: false, reason: `no ask card waiting for ${story}` }))
+      }
+      sent.push({ key: argv[argv.indexOf('--key') + 1]!, task: argv[argv.indexOf('--task') + 1]!, decisions: JSON.parse(argv[argv.indexOf('--decisions') + 1]!) })
+      return ok(JSON.stringify({ ok: true }))
+    },
+  })
+  return { data, sent }
+}
+const epicFlags = async (ui: Ui) => (await keysOf(ui)).filter(k => k.startsWith('f:tA:ask:') && !k.includes('/S2'))
+const openEpicAsk = async ($: Engine, on: On, data: Data, surface: Surface, nth = 0) => {
+  on('ui.toast', () => ({ value: undefined }))
+  const world = await seeded($, on, data, surface, undefined, { epic: 'tA' }, true)
+  const ui = await atCols($, surface, 190)
+  await ui.press({ key: (await epicFlags(ui))[nth]! })
+  await ui.redraw()
+  return { ...world, ui }
+}
+for (const surface of SURFACES) {
+  test(`F1-AC-19 ${surface}: the EPIC-level flag draws the EPIC card's question, who asks and the wait, not the STORY's`, async ($, on) => {
+    const { seen, ui } = await openEpicAsk($, on, epicAskData(['yes', 'no']).data, surface)
+    expect(seen.store.get('page')).toMatchObject({ name: 'ANSWER', epic: 'tA', story: null })
+    const text = visible(await ui.drawn())
+    expect(text).toContain(`"${EPIC_ASK_QUESTION}"`)
+    expect(text).not.toContain(ASK_QUESTION)
+    expect(text).toContain(`E-3f9a2c11 ${STRINGS.en.wordYou}`)
+    expect(text).toContain('4m waiting')
+    expect(await labels(ui)).toEqual(expect.arrayContaining(['yes', 'no']))
+    expect((await ui.findAll({ type: 'Input' })).length).toBe(carriesInput(surface) ? 1 : 0)
+    expect((await linesAt(ui, 190))[0]).not.toMatch(/› +›/)
+  })
+
+  test(`F1-AC-20 ${surface}: the EPIC ask answered by option is sent for the EPIC card's key only`, async ($, on) => {
+    const { data, sent } = epicAskData(['yes', 'no'])
+    const { seen, ui } = await openEpicAsk($, on, data, surface)
+    await ui.press({ key: 'o1' })
+    expect(sent).toEqual([{ key: EPIC_ASK_KEY, task: 'tA', decisions: [{ question: EPIC_ASK_QUESTION, chose: 'no' }] }])
+    expect(seen.argv.filter(a => String(a[1]).endsWith('/scripts/answer.mjs') && a.includes('--answer'))[0]!.slice(2))
+      .toEqual(['--answer', '--task', 'tA', '--key', EPIC_ASK_KEY, '--decisions', JSON.stringify(sent[0]!.decisions)])
+    expect(seen.store.get('page')).toEqual(HOME_PAGE)
+  })
+}
+for (const surface of POINTER_SURFACES) {
+  test(`F1-AC-20 ${surface}: the EPIC ask answered by typed text is sent for the EPIC card's key only`, async ($, on) => {
+    const { data, sent } = epicAskData()
+    const { ui } = await openEpicAsk($, on, data, surface)
+    await typeAnswer(ui, 'go ahead')
+    expect(sent).toEqual([{ key: EPIC_ASK_KEY, task: 'tA', decisions: [{ question: EPIC_ASK_QUESTION, chose: 'go ahead' }] }])
+  })
+}
+
+// a STORY's forwarded question is a TASK card with a story_key, listed under the EPIC; two EPIC-level asks keep their own flags
+test('F1-AC-19: two EPIC-level asks each have their own flag, and each opens and answers its own card', async ($, on) => {
+  const listed = [P_ASK, EPIC_ASK, { ...EPIC_ASK, question: 'Keep the old route?', since: ago(2) }]
+  const cards = [
+    inboxCard('E-3f9a2c11/S2/ask:U1:1', ago(4), EPIC_ASK_QUESTION), inboxCard(EPIC_ASK_KEY, ago(4), EPIC_ASK_QUESTION),
+    inboxCard('E-3f9a2c11/TASK/ask:fwd:1', ago(2), 'Keep the old route?', [], 'E-3f9a2c11/S3'),
+  ]
+  const { data, sent } = epicAskData([], { listed, cards })
+  const { ui } = await openEpicAsk($, on, data, 'terminal', 1)
+  expect(visible(await ui.drawn())).toContain('"Keep the old route?"')
+  expect(visible(await ui.drawn())).toContain('2m waiting')
+  await typeAnswer(ui, 'keep')
+  expect(sent.map(x => x.key)).toEqual(['E-3f9a2c11/TASK/ask:fwd:1'])
+  const flags = await epicFlags(ui)
+  expect(new Set(flags).size).toBe(2)
+  await ui.press({ key: flags[0]! })
+  await ui.redraw()
+  await typeAnswer(ui, 'ship')
+  expect(sent.map(x => x.key)).toEqual(['E-3f9a2c11/TASK/ask:fwd:1', EPIC_ASK_KEY])
+})
+
+test('F1-AC-19: an EPIC ask whose card is no longer waiting sends nothing to another card', async ($, on) => {
+  const { data, sent } = epicAskData([], { cards: [inboxCard('E-3f9a2c11/S2/ask:U1:1', ago(9), ASK_QUESTION)] })
+  const { ui } = await openEpicAsk($, on, data, 'terminal')
+  await typeAnswer(ui, 'go')
+  expect(sent).toEqual([])
+  expect(visible(await ui.drawn())).toContain('no ask card waiting')
+})

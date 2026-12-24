@@ -68,7 +68,7 @@ export function askBandShown(asks: readonly unknown[] | undefined, cardShown: bo
 
 export type PageName = 'HOME' | 'FLOOR' | 'PHASE' | 'ENTRY' | 'STORY' | 'LOG' | 'STORY_REPORT' | 'EPIC_REPORT' | 'ANSWER'
 // where the pane is: an EPIC (null on HOME), a STORY (STORY, LOG, STORY_REPORT, ANSWER of a STORY), a Phase 1-6 (PHASE, ENTRY);
-// `entry` is the row id of a PHASE hand-off or decision an ENTRY page shows (set on ENTRY only)
+// `entry` is the row id of a PHASE hand-off or decision an ENTRY page shows, or which EPIC-level ask an ANSWER page is about
 export type Page = { name: PageName; epic: string | null; story: string | null; phase: number | null; entry?: string }
 export const HOME: Page = { name: 'HOME', epic: null, story: null, phase: null }
 
@@ -98,7 +98,8 @@ export function pageKey(text: unknown, opts?: { answering?: boolean }): PageKey 
 export type RowRef =
   | { type: 'epic'; epic: string; ended: boolean; unfolded: boolean }
   | { type: 'story'; epic: string; story: string }
-  | { type: 'flag'; epic: string; story: string | null; ask: boolean }
+  // `entry` names which of an EPIC's own asks an EPIC-level ask flag is; it rides to the ANSWER page
+  | { type: 'flag'; epic: string; story: string | null; ask: boolean; entry?: string }
   | { type: 'phase'; epic: string; phase: number }
   | { type: 'storyRow'; epic: string; story: string; row: 'log' | 'report' | 'answer' | 'other' }
   // a Running row of a PHASE page: a driver opens its STORY; the judge (or a worker with no STORY of its own) stays on the Phase
@@ -120,7 +121,7 @@ export function openFrom(row: RowRef | null): Opened {
       return { kind: 'page', page: pageOf('FLOOR', row.epic) }
     case 'story': return { kind: 'page', page: pageOf('STORY', row.epic, row.story) }
     case 'flag':
-      if (row.ask) return { kind: 'page', page: pageOf('ANSWER', row.epic, row.story) }
+      if (row.ask) return { kind: 'page', page: pageOf('ANSWER', row.epic, row.story, null, row.entry) }
       return { kind: 'page', page: row.story === null ? pageOf('FLOOR', row.epic) : pageOf('STORY', row.epic, row.story) }
     case 'phase': return { kind: 'page', page: row.phase === 6 ? pageOf('EPIC_REPORT', row.epic) : pageOf('PHASE', row.epic, null, row.phase) }
     case 'storyRow':

@@ -295,6 +295,10 @@ export type HomeOpts = {
 }
 export type HomeModel = { flags: PageRow[]; body: PageRow[] }
 
+// Which ask of an EPIC an EPIC-level flag is: its listing key is the EPIC's, shared by every such ask, so the wait start and the
+// question tell them apart (both are the same on the inbox card)
+export const askIdOf = (since: number | null, question: string): string => `${since ?? ''}|${question}`
+
 // The flag section: asks (stage 'ask'), other cards waiting on a person, drivers F3 reports stalled with minutes, STORYs out of
 // retries; every EPIC in list order. Each row ends with the key that jumps to the next one (compact has no keys).
 function flagRows(listed: readonly SummaryTaskEntry[], o: HomeOpts): PageRow[] {
@@ -305,8 +309,13 @@ function flagRows(listed: readonly SummaryTaskEntry[], o: HomeOpts): PageRow[] {
     for (const c of t.you.cards ?? []) {
       const story = c.key.includes('/') ? c.key.slice(c.key.lastIndexOf('/') + 1) : null
       const ask = c.stage === 'ask'
+      const entry = ask && story === null ? askIdOf(c.since, c.question) : undefined
+      const base = `f:${t.task_id}:${ask ? 'ask' : 'card'}:${c.key}${entry === undefined ? '' : `:${entry}`}`
+      // a row id is the Button's key and the selection: a repeat gets a number
+      let rowId = base
+      for (let n = 2; out.some(r => r.id === rowId); n += 1) rowId = `${base}#${n}`
       out.push({
-        id: `f:${t.task_id}:${ask ? 'ask' : 'card'}:${c.key}`, block: 'flag', ref: { type: 'flag', epic: t.task_id, story, ask },
+        id: rowId, block: 'flag', ref: { type: 'flag', epic: t.task_id, story, ask, ...(entry === undefined ? {} : { entry }) },
         cells: [' ', '⚑', where(t, story), c.question !== '' ? `"${oneLine(c.question)}"` : c.title, c.since === null ? '' : say('f2FlagAge', { m: since(Math.max(0, now - c.since)) }), next],
         tints: [undefined, 'warning', undefined, undefined, 'dim', 'dim'],
       })

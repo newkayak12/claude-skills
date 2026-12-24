@@ -5,7 +5,7 @@ import type { Dash, DecisionsPayload, ReportPayload, StatusInfo, SummaryTask, Su
 import { HOME, askBandShown, carriesInput, escRoute, fallbackSelection, levelOf, pageEsc, pageKey, pageStep, paneSlash, reconcileEpic, selectedOf, statusAnswer } from './pane'
 import type { Page, PageKey, PageNav, RowRef, StepCtx, StepResult } from './pane'
 import { chartKind, packageSvg, timelineModel, timelineRaster, timelineRasterMin, timelineSvg } from './teams-chart'
-import { HOME_PLANS, PAGE_ROWS, PHASE_KEYS, TINT, epicState, floorSummary, phaseSummary, rowTone, clipLine, clipText, stepKeyAt, clipWords, crumbFit, costText, entryLines, epicElapsed, floorRows, footerPlan, KEYS_CHROME, homeHeader, homeRows, isEnded, logLines, needsOf, pageLines, phaseModel, plain, renderLines, rowIdsOf, since, storyGrid, storyJudged, storyLabel, storyNow, storyReportLines, storyRows, storyThreads, storyTop, width, windowItems, windowOf } from './teams-draw'
+import { HOME_PLANS, PAGE_ROWS, PHASE_KEYS, TINT, askIdOf, epicState, floorSummary, phaseSummary, rowTone, clipLine, clipText, stepKeyAt, clipWords, crumbFit, costText, entryLines, epicElapsed, floorRows, footerPlan, KEYS_CHROME, homeHeader, homeRows, isEnded, logLines, needsOf, pageLines, phaseModel, plain, renderLines, rowIdsOf, since, storyGrid, storyJudged, storyLabel, storyNow, storyReportLines, storyRows, storyThreads, storyTop, width, windowItems, windowOf } from './teams-draw'
 import type { DecisionX, Line, PageOpts, PageRow, PhaseEntry, PhaseItem, StoryPayload, StoryReport, Tone } from './teams-draw'
 
 // the person's unread message rows (view-bus.mjs `unread.notice`, listed as status `notices`): `text` is the band row, already clipped by the
@@ -309,7 +309,7 @@ const levelIds = new Map<string, string[]>()
 // The draft of one ask card (the answers typed so far, the question the person is on, the last refusal) is a cache a reload may
 // lose: it is never written to $.state, and it is dropped when the pane leaves ANSWER. `answerRev` only tells the pane to redraw.
 type AskCard = { key: string; node_id: string; title: string; story_key: string | null; ask_id: string | null; since: number | null; questions: { question: string; options: string[] }[] }
-type Draft = { task: string; story: string; cards: AskCard[]; loadError: string | null; qi: number; chosen: { question: string; chose: string }[]; status: { kind: 'refused' | 'failed'; reason: string } | null; busy: boolean }
+type Draft = { task: string; story: string; entry: string | undefined; cards: AskCard[]; loadError: string | null; qi: number; chosen: { question: string; chose: string }[]; status: { kind: 'refused' | 'failed'; reason: string } | null; busy: boolean }
 let draft: Draft | null = null
 // whether the pane was last opened without closeOnEscape (while answering)
 let answering = false
@@ -324,14 +324,19 @@ async function answerCli($: EngineInterface, args: string[]): Promise<Record<str
 const failText = (e: unknown) => String((e as { message?: unknown } | null)?.message ?? e)
 
 // The ask card behind the ANSWER page, asked of the engine once per page (not per tick): its own key and questions with their options.
-async function loadAnswer($: EngineInterface, task: string, story: string): Promise<void> {
-  if (draft !== null && draft.task === task && draft.story === story) return
-  const d: Draft = { task, story, cards: [], loadError: null, qi: 0, chosen: [], status: null, busy: false }
+// A STORY's ask is asked for by its Pn. An EPIC-level ask (story '', `entry` from its flag) is one of the task's manager cards
+// (second key segment TASK; a STORY's forwarded question is one of them), never whichever card comes first.
+async function loadAnswer($: EngineInterface, task: string, story: string, entry: string | undefined): Promise<void> {
+  if (draft !== null && draft.task === task && draft.story === story && draft.entry === entry) return
+  const d: Draft = { task, story, entry, cards: [], loadError: null, qi: 0, chosen: [], status: null, busy: false }
   draft = d
   try {
-    const o = await answerCli($, ['--card', '--task', task, '--story', story])
-    if (o.ok === true && Array.isArray(o.cards)) d.cards = o.cards as AskCard[]
-    else d.loadError = String(o.reason ?? '')
+    const o = await answerCli($, ['--card', '--task', task, ...(story === '' ? [] : ['--story', story])])
+    if (o.ok === true && Array.isArray(o.cards)) {
+      const cards = o.cards as AskCard[]
+      d.cards = story !== '' ? cards : cards.filter(c => c.key.split('/')[1] === 'TASK' && askIdOf(c.since, c.questions[0]?.question ?? '') === entry)
+      if (d.cards.length === 0) d.loadError = `no ask card waiting in ${task}`
+    } else d.loadError = String(o.reason ?? '')
   } catch (e) {
     d.loadError = failText(e)
   }
@@ -522,7 +527,7 @@ async function fetchPage($: EngineInterface, pg: Page): Promise<void> {
     } else if (pg.name === 'EPIC_REPORT') {
       await fetchReport($, task)
     } else if (pg.name === 'ANSWER') {
-      await loadAnswer($, task, story)
+      await loadAnswer($, task, story, pg.entry)
     }
   } catch {
     // a failed call keeps the last payload
@@ -1153,7 +1158,7 @@ export const register: Register = on => {
       : pg.name === 'STORY' ? [epicName, storyName]
       : pg.name === 'LOG' ? [epicName, storyName, s('f2PageLog')]
       : pg.name === 'STORY_REPORT' ? [epicName, storyName, s('f2PageReport')]
-      : [epicName, storyName, s('f2AnswerTitle')]
+      : [epicName, ...(storyName === '' ? [] : [storyName]), s('f2AnswerTitle')]
     const phaseAt = entry === undefined ? 0 : Math.max(0, entry.stages.some(g => g.state === 'running') ? entry.stages.findIndex(g => g.state === 'running') : entry.stages.filter(g => g.state === 'done').length - 1)
     // the right of line 1: FLOOR's Phase header; a Phase's own time and spend; a STORY's node, try, spend and time; the Log's count;
     // the Report's verdict. Each is the engine's number placed, blank when it sent none.
@@ -1162,7 +1167,9 @@ export const register: Register = on => {
     const storyMs = item?.metrics != null && (item.metrics.wall_ms ?? 0) > 0 ? item.metrics.wall_ms : item?.elapsed_ms ?? null
     const verdictOf = doc?.verdict
     // the ask the ANSWER page is about: who asks, the summary's question and age
-    const askCard = entry?.you.cards?.find(c => c.stage === 'ask' && storyId !== null && storyLabel(c.key) === storyId)
+    const askCard = entry?.you.cards?.find(c => c.stage === 'ask' && (storyId !== null ? storyLabel(c.key) === storyId : !c.key.includes('/') && askIdOf(c.since, c.question) === pg.entry))
+    // an EPIC-level card is titled with the engine's own stage word
+    const askTitle = askCard === undefined || storyId !== null ? askCard?.title : subjectWord(wo, askCard.title)
     // the EPIC report's payload: the last fetch, else the card's; its verdict word heads the page
     const heldReport = pg.name === 'EPIC_REPORT' ? await read($, report) : null
     const epicP = (heldReport?.task_id === pg.epic ? heldReport : cardHeld?.task_id === pg.epic ? cardHeld : null)?.payload ?? null
@@ -1347,7 +1354,7 @@ export const register: Register = on => {
       } else if (pg.name === 'ANSWER') {
         // who asks, the question, a context line, the card's options as Buttons, then the Input on a surface that carries one
         // (a free-text ask has no input on mobile)
-        const d = draft !== null && draft.task === pg.epic && draft.story === storyId ? draft : null
+        const d = draft !== null && draft.task === pg.epic && draft.story === (storyId ?? '') && draft.entry === pg.entry ? draft : null
         const qs = d?.cards[0]?.questions ?? []
         const q = qs[d?.qi ?? 0]
         const question = q?.question ?? askCard?.question ?? ''
@@ -1360,8 +1367,8 @@ export const register: Register = on => {
         page$ = (
           <Box flexDirection="column">
             <Text>{`${askCard?.who ?? ''} ${s('wordYou')}${qs.length > 1 ? ` ${(d?.qi ?? 0) + 1}/${qs.length}` : ''}`}</Text>
-            <Text bold>{question === '' ? askCard?.title ?? '' : `"${question}"`}</Text>
-            <Text dimColor wrap="truncate-end">{`${s('f2AnswerContext')}  ${askCard?.title ?? d?.cards[0]?.title ?? ''}`}</Text>
+            <Text bold>{question === '' ? askTitle ?? '' : `"${question}"`}</Text>
+            <Text dimColor wrap="truncate-end">{`${s('f2AnswerContext')}  ${askTitle ?? d?.cards[0]?.title ?? ''}`}</Text>
             {rule('r2')}
             {optionButtons}
             {compact
