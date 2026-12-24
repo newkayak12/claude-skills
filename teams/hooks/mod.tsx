@@ -354,6 +354,16 @@ function keepKeys($: EngineInterface, key: 'answer' | 'keys'): void {
     // a host without ui.focus keeps today's behaviour
   }
 }
+// A page change between two pages that both carry the keys Input loses the ring too, and asking before the new page is drawn
+// finds the old Input and does nothing (seen live): asked a moment after the draw.
+const REFOCUS_MS = 300
+function keepKeysAfterDraw($: EngineInterface): void {
+  try {
+    $.clock.after(REFOCUS_MS, () => keepKeys($, 'keys'))
+  } catch {
+    // a host without a clock keeps today's behaviour
+  }
+}
 // Answering opens the pane again without closeOnEscape (each open sets it anew); leaving puts it back. A host that refuses the
 // re-open leaves the pane as it was: fail open.
 async function setAnswering($: EngineInterface, on: boolean): Promise<void> {
@@ -395,6 +405,7 @@ async function openPane($: EngineInterface) {
 async function escBack($: EngineInterface): Promise<void> {
   const r = pageEsc(await readNav($))
   await writeNav($, r.nav)
+  $.clock.after(REFOCUS_MS, () => { void $.ui.open(openArgs()).then(() => keepKeys($, 'keys')).catch(() => {}) })
   const to = r.nav.page.epic
   if (to !== null && to !== (await read($, epic))) await update($, epic, () => to)
   await fetchPage($, r.nav.page)
@@ -1044,10 +1055,12 @@ export const register: Register = on => {
         await $.ui.close({ id: PANE })
         return
       }
+      const moved = JSON.stringify(r.nav.page) !== JSON.stringify(before.page)
       await writeNav($, r.nav)
       const to = r.nav.page.epic
       if (to !== null && to !== (await read($, epic))) await update($, epic, () => to)
-      if (JSON.stringify(r.nav.page) !== JSON.stringify(before.page)) await fetchPage($, r.nav.page)
+      if (moved) await fetchPage($, r.nav.page)
+      if (moved && !compact && r.nav.page.name !== 'ANSWER') keepKeysAfterDraw($)
       if (r.hint === 'noFlag') await update($, flagHint, () => true)
     }
     const act = async (key: Exclude<PageKey, null>): Promise<void> => {
