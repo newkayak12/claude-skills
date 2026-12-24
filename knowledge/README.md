@@ -38,6 +38,7 @@ all three find the same store. The store is the project root when it holds an ar
 | `<project>/` | nothing | install | installing writes nothing into the project |
 | `<project>/knowledge-system/` (`notes/`, `mocs/`, `_knowledge/`, `_ontology/`, `_graph/`, `_rag/`) | the skills, `knowledge_capture` | a build, or the first capture | the store: Markdown and JSONL, kept in Git |
 | `<project>/knowledge-system/.knowledge/knowledge.sqlite` (+ `-wal`, `-shm`) | `index` / `knowledge_index` | each index | disposable search index |
+| `<project>/knowledge-system/.knowledge/query-embeddings.sqlite` (+ `-journal`) | `search` / `knowledge_search` | a search that embeds a question | disposable cache of question vectors; cover `query-embeddings.sqlite*` in the vault's gitignore |
 | `<project>/knowledge-system/_knowledge/{checks,reports,jobs}/` | the delta hook, `knowledge_capture` | after a `.md` edit in the store, or a capture | `checks/latest.json`, `reports/delta-checks.jsonl`, `jobs/*-queue.jsonl` |
 | `knowledge-system/notes/<id>.md`, `_knowledge/catalog.jsonl` row, `mocs/captures.md` | `knowledge_capture` | each capture | the captured note, its catalog row, the list of captures that link to nothing |
 | `knowledge-system/_knowledge/config.json` | you | optional | per-store settings: `root`, `notes_dir`, `link`, `graph`, `llm`, `storage` |
@@ -581,6 +582,14 @@ library — or with `KNOWLEDGE_SQLITE_VECTOR=off` — search uses the JavaScript
 results; the variable may also name a library file. The best 400 candidates are rescored with the
 float vectors, so on larger vaults the order below them is approximate. The Docker image does not
 carry the extension and stays on the JavaScript path.
+
+Search keeps each question's embedding in `query-embeddings.sqlite`, in the same folder as the index
+file, and reuses it when exactly the same text is asked again under the same provider, model, prompt
+and dimensions. The question text itself is not stored; the file holds at most 10000 vectors and drops
+the oldest first. `KNOWLEDGE_CACHE=off` computes every time and neither reads nor writes the file. It
+is safe to delete, and should be deleted after you re-pull a model under the same tag, because neither
+the model revision nor the embedding server's URL is part of the key. While the embedding server is
+down, a question asked before is still searched by meaning; a new one falls back to keyword search.
 
 ### Backends and pgvector
 

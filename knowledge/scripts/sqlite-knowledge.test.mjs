@@ -1737,7 +1737,22 @@ test('every search answers while another process rebuilds the index', () => fixt
   assert.equal(failures.length, 0, `${failures.length} of ${searches} searches failed: ${[...new Set(failures)].join(' | ')}`);
 }));
 
-test('two searches that span a rebuild both answer from the new content',() => fixture(async (root) => {
+async function withCache(value, run) {
+  const before = process.env.KNOWLEDGE_CACHE;
+  const set = (next) => {
+    if (next === undefined) delete process.env.KNOWLEDGE_CACHE;
+    else process.env.KNOWLEDGE_CACHE = next;
+  };
+  set(value);
+  try {
+    return await run();
+  } finally {
+    set(before);
+  }
+}
+
+// Cache off: both searches must reach the server to be held there.
+test('two searches that span a rebuild both answer from the new content',() => withCache('off', () => fixture(async (root) => {
   vectorSeed(root);
   const held = [];
   let hold = false;
@@ -1765,7 +1780,7 @@ test('two searches that span a rebuild both answer from the new content',() => f
   } finally {
     server.close();
   }
-}));
+})));
 
 test('a reader that opens before quantizing ends does not stay on JS', { skip: noLibrary }, () => fixture(async (root) => {
   vectorSeed(root);
@@ -1780,3 +1795,66 @@ test('a reader that opens before quantizing ends does not stay on JS', { skip: n
   other.close();
   assert.equal((await searchIndex(root, '결제 승인')).vector_path, 'sqlite-vector');
 }));
+
+// ---- query embedding cache ----
+
+// An ollama stand-in; `asked` lists the requests made after the build.
+async function cachedVault(root, run) {
+  const asked = [];
+  const stub = await rerankerStub((body) => {
+    asked.push(body.model);
+    return { status: 200, body: { embeddings: body.input.map(() => [1, 0, 0, 0]) } };
+  });
+  const options = { ollamaUrl: stub.url };
+  try {
+    oneNoteVault(root);
+    await buildIndex(root, { provider: 'ollama', ...options });
+    asked.length = 0;
+    await withCache(undefined, () => run({ asked, options, stop: stub.close }));
+  } finally {
+    await stub.close();
+  }
+}
+
+test('query cache: two equal searches make one query request and give equal results', () => fixture((root) => cachedVault(root, async ({ asked, options }) => {
+  const first = await searchIndex(root, '결제 승인', options);
+  const second = await searchIndex(root, '결제 승인', options);
+  assert.equal(asked.length, 1);
+  assert.deepEqual(second, first);
+})));
+
+test('query cache: KNOWLEDGE_CACHE=off asks the server every time', () => fixture((root) => cachedVault(root, async ({ asked, options }) => {
+  await withCache('off', async () => {
+    await searchIndex(root, '결제 승인', options);
+    await searchIndex(root, '결제 승인', options);
+  });
+  assert.equal(asked.length, 2);
+})));
+
+test('query cache: a cache file that cannot be opened still answers', () => fixture((root) => cachedVault(root, async ({ asked, options }) => {
+  mkdirSync(join(root, '.knowledge', 'query-embeddings.sqlite'));
+  for (let index = 0; index < 2; index += 1) {
+    const found = await searchIndex(root, '결제 승인', options);
+    assert.equal(found.query_embedding.applied, true);
+    assert.equal(found.results[0].id, 'pay');
+  }
+  assert.equal(asked.length, 2);
+})));
+
+test('query cache: an index rebuilt under another model asks again', () => fixture((root) => cachedVault(root, async ({ asked, options }) => {
+  await searchIndex(root, '결제 승인', options);
+  await buildIndex(root, { provider: 'ollama', model: 'other-model', ...options });
+  asked.length = 0;
+  const found = await searchIndex(root, '결제 승인', options);
+  assert.equal(found.embedding_model, 'other-model');
+  assert.deepEqual(asked, ['other-model']);
+})));
+
+test('query cache: with the server down an asked question stays semantic and an unseen one falls back', () => fixture((root) => cachedVault(root, async ({ options, stop }) => {
+  const first = await searchIndex(root, '결제 승인', options);
+  await stop();
+  assert.deepEqual(await searchIndex(root, '결제 승인', options), first);
+  const unseen = await searchIndex(root, '재시도 정책', options);
+  assert.equal(unseen.query_embedding.applied, false);
+  assert.deepEqual(unseen.fusion_weights, { semantic: 0, lexical: 1 });
+})));

@@ -14,6 +14,7 @@ import {
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { backendFor, registerBackend, sizeAdvice } from './knowledge-backend.mjs';
+import { cachedQueryEmbedding } from './knowledge-cache.mjs';
 import { CAPTURE_TOOL, KOREAN_PARTICLES, REPLACE_TOOL, captureNote, replaceNote } from './knowledge-capture.mjs';
 import { loadEmbedConfig } from './knowledge-config.mjs';
 import {
@@ -1494,9 +1495,9 @@ async function sqliteSearch(inputRoot, query, options = {}) {
     if (!queryVector) {
       const embed = metadata.embedding_provider === 'openai' ? loadEmbedConfig(root, options) : null;
       try {
-        queryVector = await queryEmbedding(query, metadata, embed
+        queryVector = await cachedQueryEmbedding(database, metadata, query, () => queryEmbedding(query, metadata, embed
           ? { ...options, embedUrl: embed.url, embedApiKey: embed.apiKey }
-          : options);
+          : options));
         cache?.set(cacheKey, queryVector);
       } catch (error) {
         // An embedding server that is down (a nightly-only TEI, a stopped

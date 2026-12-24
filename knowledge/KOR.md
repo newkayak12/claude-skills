@@ -38,6 +38,7 @@
 | `<project>/` | 없음 | 설치 | 설치는 프로젝트에 아무것도 쓰지 않음 |
 | `<project>/knowledge-system/` (`notes/`, `mocs/`, `_knowledge/`, `_ontology/`, `_graph/`, `_rag/`) | 스킬, `knowledge_capture` | 빌드 또는 첫 capture | 저장소: Markdown과 JSONL, Git에 둠 |
 | `<project>/knowledge-system/.knowledge/knowledge.sqlite` (+ `-wal`, `-shm`) | `index` / `knowledge_index` | 인덱싱할 때마다 | 버려도 되는 검색 인덱스 |
+| `<project>/knowledge-system/.knowledge/query-embeddings.sqlite` (+ `-journal`) | `search` / `knowledge_search` | 검색이 질문을 임베딩할 때 | 버려도 되는 질문 벡터 캐시. 볼트의 gitignore가 `query-embeddings.sqlite*`를 덮게 하세요 |
 | `<project>/knowledge-system/_knowledge/{checks,reports,jobs}/` | delta 훅, `knowledge_capture` | 저장소 안 `.md` 수정 후, 또는 capture | `checks/latest.json`, `reports/delta-checks.jsonl`, `jobs/*-queue.jsonl` |
 | `knowledge-system/notes/<id>.md`, `_knowledge/catalog.jsonl` 행, `mocs/captures.md` | `knowledge_capture` | capture마다 | 저장된 노트, 그 카탈로그 행, 아무것도 링크하지 않은 capture 목록 |
 | `knowledge-system/_knowledge/config.json` | 사용자 | 선택 | 저장소별 설정: `root`, `notes_dir`, `link`, `graph`, `llm`, `storage` |
@@ -556,6 +557,13 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/knowledge-vector.mjs" install   # ~/.cache/k
 `KNOWLEDGE_SQLITE_VECTOR=off`이면 JavaScript 경로로 검색하며 결과는 같습니다. 이 변수에는 라이브러리
 파일 경로를 지정할 수도 있습니다. 상위 후보 400개는 float 벡터로 다시 채점하므로, 그보다 큰 저장소에서는
 그 아래 순서가 근사값입니다. Docker 이미지에는 확장이 없어 JavaScript 경로를 씁니다.
+
+검색은 질문의 임베딩을 색인 파일과 같은 폴더의 `query-embeddings.sqlite`에 보관하고, 같은 프로바이더,
+모델, 프롬프트, 차원에서 글자까지 똑같은 질문이 다시 오면 재사용합니다. 질문 원문은 저장하지 않으며,
+벡터는 최대 10000개까지 두고 오래된 것부터 지웁니다. `KNOWLEDGE_CACHE=off`이면 매번 새로 계산하고 이
+파일을 읽지도 쓰지도 않습니다. 파일은 지워도 안전하며, 같은 태그로 모델을 다시 받았다면 지워야 합니다.
+모델 리비전과 임베딩 서버 URL은 키에 들어가지 않기 때문입니다. 임베딩 서버가 내려가 있어도 전에 물었던
+질문은 의미 검색이 되고, 처음 묻는 질문은 키워드 검색으로 넘어갑니다.
 
 ### 백엔드와 pgvector
 
