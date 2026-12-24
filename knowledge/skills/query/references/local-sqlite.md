@@ -49,6 +49,19 @@ Every search result carries the fields needed to judge whether retrieval actuall
 | `reranked` / `rerank_model` / `rerank_depth` | Whether a cross-encoder reordered the shortlist, and with what |
 | `rerank_error` | Set when an attached reranker failed; the returned order is the fused fallback |
 | `relation_participant_evicted_ids` | Notes that left the window to make room for promoted participants |
+| `evidence` | `weak`, `top_cos`, `lexical_hit`, `rare_terms`, `thresholds`: whether the search found evidence at all; it never changes ranking |
+
+`evidence` thresholds can be overridden (flag, then env, then default; MCP takes the env):
+
+| CLI flag | Env | Default |
+|---|---|---|
+| `--evidence-min-cos` | `KNOWLEDGE_EVIDENCE_MIN_COS` | floor calibrated at index time |
+| `--evidence-lexical-share` | `KNOWLEDGE_EVIDENCE_LEXICAL_SHARE` | 0.5 |
+| `--evidence-rare-share` | `KNOWLEDGE_EVIDENCE_RARE_SHARE` | 0.1 |
+
+Under a trained embedding, `thresholds.top_cos: null` beside a numeric `top_cos` means no floor was
+calibrated: `weak: false` is then not a judgement, and the index must be rebuilt.
+`KNOWLEDGE_EVIDENCE_MIN_COS=0` turns the cosine rule off, for example for a general-knowledge vault.
 
 ## Grouping and Filters
 
