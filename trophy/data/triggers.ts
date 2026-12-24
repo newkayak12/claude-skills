@@ -37,6 +37,61 @@ export const triggers = [
     ]
   },
   {
+    "skill": "agents:use-claude",
+    "plugin": "agents",
+    "phrases": [
+      "ask claude",
+      "claude 의견 받아줘",
+      "claude한테 시켜",
+      "claude한테도 물어봐",
+      "let claude do it",
+      "다른 모델로 교차검증"
+    ]
+  },
+  {
+    "skill": "agents:use-codex",
+    "plugin": "agents",
+    "phrases": [
+      "ask codex",
+      "codex 의견 받아줘",
+      "codex한테 시켜",
+      "codex한테도 물어봐",
+      "let codex do it",
+      "다른 모델로 교차검증"
+    ]
+  },
+  {
+    "skill": "agents:worktree-cleanup",
+    "plugin": "agents",
+    "phrases": [
+      "clean up worktrees",
+      "prune merged worktrees",
+      "worktree 청소",
+      "다 끝난 worktree 지워줘",
+      "워크트리 정리해줘"
+    ]
+  },
+  {
+    "skill": "aws:login",
+    "plugin": "aws",
+    "phrases": []
+  },
+  {
+    "skill": "aws:logout",
+    "plugin": "aws",
+    "phrases": []
+  },
+  {
+    "skill": "aws:profile",
+    "plugin": "aws",
+    "phrases": []
+  },
+  {
+    "skill": "aws:query",
+    "plugin": "aws",
+    "phrases": []
+  },
+  {
     "skill": "cognition:assumption-extractor",
     "plugin": "cognition",
     "phrases": []
@@ -143,6 +198,26 @@ export const triggers = [
       "커밋할게",
       "테스트 통과"
     ]
+  },
+  {
+    "skill": "database:login",
+    "plugin": "database",
+    "phrases": []
+  },
+  {
+    "skill": "database:logout",
+    "plugin": "database",
+    "phrases": []
+  },
+  {
+    "skill": "database:profile",
+    "plugin": "database",
+    "phrases": []
+  },
+  {
+    "skill": "database:query",
+    "plugin": "database",
+    "phrases": []
   },
   {
     "skill": "develop:architecture-designer",
@@ -458,7 +533,16 @@ export const triggers = [
   {
     "skill": "develop:sql-pro",
     "plugin": "develop",
-    "phrases": []
+    "phrases": [
+      "cte",
+      "dialect migration",
+      "rewrite this sql",
+      "sql 작성",
+      "sql 재작성",
+      "window function",
+      "스키마 설계",
+      "재귀 쿼리"
+    ]
   },
   {
     "skill": "develop:sre-engineer",
@@ -470,6 +554,15 @@ export const triggers = [
       "반복 작업(toil) 줄이기",
       "알람 피로",
       "에러 버짓"
+    ]
+  },
+  {
+    "skill": "develop:stacked-pr",
+    "plugin": "develop",
+    "phrases": [
+      "pr 리뷰 단위로 나눠줘",
+      "split into stacked prs",
+      "스택 pr로 쪼개줘"
     ]
   },
   {
@@ -637,6 +730,18 @@ export const triggers = [
     ]
   },
   {
+    "skill": "lifestyle:trip-research",
+    "plugin": "lifestyle",
+    "phrases": [
+      "plan this trip",
+      "research my itinerary",
+      "동선 확인",
+      "여행 일정 조사해줘",
+      "이 링크들로 일정 짜줘",
+      "휴무 겹치는지 봐줘"
+    ]
+  },
+  {
     "skill": "planning:executing-plans",
     "plugin": "planning",
     "phrases": [
@@ -657,9 +762,12 @@ export const triggers = [
     "plugin": "portfolio",
     "phrases": [
       "고친 버전 비교",
+      "관점별 검토",
+      "더 고칠 거 찾아줘",
       "서류 통과할까",
       "숫자 근거 있어?",
       "시니어로 읽혀?",
+      "점수 깎는 거 찾아줘",
       "포트폴리오 피드백 해줘"
     ]
   },
@@ -703,9 +811,12 @@ export const triggers = [
     "skill": "portfolio:material",
     "plugin": "portfolio",
     "phrases": [
-      "collect my material",
+      "refresh my material from notes",
       "글감 모아줘",
-      "회고로 포트폴리오 재료"
+      "글감 업데이트",
+      "글감 원장 정리해줘",
+      "노트에서 갱신",
+      "분석 당겨와"
     ]
   },
   {
@@ -715,6 +826,7 @@ export const triggers = [
       "grill me on my portfolio",
       "mock interview",
       "모의 면접 해줘",
+      "예상 질문 목록",
       "인터뷰 연습"
     ]
   },
@@ -722,10 +834,20 @@ export const triggers = [
     "skill": "portfolio:pattern",
     "plugin": "portfolio",
     "phrases": [
+      "두 버전 패턴 점수 비교해줘",
       "오너십이 잘 드러나나",
-      "패턴 분석해줘",
-      "피동형 많이 썼나"
+      "패턴 분석해줘"
     ]
+  },
+  {
+    "skill": "portfolio:render-review",
+    "plugin": "portfolio",
+    "phrases": []
+  },
+  {
+    "skill": "portfolio:resume-builder",
+    "plugin": "portfolio",
+    "phrases": []
   },
   {
     "skill": "portfolio:rewrite",
@@ -737,6 +859,11 @@ export const triggers = [
       "이력서 문장 고쳐줘",
       "포트폴리오 임팩트 있게 바꿔줘"
     ]
+  },
+  {
+    "skill": "session:statusline",
+    "plugin": "session",
+    "phrases": []
   },
   {
     "skill": "skill:audit",
