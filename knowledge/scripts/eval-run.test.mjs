@@ -303,6 +303,8 @@ async function stubEndpoint(use, { failQueries = false } = {}) {
       response.end(JSON.stringify({ embeddings }));
     });
   });
+  // The runner's idle connection must outlive the blocking cold passes of a loaded machine.
+  server.keepAliveTimeout = 600000;
   await new Promise((done) => server.listen(0, '127.0.0.1', done));
   try {
     return await use({ OLLAMA_HOST: `http://127.0.0.1:${server.address().port}` }, seen);

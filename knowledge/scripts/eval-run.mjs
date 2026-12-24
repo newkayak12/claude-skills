@@ -121,6 +121,8 @@ function timeFresh(payload) {
     input: JSON.stringify(payload),
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
+    // A cold pass must embed its queries, not read them from the query cache.
+    env: { ...process.env, KNOWLEDGE_CACHE: 'off' },
   });
   if (child.status !== 0) {
     throw new Error(`timing process failed: ${child.stderr || child.error?.message || child.signal}`);
