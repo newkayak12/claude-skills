@@ -8,6 +8,10 @@ import { analyze } from '../hooks/knowledge-delta-check.mjs';
 import { addRelated, captureNote, findTerm } from './knowledge-capture.mjs';
 import { handleMcpMessage } from './sqlite-knowledge.mjs';
 
+// No test reaches the public registry or the real ~/.cache.
+process.env.npm_config_registry = 'http://127.0.0.1:9';
+process.env.HOME = mkdtempSync(join(tmpdir(), 'knowledge-capture-home-'));
+
 const here = dirname(fileURLToPath(import.meta.url));
 
 function tempDir(t) {

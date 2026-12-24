@@ -43,7 +43,7 @@ Markdown is indexed through each catalog record's `path`; the indexer does not c
 1. Inspect the discovered inputs and state which artifact types are present or missing.
 2. Choose the embedding provider:
    - `hash` is the dependency-free default. It provides deterministic lexical feature vectors, not semantic-model embeddings, and search ranks full-text matches ahead of its vector similarity. Report this when the user expects semantic recall; the build result carries `embedding_quality: lexical-baseline` and a matching notice.
-   - `ollama` provides semantic embeddings when a local Ollama endpoint and model already exist. Do not silently install Ollama or pull a model.
+   - `ollama` provides semantic embeddings when a local Ollama endpoint and model already exist. Do not silently install Ollama or pull a model. The build itself does install the pinned sqlite-vector extension when it is missing (`KNOWLEDGE_SQLITE_VECTOR=off` skips it; a failure is one warning and the JavaScript path, retried on the next build).
 
    The provider is the largest single retrieval lever, and it is usually the wrong one to leave
    for last. Measured on a 94-question vault with the engine and corpus held fixed, swapping

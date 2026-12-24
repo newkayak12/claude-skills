@@ -11,7 +11,11 @@ import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { gzipSync } from 'node:zlib';
-import { installVector, loadVector, vectorLibraryPath } from './knowledge-vector.mjs';
+import { ensureVector, installVector, loadVector, vectorLibraryPath } from './knowledge-vector.mjs';
+
+// No test reaches the public registry or the real ~/.cache.
+process.env.npm_config_registry = 'http://127.0.0.1:9';
+process.env.HOME = mkdtempSync(join(tmpdir(), 'knowledge-vector-home-'));
 
 const SCRIPT = fileURLToPath(new URL('./knowledge-vector.mjs', import.meta.url));
 const REAL = vectorLibraryPath();
@@ -147,6 +151,77 @@ test('off, a missing file and a file that is not a library each give a reason', 
   assert.equal(failed.reason, 'load-failed');
   assert.equal(failed.loaded, false);
   assert.ok(failed.error);
+});
+
+const LIBRARY = `vector.${{ darwin: 'dylib', win32: 'dll' }[process.platform] || 'so'}`;
+const HERE = (() => {
+  const musl = process.platform === 'linux' && !process.report.getReport().header.glibcVersionRuntime;
+  return `${process.platform}-${process.arch === 'x64' ? 'x86_64' : process.arch}${musl ? '-musl' : ''}`;
+})();
+
+test('ensureVector: off asks for nothing', async (t) => {
+  const stub = await registry(t, GOOD);
+  const result = await ensureVector({ KNOWLEDGE_SQLITE_VECTOR: 'off' }, { registry: stub.url });
+  assert.deepEqual(result, { action: 'off' });
+  assert.equal(stub.requests.length, 0);
+});
+
+test('ensureVector: a library already there is left alone', async (t) => {
+  const file = join(scratch(t), LIBRARY);
+  writeFileSync(file, 'present');
+  const stub = await registry(t, GOOD);
+  assert.deepEqual(await ensureVector({ KNOWLEDGE_SQLITE_VECTOR: file }, { registry: stub.url }), { action: 'present', path: file });
+  assert.equal(stub.requests.length, 0);
+});
+
+test('ensureVector: bad bytes cost one request, give failed, write nothing and do not throw', async (t) => {
+  const dir = join(scratch(t), 'lib');
+  const stub = await registry(t, Buffer.from('not a tarball'));
+  const result = await ensureVector({ KNOWLEDGE_SQLITE_VECTOR: join(dir, LIBRARY) }, { registry: stub.url });
+  assert.equal(result.action, 'failed');
+  assert.match(result.error, /\S/);
+  assert.match(result.install, /knowledge-vector\.mjs" install/);
+  assert.equal(stub.requests.length, 1);
+  assert.equal(existsSync(dir), false);
+});
+
+test('ensureVector: a registry that answers 404 gives failed after one request', async (t) => {
+  const dir = join(scratch(t), 'lib');
+  const requests = [];
+  const server = createServer((request, response) => {
+    requests.push(request.url);
+    response.statusCode = 404;
+    response.end('missing');
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => server.close());
+  const result = await ensureVector(
+    { KNOWLEDGE_SQLITE_VECTOR: join(dir, LIBRARY) },
+    { registry: `http://127.0.0.1:${server.address().port}` },
+  );
+  assert.equal(result.action, 'failed');
+  assert.match(result.error, /404/);
+  assert.equal(requests.length, 1);
+  assert.equal(existsSync(dir), false);
+});
+
+test('ensureVector: a file not named like the library is skipped without a request', async (t) => {
+  const stub = await registry(t, GOOD);
+  const result = await ensureVector({ KNOWLEDGE_SQLITE_VECTOR: join(scratch(t), 'other.bin') }, { registry: stub.url });
+  assert.equal(result.action, 'skipped');
+  assert.equal(stub.requests.length, 0);
+});
+
+test('ensureVector: a tarball matching its pin installs into the folder of the path', async (t) => {
+  const dir = join(scratch(t), 'lib');
+  const tgz = tarball({ [`package/${LIBRARY}`]: 'synthetic library '.repeat(60), 'package/LICENSE.md': 'Apache License\n' });
+  const stub = await registry(t, tgz);
+  const path = join(dir, LIBRARY);
+  const result = await ensureVector({ KNOWLEDGE_SQLITE_VECTOR: path }, { registry: stub.url, pins: { [HERE]: sri(tgz) } });
+  assert.deepEqual(result, { action: 'installed', path });
+  assert.ok(existsSync(path));
+  assert.equal(stub.requests.length, 1);
 });
 
 test('the real library loads as 1.2.0 and extension loading is off again', { skip }, (t) => {

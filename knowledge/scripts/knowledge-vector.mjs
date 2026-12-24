@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 // The optional sqlite-vector extension: where its library lives, how to load it,
-// and the explicit install. Loading never uses the network.
+// and the install. Loading never uses the network; only ensureVector (and the
+// install command) does.
 //
 //   node knowledge-vector.mjs install [dir]
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // Pinned exactly: releases up to 1.1.0 carry the Elastic licence, not Apache-2.0.
@@ -73,7 +74,7 @@ export async function installVector(dir = cacheDir(), {
   if (!pins[target]) throw new Error(`sqlite-vector ${VERSION} has no build for ${target}`);
   const name = `sqlite-vector-${target}`;
   const url = `${registry.replace(/\/+$/, '')}/@sqliteai/${name}/-/${name}-${VERSION}.tgz`;
-  const response = await fetch(url);
+  const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
   if (!response.ok) throw new Error(`${url} answered ${response.status}`);
   const tarball = Buffer.from(await response.arrayBuffer());
   if (`sha512-${createHash('sha512').update(tarball).digest('base64')}` !== pins[target]) {
@@ -92,6 +93,30 @@ export async function installVector(dir = cacheDir(), {
     renameSync(temporary, join(dir, file));
   }
   return join(dir, files[1][0]);
+}
+
+/**
+ * Install the pinned library when it is missing. Never throws. Returns one of
+ * {action:'off'}, {action:'present', path}, {action:'skipped', reason},
+ * {action:'installed', path}, {action:'failed', error, install}.
+ */
+export async function ensureVector(env = process.env, installOptions = {}) {
+  try {
+    const path = vectorLibraryPath(env);
+    if (path === null) return { action: 'off' };
+    if (existsSync(path)) return { action: 'present', path };
+    const dir = dirname(path);
+    const install = `node "${fileURLToPath(import.meta.url)}" install${env.KNOWLEDGE_SQLITE_VECTOR ? ` "${dir}"` : ''}`;
+    const name = libraryName(installOptions.platform || process.platform);
+    if (basename(path) !== name) return { action: 'skipped', reason: `${path} is not named ${name}` };
+    try {
+      return { action: 'installed', path: await installVector(dir, installOptions) };
+    } catch (error) {
+      return { action: 'failed', error: error.cause ? `${error.message}: ${error.cause.message}` : error.message, install };
+    }
+  } catch (error) {
+    return { action: 'failed', error: error.message, install: null };
+  }
 }
 
 // realpath: through a symlinked folder argv[1] is the link, import.meta.url is not.

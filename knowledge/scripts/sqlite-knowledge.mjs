@@ -11,7 +11,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { backendFor, registerBackend, sizeAdvice } from './knowledge-backend.mjs';
 import { cachedQueryEmbedding } from './knowledge-cache.mjs';
@@ -25,7 +25,7 @@ import {
   inside,
   readStoreConfig,
 } from './knowledge-paths.mjs';
-import { loadVector, vectorLibraryPath } from './knowledge-vector.mjs';
+import { ensureVector, loadVector, vectorLibraryPath } from './knowledge-vector.mjs';
 
 let DatabaseSync = null;
 let sqliteLoadError = null;
@@ -636,8 +636,11 @@ function vectorSummary(loaded, built) {
   let install = null;
   if (loaded.reason === 'off') {
     reason = 'sqlite-vector is off (KNOWLEDGE_SQLITE_VECTOR=off)';
+  } else if (loaded.reason === 'not-installed' && basename(path) !== basename(vectorLibraryPath({}))) {
+    // ensureVector skips such an override, and the install command writes another name.
+    reason = `sqlite-vector is not installed: no file at ${path}; nothing installs a file of that name, KNOWLEDGE_SQLITE_VECTOR must name a file called ${basename(vectorLibraryPath({}))}`;
   } else if (loaded.reason === 'not-installed') {
-    reason = `sqlite-vector is not installed: no file at ${path}`;
+    reason = `sqlite-vector is not installed: no file at ${path}; the next index tries to install it, or run the command below`;
     const where = process.env.KNOWLEDGE_SQLITE_VECTOR ? ` "${dirname(path)}"` : '';
     install = `node "${INSTALLER}" install${where}`;
   } else if (!loaded.loaded) {
@@ -903,6 +906,14 @@ async function sqliteBuildIndex(inputRoot, options = {}) {
     ?? bufferVector(cache.get(textHashes[index])));
   const embeddingsReused = windows.length - pending.length;
 
+  // Before the write connection opens, so no write transaction waits on a download.
+  // Only an index installs the library; search, status and MCP reads never do.
+  const ensured = await ensureVector();
+  if (ensured.action === 'failed') {
+    const reason = String(ensured.error).replace(/\s+/g, ' ');
+    process.stderr.write(`knowledge: sqlite-vector auto-install failed (${reason}); searching on the JavaScript path. Retry: ${ensured.install || `node "${INSTALLER}" install`}\n`);
+  }
+
   mkdirSync(dirname(dbPath), { recursive: true });
   const db = openSqlite(dbPath, { allowExtension: true });
   const bodyless = [];
@@ -1002,6 +1013,15 @@ async function sqliteBuildIndex(inputRoot, options = {}) {
     });
     db.exec('COMMIT');
     vector = quantizeIndex(db, embeddings[0]?.length || dimensions, bodyless);
+    if (ensured.action === 'failed' && vector.state === 'js') {
+      vector = {
+        state: 'js',
+        reason: `sqlite-vector auto-install failed: ${String(ensured.error).replace(/\s+/g, ' ')}`,
+        install: ensured.install || `node "${INSTALLER}" install`,
+      };
+    } else if (ensured.action === 'installed' && vector.state === 'sqlite-vector') {
+      vector = { ...vector, installed: ensured.path };
+    }
     // A search connection held open elsewhere would otherwise leave the whole rebuild in the WAL.
     db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
   } catch (error) {

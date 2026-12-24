@@ -50,6 +50,8 @@ Re-indexing between rounds is cheap: an unchanged document reuses its stored emb
 that edits two notes re-embeds two documents. `embeddings_computed` far above the number of edited
 notes means the cache was rejected — usually because the provider or model changed, which makes the
 round a provider change, not a corpus one.
+An index also installs the pinned sqlite-vector extension when it is missing (one warning line
+on failure and the JavaScript path, retried on the next index; `KNOWLEDGE_SQLITE_VECTOR=off` skips it).
 
 ## Phase D — One change
 

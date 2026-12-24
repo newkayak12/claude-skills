@@ -7,6 +7,10 @@ import { backendFor, backendName, sizeAdvice } from './knowledge-backend.mjs';
 import { migrateSql, migrateTarget } from './knowledge-migrate.mjs';
 import { buildIndex, indexStatus, migrateToPgvector, searchIndex } from './sqlite-knowledge.mjs';
 
+// No test reaches the public registry or the real ~/.cache.
+process.env.npm_config_registry = 'http://127.0.0.1:9';
+process.env.HOME = mkdtempSync(join(tmpdir(), 'knowledge-migrate-home-'));
+
 function put(path, text) {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, text);

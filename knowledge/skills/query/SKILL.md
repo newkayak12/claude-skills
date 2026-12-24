@@ -66,7 +66,8 @@ When the `knowledge-local` MCP tools are connected, use them before scanning JSO
 4. Check the retrieval diagnostics before trusting an empty-looking result, and re-query before grading coverage ([when terms lost the ranking](references/local-sqlite.md#grouping-and-filters)).
 5. For scoped questions ("every policy note in the goods domain"), use the `domain`, `docType`, `section`, and `pathPrefix` filters on `knowledge_search`, or the CLI `list` command, instead of dropping to SQL. `knowledge_status` reports which metadata keys are filterable.
 6. When a reranker endpoint is attached, pass `--reranker-url` ([reranker behaviour](references/local-sqlite.md#reranker-optional-user-attached)). Never install or start one to answer a question — if the user has not attached it, answer without it.
-7. Compose the answer yourself from the returned evidence and cite original `source_ref` or `path` values.
+7. `vector_path` in a search result tells which path answered (sqlite-vector or JavaScript). `vector_error` appears only when the extension failed to load, initialise or scan; in the other cases (not installed, off, index built without it) the reason is `vector.reason` in `knowledge_status` or `knowledge_index` output. Never run the sqlite-vector installer by hand to answer a question; `knowledge_index` installs it when it builds, and search never does.
+8. Compose the answer yourself from the returned evidence and cite original `source_ref` or `path` values.
 
 Read [references/local-sqlite.md](references/local-sqlite.md) for exact MCP routing, embedding modes, CLI, Docker operation, and failure handling. If the MCP server is unavailable, continue with the portable asset discovery below.
 

@@ -7,6 +7,10 @@ import { STORE_CONFIG_SCHEMA, loadStoreConfig } from './knowledge-config.mjs';
 import { listSources, pageText, readSource, readStoreFile, resolveInside } from './knowledge-files.mjs';
 import { buildIndex, handleMcpMessage } from './sqlite-knowledge.mjs';
 
+// No test reaches the public registry or the real ~/.cache.
+process.env.npm_config_registry = 'http://127.0.0.1:9';
+process.env.HOME = mkdtempSync(join(tmpdir(), 'knowledge-files-home-'));
+
 function tmp() {
   return mkdtempSync(join(tmpdir(), 'knowledge-files-'));
 }

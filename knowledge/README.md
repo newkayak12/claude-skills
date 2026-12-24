@@ -569,19 +569,27 @@ KNOWLEDGE_ROOT=$PWD docker compose -f "${CLAUDE_PLUGIN_ROOT}/compose.yaml" run -
 Checked with a project owned by uid 1001: refused as `node`, indexed with `--user 1001:1001`.
 
 Vector search can use [sqlite-vector](https://github.com/sqliteai/sqlite-vector), an optional
-extension pinned at 1.2.0 (Apache-2.0; older releases carry a different licence). Nothing downloads
-it unless you ask:
+extension pinned at 1.2.0 (Apache-2.0; older releases carry a different licence). When the library
+is missing, `index` installs it into `~/.cache/knowledge/sqlite-vector/1.2.0/`, or into the folder
+of the file `KNOWLEDGE_SQLITE_VECTOR` names. That file must be named `vector.dylib` (macOS),
+`vector.so` (Linux) or `vector.dll` (Windows); under any other name nothing is installed. The
+download waits at most 30 s. If it fails, `index` prints one warning line and completes on the
+JavaScript path, and every later `index` tries again until the install succeeds. A platform with no
+pinned build (builds exist for macOS and Linux on arm64 and x86_64, and Windows on x86_64) warns on
+every `index` until you set `KNOWLEDGE_SQLITE_VECTOR=off`. The manual command remains:
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/scripts/knowledge-vector.mjs" install   # into ~/.cache/knowledge/sqlite-vector/1.2.0/
 ```
 
-Run `index` again afterwards; `index` and `status` report `vector.state` and, while the library is
-absent, the exact install command. The index file grows by the extension's int8 table. Without the
-library — or with `KNOWLEDGE_SQLITE_VECTOR=off` — search uses the JavaScript path with the same
-results; the variable may also name a library file. The best 400 candidates are rescored with the
-float vectors, so on larger vaults the order below them is approximate. The Docker image does not
-carry the extension and stays on the JavaScript path.
+`search` never installs anything, and neither does `status`. Replacing a note with
+`knowledge_note_replace` reindexes the store, so it can install; `knowledge_capture` only saves the
+note and does not index. With `KNOWLEDGE_SQLITE_VECTOR=off` the library is neither downloaded nor
+loaded. `index` and `status` report `vector.state` and, while the library is absent, the exact
+install command. The index file grows by the extension's int8 table. Without the library search uses
+the JavaScript path with the same results. The best 400 candidates are rescored with the float
+vectors, so on larger vaults the order below them is approximate. The Docker image sets
+`KNOWLEDGE_SQLITE_VECTOR=off` and stays on the JavaScript path.
 
 Search keeps each question's embedding in `query-embeddings.sqlite`, in the same folder as the index
 file, and reuses it when exactly the same text is asked again under the same provider, model, prompt

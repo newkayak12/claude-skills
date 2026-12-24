@@ -11,6 +11,10 @@ import { generateLatencyVault, groupMetrics } from './eval-run.mjs';
 import { buildIndex, collectKnowledge, evalQuestions, textWindows } from './sqlite-knowledge.mjs';
 import { validateKnowledge } from './validate-knowledge.mjs';
 
+// No test reaches the public registry or the real ~/.cache.
+process.env.npm_config_registry = 'http://127.0.0.1:9';
+process.env.HOME = mkdtempSync(join(tmpdir(), 'eval-run-home-'));
+
 // The fixture is frozen: these cases state what it holds. They assert no recall,
 // MRR or rank, because retrieval changes are expected to move those.
 const VAULT = fileURLToPath(new URL('./fixtures/eval-vault', import.meta.url));

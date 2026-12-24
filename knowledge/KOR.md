@@ -545,18 +545,25 @@ KNOWLEDGE_ROOT=$PWD docker compose -f "${CLAUDE_PLUGIN_ROOT}/compose.yaml" run -
 uid 1001 소유 프로젝트로 확인했습니다. `node`로는 거부되고 `--user 1001:1001`로는 색인됩니다.
 
 벡터 검색은 선택 확장 [sqlite-vector](https://github.com/sqliteai/sqlite-vector)를 쓸 수 있습니다.
-버전은 1.2.0으로 고정합니다(Apache-2.0. 이전 릴리스는 라이선스가 다릅니다). 요청하지 않으면 아무것도
-내려받지 않습니다:
+버전은 1.2.0으로 고정합니다(Apache-2.0. 이전 릴리스는 라이선스가 다릅니다). 라이브러리가 없으면
+`index`가 `~/.cache/knowledge/sqlite-vector/1.2.0/`, 또는 `KNOWLEDGE_SQLITE_VECTOR`가 가리키는 파일의
+폴더에 설치합니다. 그 파일 이름은 `vector.dylib`(macOS), `vector.so`(Linux), `vector.dll`(Windows)이어야
+하며, 다른 이름이면 아무것도 설치하지 않습니다. 내려받기는 최대 30초까지 기다립니다. 실패하면 `index`는
+경고 한 줄을 출력하고 JavaScript 경로로 색인을 마치며, 설치에 성공할 때까지 이후의 `index`마다 다시
+시도합니다. 고정 빌드가 없는 플랫폼(빌드는 macOS와 Linux의 arm64·x86_64, Windows의 x86_64에 있습니다)은
+`KNOWLEDGE_SQLITE_VECTOR=off`로 두기 전까지 `index`마다 경고합니다. 수동 설치 명령은 그대로 있습니다:
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/scripts/knowledge-vector.mjs" install   # ~/.cache/knowledge/sqlite-vector/1.2.0/ 에 설치
 ```
 
-설치한 뒤 `index`를 다시 실행하세요. `index`와 `status`는 `vector.state`를 보고하고, 라이브러리가 없으면
-정확한 설치 명령도 알려 줍니다. 색인 파일은 확장의 int8 테이블만큼 커집니다. 라이브러리가 없거나
-`KNOWLEDGE_SQLITE_VECTOR=off`이면 JavaScript 경로로 검색하며 결과는 같습니다. 이 변수에는 라이브러리
-파일 경로를 지정할 수도 있습니다. 상위 후보 400개는 float 벡터로 다시 채점하므로, 그보다 큰 저장소에서는
-그 아래 순서가 근사값입니다. Docker 이미지에는 확장이 없어 JavaScript 경로를 씁니다.
+`search`는 아무것도 설치하지 않으며 `status`도 마찬가지입니다. `knowledge_note_replace`로 노트를 교체하면
+저장소를 다시 색인하므로 설치가 일어날 수 있습니다. `knowledge_capture`는 노트를 저장할 뿐 색인하지
+않습니다. `KNOWLEDGE_SQLITE_VECTOR=off`이면 라이브러리를 내려받지도 불러오지도 않습니다. `index`와
+`status`는 `vector.state`를 보고하고, 라이브러리가 없으면 정확한 설치 명령도 알려 줍니다. 색인 파일은
+확장의 int8 테이블만큼 커집니다. 라이브러리가 없으면 JavaScript 경로로 검색하며 결과는 같습니다. 상위
+후보 400개는 float 벡터로 다시 채점하므로, 그보다 큰 저장소에서는 그 아래 순서가 근사값입니다. Docker
+이미지는 `KNOWLEDGE_SQLITE_VECTOR=off`를 설정해 JavaScript 경로를 씁니다.
 
 검색은 질문의 임베딩을 색인 파일과 같은 폴더의 `query-embeddings.sqlite`에 보관하고, 같은 프로바이더,
 모델, 프롬프트, 차원에서 글자까지 똑같은 질문이 다시 오면 재사용합니다. 질문 원문은 저장하지 않으며,

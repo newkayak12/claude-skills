@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
@@ -31,6 +31,10 @@ import {
   sweepFusionWeights,
   textWindows,
 } from './sqlite-knowledge.mjs';
+
+// No test reaches the public registry or the real ~/.cache.
+process.env.npm_config_registry = 'http://127.0.0.1:9';
+process.env.HOME = mkdtempSync(join(tmpdir(), 'sqlite-knowledge-home-'));
 
 // A stand-in for llama.cpp `/v1/rerank`: same wire shape, deterministic order.
 function rerankerStub(handler) {
@@ -1536,7 +1540,7 @@ async function assertRecorded(root, options, path) {
 
 for (const [name, library, state] of [
   ['switched off', () => 'off', /is off/],
-  ['a missing path', (dir) => join(dir, 'missing', 'vector.so'), /not installed/],
+  ['a missing path', (dir) => join(dir, 'missing', 'absent.bin'), /not installed/],
   ['a file that is not a library', (dir) => join(dir, 'junk.so'), /failed to load/],
 ]) {
   test(`with the extension ${name}, build and search answer through JS as before`, () => fixture(async (root) => {
@@ -1552,12 +1556,7 @@ for (const [name, library, state] of [
       assert.equal(typeof found.vector_error, name.startsWith('a file') ? 'string' : 'undefined');
       assert.ok(!('vector' in found));
       await assert.rejects(searchIndex(root, '결제 승인', { vectorPath: 'vec0' }), (error) => /sqlite-vector/.test(error.message) && state.test(error.message));
-      if (name === 'a missing path') {
-        assert.ok(built.vector.install.includes(fileURLToPath(new URL('./knowledge-vector.mjs', import.meta.url))));
-        assert.match(built.vector.install, /knowledge-vector\.mjs" install/);
-      } else {
-        assert.equal(built.vector.install, null);
-      }
+      assert.equal(built.vector.install, null);
     });
   }));
 }
@@ -1858,3 +1857,115 @@ test('query cache: with the server down an asked question stays semantic and an 
   assert.equal(unseen.query_embedding.applied, false);
   assert.deepEqual(unseen.fusion_weights, { semantic: 0, lexical: 1 });
 })));
+
+// ---- index-time auto-install of sqlite-vector ----
+
+const CLI = fileURLToPath(new URL('./sqlite-knowledge.mjs', import.meta.url));
+const LIB_NAME = `vector.${{ darwin: 'dylib', win32: 'dll' }[process.platform] || 'so'}`;
+
+// A registry that counts every request and answers 404.
+async function countingRegistry(run) {
+  const state = { count: 0 };
+  const server = createServer((request, response) => {
+    state.count += 1;
+    response.writeHead(404);
+    response.end('missing');
+  });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  state.url = `http://127.0.0.1:${server.address().port}/`;
+  try {
+    return await run(state);
+  } finally {
+    await new Promise((done) => server.close(done));
+  }
+}
+
+// Async, because the stub registry lives in this process.
+function cli(args, env) {
+  return new Promise((resolve) => {
+    execFile(process.execPath, ['--no-warnings', CLI, ...args], { env: { ...process.env, ...env } },
+      (error, stdout, stderr) => resolve({ code: error ? error.code : 0, stdout, stderr }));
+  });
+}
+
+// One MCP request through a `serve` child; resolves with its stdout and stderr.
+function mcpCall(root, env, params) {
+  const child = spawn(process.execPath, ['--no-warnings', CLI, 'serve', '--root', root], { env: { ...process.env, ...env } });
+  let stdout = '';
+  let stderr = '';
+  child.stdout.on('data', (chunk) => { stdout += chunk; });
+  child.stderr.on('data', (chunk) => { stderr += chunk; });
+  const closed = new Promise((done) => child.on('close', done));
+  child.stdin.end(`${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params })}\n`);
+  return closed.then(() => ({ stdout, stderr }));
+}
+
+test('an index with the library missing tries one install, warns once and searches on JS', () => fixture(async (root) => {
+  vectorSeed(root);
+  await countingRegistry(async (registry) => {
+    const env = { KNOWLEDGE_SQLITE_VECTOR: join(root, 'lib', LIB_NAME), npm_config_registry: registry.url };
+    const indexed = await cli(['index', '--root', root, '--provider', 'hash'], env);
+    assert.equal(indexed.code, 0, indexed.stderr);
+    assert.equal(indexed.stderr.match(/auto-install failed/g).length, 1, indexed.stderr);
+    assert.match(indexed.stderr, /Retry: node ".*knowledge-vector\.mjs" install/);
+    const result = JSON.parse(indexed.stdout);
+    assert.equal(result.vector.state, 'js');
+    assert.match(result.vector.reason, /^sqlite-vector auto-install failed: /);
+    assert.match(result.vector.install, /knowledge-vector\.mjs" install/);
+    assert.equal(registry.count, 1);
+    const found = JSON.parse((await cli(['search', '결제 승인', '--root', root], env)).stdout);
+    assert.equal(found.vector_path, 'js');
+    assert.ok(found.results.length > 0);
+  });
+}));
+
+test('KNOWLEDGE_SQLITE_VECTOR=off never asks the registry and prints no warning', () => fixture(async (root) => {
+  vectorSeed(root);
+  await countingRegistry(async (registry) => {
+    const indexed = await cli(['index', '--root', root, '--provider', 'hash'],
+      { KNOWLEDGE_SQLITE_VECTOR: 'off', npm_config_registry: registry.url });
+    assert.equal(indexed.code, 0, indexed.stderr);
+    assert.equal(indexed.stderr, '');
+    assert.match(JSON.parse(indexed.stdout).vector.reason, /off/);
+    assert.equal(registry.count, 0);
+  });
+}));
+
+test('MCP knowledge_index with a refused registry still answers valid JSON on stdout', () => fixture(async (root) => {
+  vectorSeed(root);
+  const env = { KNOWLEDGE_SQLITE_VECTOR: join(root, 'lib', LIB_NAME), npm_config_registry: 'http://127.0.0.1:9/' };
+  const { stdout, stderr } = await mcpCall(root, env, { name: 'knowledge_index', arguments: { provider: 'hash' } });
+  const lines = stdout.trim().split('\n');
+  assert.equal(lines.length, 1, stdout);
+  assert.equal(JSON.parse(lines[0]).result.structuredContent.vector.state, 'js');
+  assert.equal(stderr.match(/auto-install failed/g).length, 1, stderr);
+}));
+
+test('status for a misnamed override names the required file and offers no install command', () => fixture(async (root) => {
+  vectorSeed(root);
+  await withLibrary('off', () => buildIndex(root, { provider: 'hash' }));
+  const status = await cli(['status', '--root', root], { KNOWLEDGE_SQLITE_VECTOR: join(root, 'lib', 'other.bin') });
+  assert.equal(status.code, 0, status.stderr);
+  const { vector } = JSON.parse(status.stdout);
+  assert.ok(vector.reason.endsWith(`must name a file called ${LIB_NAME}`), vector.reason);
+  assert.equal(vector.install, null);
+}));
+
+test('search, status and MCP reads never ask the registry, even with the library missing', () => fixture(async (root) => {
+  vectorSeed(root);
+  await withLibrary('off', () => buildIndex(root, { provider: 'hash' }));
+  await countingRegistry(async (registry) => {
+    const env = { KNOWLEDGE_SQLITE_VECTOR: join(root, 'lib', LIB_NAME), npm_config_registry: registry.url };
+    const searched = await cli(['search', '결제 승인', '--root', root], env);
+    assert.equal(searched.code, 0, searched.stderr);
+    assert.equal(JSON.parse(searched.stdout).vector_path, 'js');
+    const status = await cli(['status', '--root', root], env);
+    assert.equal(status.code, 0, status.stderr);
+    assert.match(JSON.parse(status.stdout).vector.reason, /next index tries to install it/);
+    assert.ok(JSON.parse(status.stdout).vector.install.includes(fileURLToPath(new URL('./knowledge-vector.mjs', import.meta.url))));
+    assert.match(JSON.parse(status.stdout).vector.install, /knowledge-vector\.mjs" install/);
+    const { stdout } = await mcpCall(root, env, { name: 'knowledge_search', arguments: { query: '결제 승인' } });
+    assert.ok(JSON.parse(stdout.trim()).result.structuredContent.results.length > 0);
+    assert.equal(registry.count, 0);
+  });
+}));
