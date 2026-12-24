@@ -122,6 +122,14 @@ toasts).
    - Why: 2026-12-24, E-dc0e8ac7 (card 125) ended partial at $44.35 of `budget_usd` 40 (team.json): both PRDs accepted on attempt 2, plan-integrate rejected once, then P1/P2 killed in budget grace ($4.27 of $4.00) and P3 never dispatched; nothing shipped.
    - Acceptance: the size/plan stage estimates the cost of planning + packages and either refuses an L box too small or reserves a share for packages; the report says which; checked on a fixture.
 
+229. **teams judges get the floor the request allows, and stop demanding more**
+   - Why: 2026-12-24 triage of 248 runs (0.60-0.72): E-dc0e8ac7 PLAN-F2 critique asked for "four fresh no-mod runs" where the request accepts one routing probe; PLAN-F1 critique read the click rule stricter than the brief; `child:gate` rejections x33 in 9 runs, many on form (heading names, string patterns). Each rejection reruns the whole card. L runs: 1 complete of 25.
+   - Acceptance: critique/gate prompts carry the request's stated minimum and a rejection must cite a request or acceptance line it fails; a fixture where a stricter-than-request demand is refused; rejection count on the next L run reported.
+
+230. **teams areas name an owner for shared outputs (README/KOR, shared files)**
+   - Why: 2026-12-24, E-dc0e8ac7 plan-integrate rejected: both cards disowned the README/KOR pane section, both cards reran.
+   - Acceptance: the areas stage lists cross-area outputs with one owning area; areas-critique refuses an unowned one; test on a fixture.
+
 224. **teams:install warns when `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1` turns named Agent calls into teammates**
    - Why: 2026-12-24, agent-teams docs: with the variable on, an Agent call with a `name` launches as a teammate (lead's permission mode, prompts in the lead). Unverified whether teams/harness/agents skills name their Agent calls.
    - Acceptance: grep of named Agent calls reported; `teams:install` detects the setting and says what changes; test in `test-install.mjs`.
