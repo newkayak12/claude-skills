@@ -446,8 +446,12 @@ const engineBand = (on: On) =>
 
 // The data reaches the mod the way it does live: one tick (pane open, so the summary call runs) over
 // the mocked view.mjs; `data` is read at every call, so a test changes it between ticks.
+// the mod sends an answer on a 0 ms timer, outside the press or submit hook: the mock clock has to move for it to run
+let sendClock: ReturnType<typeof mock.clock> | undefined
+const runSend = async () => { await sendClock?.advance(1) }
 async function seeded($: Engine, on: On, data: Data, surface: (typeof SURFACES)[number] = 'terminal', language?: string, init: Record<string, unknown> = {}, bare = false) {
   const clock = mock.clock(on, { now: 1000 })
+  sendClock = clock
   startWorld(on, language)
   const seen = uiWorld(on, { watch: ['abc'], ...init }, [surface], data)
   const panes = { isOpen: true } // a test sets false for a host that lists no pane after a close
@@ -3707,6 +3711,7 @@ const answerSeed = async ($: Engine, on: On, data: Data, surface: Surface = 'ter
 }
 const typeAnswer = async (ui: Ui, text: string, kind: 'change' | 'submit' = 'submit') => {
   await ui.input({ key: 'answer', text, kind } as never)
+  await runSend()
   await ui.redraw()
 }
 
@@ -3879,6 +3884,7 @@ test('mobile ANSWER: an ask with options shows one Button per option and a tap s
   expect(await labels(ui)).toEqual([...opts, STRINGS.en.f2BtnUp, STRINGS.en.f2BtnDown, STRINGS.en.f2BtnOpen, STRINGS.en.f2BtnBack, STRINGS.en.f2BtnFlag, STRINGS.en.f2BtnClose, 'EN'])
   expect(visible(await ui.drawn())).not.toContain(STRINGS.en.f2AnswerDesktopOnly)
   await ui.press({ key: 'o1' })
+  await runSend()
   expect(sent).toEqual([{ key: ASK_KEY, task: 'tA', decisions: [{ question: ASK_QUESTION, chose: '3 retries' }] }])
   expect(seen.store.get('page')).toEqual(HOME_PAGE)
 })
@@ -6669,6 +6675,7 @@ const WITH_OPTS = [{ question: ASK_QUESTION, options: OPTS }]
 const optionLabels = async (ui: Ui) => (await ui.findAll({ type: 'Button' })).filter(b => /^o\d+$/.test(String(b.props.key))).map(b => String(b.props.label))
 const click = async (ui: Ui, key: string) => {
   await ui.press({ key })
+  await runSend()
   await ui.redraw()
 }
 for (const surface of POINTER_SURFACES) {
@@ -6775,16 +6782,40 @@ const until = async (f: () => boolean) => {
   for (let i = 0; i < 1000 && !f(); i += 1) await Promise.resolve()
   expect(f()).toBe(true)
 }
+// the released send has no promise to await: give what follows it the turns it needs
+const settle = async () => {
+  for (let i = 0; i < 1000; i += 1) await Promise.resolve()
+}
+
+// the host gives a press or submit hook 10 s and answer.mjs can take longer: the handler never waits for the send
+for (const how of ['an option press', 'Enter'] as const) {
+  test(`F1-AC-16: ${how} returns while the send is still held, and the pane leaves once it is accepted`, async ($, on) => {
+    const { data, sent, release } = held()
+    const { seen, ui } = await answerSeed($, on, data)
+    // awaited before any release: a handler that waits for the send never gets past here (the kit's time limit fails it)
+    if (how === 'Enter') await ui.input({ key: 'answer', text: '3', kind: 'submit' } as never)
+    else await ui.press({ key: 'o1' })
+    await runSend()
+    await until(() => sent.length === 1)
+    expect(seen.store.get('page')).toEqual(ANSWER_PAGE)
+    release({ ok: true })
+    await settle()
+    expect(seen.store.get('page')).toEqual(HOME_PAGE)
+    expect(sent).toHaveLength(1)
+  })
+}
 
 test('F1-AC-16: a second press while a send is in flight sends nothing more', async ($, on) => {
   const { data, sent, release } = held()
   const { seen, ui } = await answerSeed($, on, data)
-  const first = ui.press({ key: 'o1' })
+  await ui.press({ key: 'o1' })
+  await runSend()
   await until(() => sent.length === 1)
   await ui.press({ key: 'o2' })
+  await runSend()
   expect(sent).toHaveLength(1)
   release({ ok: true })
-  await first
+  await settle()
   expect(seen.store.get('page')).toEqual(HOME_PAGE)
 })
 
@@ -6792,12 +6823,13 @@ for (const [why, reply] of [['accepted', { ok: true }], ['refused', { ok: false,
   test(`F1-AC-17: a send ${why} after the person left ANSWER moves them nowhere and leaves no text behind`, async ($, on) => {
     const { data, sent, release } = held()
     const { seen, ui } = await answerSeed($, on, data)
-    const first = ui.press({ key: 'o1' })
+    await ui.press({ key: 'o1' })
+    await runSend()
     await until(() => sent.length === 1)
     await click(ui, 'back')
     seen.store.set('page', FLOOR_PAGE)
     release(reply)
-    await first
+    await settle()
     expect(seen.store.get('page')).toEqual(FLOOR_PAGE)
     expect(seen.store.get('typed') ?? '').toBe('')
   })
@@ -6886,6 +6918,7 @@ for (const surface of SURFACES) {
     const { data, sent } = epicAskData(['yes', 'no'])
     const { seen, ui } = await openEpicAsk($, on, data, surface)
     await ui.press({ key: 'o1' })
+    await runSend()
     expect(sent).toEqual([{ key: EPIC_ASK_KEY, task: 'tA', decisions: [{ question: EPIC_ASK_QUESTION, chose: 'no' }] }])
     expect(seen.argv.filter(a => String(a[1]).endsWith('/scripts/answer.mjs') && a.includes('--answer'))[0]!.slice(2))
       .toEqual(['--answer', '--task', 'tA', '--key', EPIC_ASK_KEY, '--decisions', JSON.stringify(sent[0]!.decisions)])
@@ -7063,6 +7096,7 @@ for (const surface of SURFACES) {
     const ui = await atCols($, surface, 190)
     const go = async (key: string) => {
       await ui.press({ key })
+      await runSend()
       await ui.redraw()
       return world.seen.store.get('page') ?? HOME_PAGE
     }

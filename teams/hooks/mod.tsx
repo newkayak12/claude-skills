@@ -1142,29 +1142,40 @@ export const register: Register = on => {
         return redraw($)
       }
       d.busy = true
+      // the host gives a press or submit hook 10 s and answer.mjs can take longer: the send runs outside the hook, on a timer
+      const send = () => void sendAnswer(d, card.key, decisions, chose)
+      try {
+        $.clock.after(0, send)
+      } catch {
+        send() // a host without a clock: sent all the same, still not awaited
+      }
+    }
+    // runs after its hook has returned, so nothing escapes it
+    const sendAnswer = async (d: Draft, key: string, decisions: Draft['chosen'], chose: string): Promise<void> => {
       let sent = false
       try {
-        const o = await answerCli($, ['--answer', '--task', d.task, '--key', card.key, '--decisions', JSON.stringify(decisions)])
+        const o = await answerCli($, ['--answer', '--task', d.task, '--key', key, '--decisions', JSON.stringify(decisions)])
         if (o.ok === true) sent = true
         else d.status = { kind: 'refused', reason: String(o.reason ?? '') }
       } catch (e) {
         d.status = { kind: 'failed', reason: failText(e) }
       }
-      d.busy = false
-      if (sent) {
-        try {
+      // an accepted card takes nothing more
+      d.busy = sent
+      try {
+        if (sent) {
           $.ui.toast(s('f2AnswerAccepted'))
           // a person who left ANSWER while it was being sent stays where they are
           if (draft === d) await leaveAnswer($, { dropped: false })
           if (refresh !== null) await refresh()
-        } catch {
-          // the answer is in; a toast or a refresh that fails changes nothing
+        } else if (draft === d) {
+          await update($, typed, () => chose)
+          await redraw($)
+          if (!compact) keepKeys($, 'answer')
         }
-        return
+      } catch {
+        // the engine has already answered; a toast, a redraw or a refresh that fails changes nothing
       }
-      if (draft !== d) return
-      await update($, typed, () => chose)
-      await redraw($)
     }
     // a click on an option sends it at once: what was typed is dropped, and the keys stay in the answer box
     const pickOption = async (option: string): Promise<void> => {
