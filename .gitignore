@@ -17,6 +17,7 @@ INSTRUCT.md
 **/.knowledge/knowledge.sqlite
 **/.knowledge/knowledge.sqlite-shm
 **/.knowledge/knowledge.sqlite-wal
+**/.knowledge/query-embeddings.sqlite*
 .harness-run/
 .claude/settings.local.json
 
