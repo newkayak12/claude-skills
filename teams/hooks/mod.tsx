@@ -407,7 +407,14 @@ async function openPane($: EngineInterface) {
 async function escBack($: EngineInterface): Promise<void> {
   const r = pageEsc(await readNav($))
   await writeNav($, r.nav)
-  afterDraw($, () => { void $.ui.open(openArgs()).then(() => keepKeys($, 'keys')).catch(() => {}) })
+  // the person can close the pane before the timer fires (a second Esc, q, the command again): a closed pane stays closed
+  afterDraw($, () => {
+    void $.ui.panes().then(async ps => {
+      if (!ps.some(p => p.id === PANE)) return
+      await $.ui.open(openArgs())
+      keepKeys($, 'keys')
+    }).catch(() => {})
+  })
   const to = r.nav.page.epic
   if (to !== null && to !== (await read($, epic))) await update($, epic, () => to)
   await fetchPage($, r.nav.page)
