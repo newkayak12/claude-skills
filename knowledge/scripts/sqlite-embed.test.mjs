@@ -61,8 +61,10 @@ test('gives every window of a long note the document prompt and title, not just 
     ]));
     const built = await buildIndex(root, { provider: 'ollama', model: 'embeddinggemma', ollamaUrl: ollama.url, embedChars: 400 });
     assert.ok(built.documents_windowed >= 1);
-    assert.ok(inputs.length > 1);
-    for (const input of inputs) {
+    // The build also embeds the evidence probes, which are queries, not windows.
+    const windows = inputs.filter((input) => !input.startsWith('task: search result'));
+    assert.ok(windows.length > 1);
+    for (const input of windows) {
       assert.ok(input.startsWith('title: 장기 보관 정책 | text: '), JSON.stringify(input.slice(0, 40)));
       assert.ok(input.length <= 400, `window of ${input.length} chars exceeds the budget`);
     }

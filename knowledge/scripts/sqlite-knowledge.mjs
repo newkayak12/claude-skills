@@ -25,6 +25,7 @@ import {
   promptById,
   textWindows,
 } from './sqlite-embed.mjs';
+import { THRESHOLDS, thresholdValue } from './sqlite-evidence.mjs';
 import { DEFAULT_HOLDOUT_RATIO, collectKnowledge } from './sqlite-index.mjs';
 import { DEFAULT_RERANK_DEPTH, rerankCandidates } from './sqlite-search.mjs';
 
@@ -74,7 +75,11 @@ function parseArgs(argv) {
       if (!next) throw new Error(`${arg} requires a value`);
       return next;
     };
-    if (arg === '--root') options.root = value();
+    const threshold = THRESHOLDS.find((item) => item.flag === arg);
+    if (threshold) {
+      options[threshold.key] = thresholdValue(value(), threshold);
+      if (options[threshold.key] === null) throw new Error(`${arg} must be a number from ${threshold.min} to 1`);
+    } else if (arg === '--root') options.root = value();
     else if (arg === '--db') options.db = value();
     else if (arg === '--provider') options.provider = value();
     else if (arg === '--model') options.model = value();

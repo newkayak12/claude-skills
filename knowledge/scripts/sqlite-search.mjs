@@ -4,6 +4,7 @@ import { cachedQueryEmbedding } from './knowledge-cache.mjs';
 import { loadEmbedConfig } from './knowledge-config.mjs';
 import { beginRead, heldIndex } from './sqlite-db.mjs';
 import { embeddingKey, embeddingQuality, queryEmbedding } from './sqlite-embed.mjs';
+import { judgeEvidence } from './sqlite-evidence.mjs';
 import { RELATION_PARTICIPANT_FLOOR } from './sqlite-index.mjs';
 import {
   RRF_K,
@@ -444,6 +445,10 @@ async function sqliteSearch(inputRoot, query, options = {}) {
       rerank_model: rerankState.applied ? (options.rerankerModel || null) : null,
       rerank_depth: rerankState.depth || null,
       rerank_error: rerankState.error,
+      evidence: judgeEvidence({
+        db, query, options, filter, metadata: index.metadata,
+        topCos: scored[0]?.score ?? null, total: rowsById.size, returned: results.length,
+      }),
       results: results.map(({ rowid, row: ranking, semantic, lexicalRank, promotion, score, rerank_score: rerankScore }) => {
         const row = options.rerankerUrl ? ranking : fullRow.get(rowid);
         // Past the rescored depth the ranking score is int8; report the float one.
