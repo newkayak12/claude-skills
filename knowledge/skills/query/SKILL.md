@@ -2,8 +2,9 @@
 name: query
 effort: high
 description: >-
-  Use when answering a question from an existing knowledge vault, index, or graph with cited sources. Triggers on:
-  "이 knowledge base에서 찾아줘", "근거 달아서 답해줘", "vault에서 알려줘", "answer with citations". Not for building.
+  Use when answering a question from an existing vault, index or graph with cited sources. Triggers on:
+  "이 knowledge base에서 찾아줘", "근거 달아서 답해줘", "vault에서 알려줘", "answer with citations".
+  Not for building, or for repairing retrieval (workflow).
 scenarios:
   - "이 knowledge base에서 답 찾아줘"
   - "vault랑 graph를 보고 영향 범위 알려줘"
@@ -62,13 +63,9 @@ When the `knowledge-local` MCP tools are connected, use them before scanning JSO
 1. Check index presence and freshness with `knowledge_status`.
 2. Build or refresh with `knowledge_index` when missing or stale.
 3. Retrieve candidates with `knowledge_search`; use `knowledge_get` for full evidence and `knowledge_neighbors` to expand a candidate into its participants and siblings before composing a multi-sided answer.
-4. Check the retrieval diagnostics before trusting an empty-looking result. When `lexical_candidates` exceeds `lexical_matches_returned`, or the query used vault vocabulary and `retrieval` is `vector`, the terms exist in the corpus but lost the ranking; re-query with the exact title, alias, or source symbol before grading coverage.
+4. Check the retrieval diagnostics before trusting an empty-looking result, and re-query before grading coverage ([when terms lost the ranking](references/local-sqlite.md#grouping-and-filters)).
 5. For scoped questions ("every policy note in the goods domain"), use the `domain`, `docType`, `section`, and `pathPrefix` filters on `knowledge_search`, or the CLI `list` command, instead of dropping to SQL. `knowledge_status` reports which metadata keys are filterable.
-6. When a reranker endpoint is attached, pass `--reranker-url` (and `--reranker-model`) so a
-   shortlist is reordered by a cross-encoder before the window is built. It is optional by
-   design: absent means fused order, and a failing endpoint falls back to fused order with
-   `rerank_error` set rather than erroring the query. Never install or start one to answer a
-   question — if the user has not attached it, answer without it.
+6. When a reranker endpoint is attached, pass `--reranker-url` ([reranker behaviour](references/local-sqlite.md#reranker-optional-user-attached)). Never install or start one to answer a question — if the user has not attached it, answer without it.
 7. Compose the answer yourself from the returned evidence and cite original `source_ref` or `path` values.
 
 Read [references/local-sqlite.md](references/local-sqlite.md) for exact MCP routing, embedding modes, CLI, Docker operation, and failure handling. If the MCP server is unavailable, continue with the portable asset discovery below.
@@ -77,27 +74,11 @@ For a build, rebuild, refresh, or MD/JSONL-to-SQLite synchronization request who
 
 ## Default Asset Discovery
 
-Do not ask where knowledge or RAG artifacts are if the repository or vault follows the default convention. Check these catalog locations before scanning note bodies:
+Do not ask where knowledge or RAG artifacts are if the repository or vault follows the default convention. Check in this order, before scanning note bodies:
 
-1. `<vault>/_knowledge/catalog.jsonl`
-2. `knowledge-base/_knowledge/catalog.jsonl`
-3. `knowledge-system/_knowledge/catalog.jsonl`
-
-Then check these RAG locations when chunk retrieval is needed:
-
-1. `<vault>/_rag/chunks.jsonl`
-2. `<vault>/_rag/sources.csv`
-3. `knowledge-artifacts/rag/chunks.jsonl`
-4. `knowledge-artifacts/rag/sources.csv`
-
-Also check sibling default asset folders when present:
-
-```text
-<vault>/_ontology/
-<vault>/_graph/
-knowledge-artifacts/ontology/
-knowledge-artifacts/graph/
-```
+1. Catalog: `<vault>/_knowledge/catalog.jsonl`, `knowledge-base/_knowledge/catalog.jsonl`, `knowledge-system/_knowledge/catalog.jsonl`
+2. RAG, when chunk retrieval is needed: `chunks.jsonl` and `sources.csv` under `<vault>/_rag/`, then under `knowledge-artifacts/rag/`
+3. Sibling folders when present: `<vault>/_ontology/`, `<vault>/_graph/`, `knowledge-artifacts/ontology/`, `knowledge-artifacts/graph/`
 
 Ask for location only after these default paths and obvious user-provided paths are absent.
 
@@ -108,7 +89,7 @@ For vague queries, ask what kind of answer the user wants before searching broad
 - Are they asking for lookup, synthesis, impact analysis, reading path, or gap finding?
 - Should the answer be short, evidence-heavy, or exploratory?
 
-If the query is concrete, skip intake and answer from the available assets. If assets are missing, ask for location only after checking default paths.
+If the query is concrete, skip intake and answer from the available assets.
 
 ## Process
 
@@ -119,7 +100,7 @@ If the query is concrete, skip intake and answer from the available assets. If a
 5. **Answer with citations.** Cite the note, source path, chunk ID, node/edge record, or URL that supports each non-obvious claim.
 6. **Assign coverage by checking the parts, not by feel.** Split the question into its material parts — each entity being compared, each layer being bridged, each step being sequenced — and name the opened note that covers each on its own line in the `Parts` block. `complete` requires every part to map to a note you opened; if any part maps to none, to a search snippet, or to your own inference, the answer is `partial` and the unmapped part is named under `Missing knowledge`. Use `unanswerable` when the assets cannot establish the answer. A plausible story assembled from nearby notes is `partial`, however confident it reads.
 7. **Surface missing knowledge.** For `partial` or `unanswerable`, name the missing relation note, participant, source anchor, vocabulary bridge, or freshness evidence needed to resolve the question.
-8. **Record failures only when authorized.** Ordinary queries are read-only. Return an `Improvement candidate` block for partial or unanswerable results. Append it to `_knowledge/improvement-notes.md` or update `_knowledge/question-results.jsonl` only when the user requested vault maintenance, the current build is running the competency gate, or the vault plan explicitly opts into query-failure logging.
+8. **Record failures only when authorized.** Ordinary queries are read-only. Return an `Improvement candidate` block for partial or unanswerable results. Append it to `_knowledge/improvement-notes.md` or update `_knowledge/question-results.jsonl` only when the user requested vault maintenance, the current build is running the competency gate, or the vault plan explicitly opts into query-failure logging. When several questions miss, or the same one keeps missing, hand off to `knowledge:workflow`.
 9. **Suggest follow-up queries only when useful.** Offer targeted next questions when they would materially improve the user's investigation.
 
 ## Output Template
@@ -168,19 +149,15 @@ For impact analysis:
 
 - Answers are grounded in the knowledge asset, not general memory, unless explicitly labeled as outside context.
 - SQLite retrieval cites canonical Markdown/JSONL provenance rather than the derived database file.
-- A thin SQLite result set is diagnosed against `lexical_candidates` and `embedding_quality` before it is reported as missing knowledge.
-- Catalog-backed queries narrow candidates before opening note bodies and preserve stable note IDs when paths change.
+- Catalog-backed queries preserve stable note IDs when paths change.
 - Relationship-heavy questions inspect graph edges or note links before giving a narrative answer, by expanding a retrieved candidate rather than hoping every side ranked in the same result set.
 - A question naming N things to compare, bridge, or order is answered from at least N notes, or its coverage is `partial` and the unopened side is named.
 - Comparison, equivalence, and sequence answers verify evidence for every participant, from that participant's own note or from the relation note's `evidence_by_participant`; a one-sided relation is not presented as complete.
 - Citations point to stable note paths, source refs, chunk IDs, or graph records.
-- Every cited note was opened with `knowledge_get`, and the `Opened` list says so; a note cited from its search snippet alone is a defect, not a shortcut.
 - Conflicts and stale-risk evidence are visible.
-- Every answer declares `complete`, `partial`, or `unanswerable` coverage using the strict meanings above.
 - `complete` is a claim about parts and notes, not about confidence: every part of the question maps to a note that was opened, one line each under `Parts`, and no line reads `none`. Measured on a 94-question competency set, `complete` was declared on 69–80 of 94 answers and was actually complete on 22–38 of them, in both cases while missing required notes and, in a few, while citing none at all. Downgrade to `partial` and name the gap; an honest `partial` is worth more than a `complete` the reader has to audit.
 - If the knowledge asset cannot answer the question, say exactly what is missing and which source would likely resolve it; do not fill the gap with an unlabeled inference.
-- Read-only queries do not mutate improvement memory or competency results without maintenance authorization or an explicit vault opt-in.
-- No Markdown note is opened before a search or catalog step nominated it; when a file is read, the answer states which search result led there.
+- When a note file is read, the answer states which search result led there.
 
 ## What Claude Does / What You Do
 
@@ -191,6 +168,7 @@ For impact analysis:
 
 ## Related Skills
 
+- `knowledge:workflow` - repair retrieval in measured rounds when questions keep missing.
 - `knowledge:sqlite-index-builder` - build or refresh the derived SQLite index from canonical Markdown and JSONL.
 - `knowledge:base-builder` - use to create or reshape the linked Markdown vault before querying.
 - `knowledge:ontology-builder` - use to define class/relation semantics and controlled vocabularies before querying or extraction.

@@ -1,9 +1,9 @@
 ---
 name: base-builder
 description: >-
-  Use when turning code, docs, notes, or mixed sources into a small-to-moderate,
-  query-efficient Markdown knowledge base with predictable folders, an AI lookup
-  catalog, source-grounded summaries, and RAG-ready metadata.
+  Use when turning code, docs or notes into a linked Markdown vault with a lookup catalog. Triggers on:
+  "vault로 정리해줘", "지식 노트 만들어줘", "linked Markdown knowledge base". Not for a full pipeline (workflow)
+  or indexing (sqlite-index-builder).
 effort: high
 scenarios:
   - "코드랑 문서를 읽어서 Obsidian처럼 링크 걸린 지식 기반 만들어줘"
@@ -89,17 +89,18 @@ A useful knowledge-base delivery includes:
 | `glossary.md` when terms are numerous | Canonical names and aliases |
 | `open-questions.md` when needed | Unknowns, weak inferences, and follow-up research |
 
-## Folder Strategy
+## Read Before
 
-Folders reduce the search space; metadata handles overlapping classifications. Before creating a non-trivial folder layout, catalog, or RAG handoff, read [references/retrieval-layout.md](references/retrieval-layout.md). It defines placement choices, move invariants, catalog records, and metadata propagation.
+Folders reduce the search space; metadata handles overlapping classifications.
 
-## Note Templates
-
-Before writing the first note, read [references/note-templates.md](references/note-templates.md#note-templates) for the base note shape and the per-type emphasis table.
-
-## Linking Conventions
-
-Before linking notes or writing source references, read [references/note-templates.md](references/note-templates.md#linking-conventions).
+| Before | Read |
+|---|---|
+| Creating a non-trivial folder layout, catalog, or RAG handoff | [retrieval-layout.md](references/retrieval-layout.md): placement choices, move invariants, catalog records, metadata propagation |
+| Writing the first note | [note-templates.md](references/note-templates.md#note-templates): base note shape and per-type emphasis table |
+| Linking notes or writing source references | [note-templates.md](references/note-templates.md#linking-conventions) |
+| Writing note frontmatter or any catalog, graph, or RAG export field | [field table](references/retrieval-layout.md#frontmatter-for-retrieval-exports) |
+| Emitting `_knowledge/catalog.jsonl` | [retrieval-layout.md](references/retrieval-layout.md#ai-lookup-catalog) and [answerability-contract.md](references/answerability-contract.md): record contract |
+| Routing to `knowledge:rag-corpus-builder` | [handoff contract](references/retrieval-layout.md#rag-handoff) |
 
 ## Provenance Levels
 
@@ -113,18 +114,6 @@ Use `confidence` in frontmatter to make source strength explicit:
 | `stale-risk` | Source may be outdated or change-prone |
 
 For `inferred`, `uncertain`, or `stale-risk`, add a short explanation in `Open Questions` or the note body. Do not present uncertain synthesis as fact.
-
-## Frontmatter for Retrieval Exports
-
-Before writing note frontmatter or any catalog, graph, or RAG export field, read [references/retrieval-layout.md](references/retrieval-layout.md#frontmatter-for-retrieval-exports) for the field table.
-
-## AI Lookup Catalog
-
-Before emitting `_knowledge/catalog.jsonl`, read [references/retrieval-layout.md](references/retrieval-layout.md#ai-lookup-catalog) and [references/answerability-contract.md](references/answerability-contract.md) for the record contract.
-
-## RAG Handoff
-
-Before routing to `knowledge:rag-corpus-builder`, read [references/retrieval-layout.md](references/retrieval-layout.md#rag-handoff) for the handoff contract.
 
 ## Quality Bar
 
@@ -149,10 +138,11 @@ Completion gates; the full 16-item list is in [references/retrieval-layout.md](r
 
 ## Related Skills
 
-- `develop:documentation-strategy` - use when the main goal is inline/API/code documentation rather than a linked knowledge base.
+- `develop:documentation-strategy` - use when the main goal is inline/API/code documentation rather than a linked knowledge base, or when planning a documentation system before producing notes.
+- `knowledge:sqlite-index-builder` - use after the catalog exists, to build the local search index.
+- `knowledge:workflow` - use for the full pipeline and for measured retrieval repair.
 - `knowledge:rag-corpus-builder` - use when the goal is retrieval-ready chunks, metadata, citations, and eval queries.
 - `knowledge:ontology-builder` - use when note types, domains, aliases, or relation meanings need shared semantic control across vault, graph, and RAG outputs.
 - `knowledge:graph-builder` - use when the goal is entity/relationship schema and graph-ready records.
 - `knowledge:query` - use when querying an existing vault, graph, RAG corpus, or mixed knowledge asset.
-- `develop:documentation-strategy` - use when planning a documentation system before producing notes.
 - `write:prd` (document purpose) - use when collaboratively drafting a specific document for readers.

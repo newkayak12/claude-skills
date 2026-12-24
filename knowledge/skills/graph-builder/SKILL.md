@@ -1,14 +1,15 @@
 ---
 name: graph-builder
 description: >-
-  Use when building knowledge graphs by extracting source-grounded entities,
-  relationships, properties, evidence, schema, and graph-ready data from code,
-  documents, notes, tickets, or mixed corpora.
+  Use when extracting entities and evidence-backed relationships into graph data. Triggers on: "지식그래프 만들어줘",
+  "엔티티/관계 뽑아줘", "extract nodes and edges". Not for class design (ontology-builder) or drawing
+  (render-graph-view).
 scenarios:
   - "문서랑 코드에서 지식그래프 만들어줘"
   - "이 자료를 엔티티/관계 중심으로 구조화해줘"
   - "knowledge graph schema랑 triples 뽑아줘"
   - "Build a graph-ready entity and relationship model from these docs"
+  - "Extract nodes and edges with evidence from this codebase"
 compatibility:
   optional:
     - think-tool
@@ -145,6 +146,7 @@ content.
 
 - `knowledge:base-builder` - use when the output should be an Obsidian-style linked Markdown vault.
 - `knowledge:ontology-builder` - use when class hierarchy, relationship semantics, constraints, or controlled vocabularies need to be designed before graph extraction.
+- `knowledge:render-graph-view` - use to draw the finished nodes and edges as HTML; it adds none.
 - `knowledge:rag-corpus-builder` - use when the goal is retrieval-ready chunks, metadata, citations, and evaluation queries.
 - `knowledge:query` - use when querying an existing graph, vault, RAG corpus, or mixed knowledge asset.
 - `develop:documentation-strategy` - use when the main task is planning a documentation system rather than extracting graph data.
