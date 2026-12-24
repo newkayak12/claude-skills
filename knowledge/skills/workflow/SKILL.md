@@ -2,8 +2,9 @@
 name: workflow
 effort: high
 description: >-
-  Use when building a knowledge vault end to end, or when retrieval answers keep failing and fixes must be measured.
+  Use when building a knowledge vault end to end, or when answers keep missing and retrieval fixes need measuring.
   Triggers on: "vault 처음부터 끝까지", "검색 품질이 안 올라", "eval 점수 개선 루프", "repair retrieval loop".
+  Not for one artifact or question (query).
 type: workflow
 theme: knowledge
 scenarios:
@@ -66,26 +67,20 @@ Build the vault, then repair retrieval in measured rounds until it stops improvi
 | Step | Skill | Skip if |
 |---|---|---|
 | A1 Catalog | `knowledge:base-builder` | `_knowledge/catalog.jsonl` exists and covers the sources |
-| A2 Graph | `knowledge:graph-builder` | No relationship questions in scope |
+| A2 Graph | `knowledge:graph-builder` (long-lived or cross-domain graphs: `knowledge:ontology-builder` first) | No relationship questions in scope |
 | A3 RAG chunks | `knowledge:rag-corpus-builder` | Notes are short enough to retrieve whole |
 | A4 Index | `knowledge:sqlite-index-builder` | — |
 
 Competency questions in `_knowledge/questions.jsonl` are a **precondition for Phase B**, not an output of it. Without them there is nothing to measure and the loop cannot start.
 
-### Phase B — Split and baseline (once)
+### Phases B-E — Repair rounds
 
-```bash
-node --no-warnings "${CLAUDE_PLUGIN_ROOT}/scripts/sqlite-knowledge.mjs" eval \
-  --root <vault> --k 10 --split holdout          # record this number, then leave it alone
-node --no-warnings "${CLAUDE_PLUGIN_ROOT}/scripts/sqlite-knowledge.mjs" eval \
-  --root <vault> --k 10 --split dev > /tmp/round-0.json
-```
+This skill is the only owner of the multi-round repair loop. Before the first `eval`, read [references/repair-loop.md](references/repair-loop.md): commands, diagnosis, reranker ceiling, sweep, and revert rules.
 
-Record the reranker ceiling once too: `eval --k 50` minus `eval --k 10`. Required notes missing at both depths can never be recovered by reordering.
-
-### Phase C — Diagnose
-
-Read, in this order: `repair_targets` (each gap and how many questions the note blocks), the per-`kind` hit breakdown, then `relation_participant_evicted_ids` on any comparison question that lost a sibling note.
+- **B — Split and baseline (once):** record `--split holdout`, save the `--split dev` run, record the reranker ceiling.
+- **C — Diagnose:** `repair_targets`, the per-`kind` breakdown, evicted participants; pick the lever below.
+- **D — One change:** exactly one, grounded in the source, never in the question set.
+- **E — Re-measure:** against the saved run with `--baseline`; keep or revert.
 
 | Signal | Lever | Route to |
 |---|---|---|
@@ -97,21 +92,6 @@ Read, in this order: `repair_targets` (each gap and how many questions the note 
 | `gap: missing-note` | Extract the note | `knowledge:base-builder` |
 | `gap: no-lookup-vocabulary` | Add bridge fields, grounded in the repo | `knowledge:base-builder` |
 | Comparison question retrieves the contrast but none of its sides | Declare `participants` | `knowledge:graph-builder` |
-
-Re-indexing between rounds is cheap: an unchanged document reuses its stored embedding, so a round that edits two notes re-embeds two documents. `embeddings_computed` far above the number of edited notes means the cache was rejected — usually because the provider or model changed, which makes the round a provider change, not a corpus one.
-
-### Phase D — One change
-
-Apply exactly one. Ground every added term in the source, never in the question set — copying a question's words into a note is test-set leakage that scores well and retrieves nothing new.
-
-### Phase E — Re-measure
-
-```bash
-node --no-warnings "${CLAUDE_PLUGIN_ROOT}/scripts/sqlite-knowledge.mjs" eval \
-  --root <vault> --k 10 --split dev --baseline /tmp/round-N.json
-```
-
-**Corpus and vocabulary edits: revert on any regression**, even when `recall_at_k` rose — competency sets are small enough that an aggregate gain routinely hides a question that stopped working. **Engine, provider, and reranker changes are judged differently**: they move every question at once, so weigh net movement and holdout together and name the regressions instead of reverting on their existence.
 
 ### Stop conditions
 

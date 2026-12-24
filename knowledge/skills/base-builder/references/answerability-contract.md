@@ -81,7 +81,7 @@ vault starts scoring itself. Two rules keep the repair honest:
   Notes written in a frontmatter style that has no bridge fields at all need the fields created,
   not the term forced into `tags`.
 
-Run the retrieval-repair loop in `knowledge:sqlite-index-builder` when repeated lookups fail;
+Run the retrieval-repair loop in `knowledge:workflow` when repeated lookups fail;
 it measures whether an added term actually helped rather than assuming it did.
 
 ## Competency Questions

@@ -116,15 +116,18 @@ note.
 | Prepare chunks, metadata, and eval queries for a vector store | `rag-corpus-builder` |
 | Build or refresh the local SQLite index and score it | `sqlite-index-builder` |
 | Ask a question and get a cited, coverage-graded answer | `query` |
+| Fix answers that keep missing, with each change measured | `workflow` |
 
 ## Skills
 
 ### `workflow`
 
-The entry point. Explores the source material like a graph — seed sources, neighbouring
-concepts, dependencies — and drives the other skills in order: intake → vault → ontology →
-graph → RAG → query surfaces. Use it when the request is "knowledge-ify this" rather than one
-specific artifact.
+The entry point for a full build or a retrieval repair loop. It builds once, in order: vault
+(`base-builder`) → graph (`graph-builder`, which calls on `ontology-builder` first only for
+long-lived or cross-domain graphs) → RAG chunks (`rag-corpus-builder`) → index
+(`sqlite-index-builder`), skipping a step the request does not need. Then it repairs retrieval in
+measured rounds and hands off to `query`. Use it when the request is "knowledge-ify this" rather
+than one specific artifact, or when answers keep missing.
 
 ```
 Build a queryable knowledge system from this repo. The readers are new backend engineers;
@@ -143,12 +146,28 @@ knowledge-system/
   _rag/         chunks.jsonl  sources.csv  eval-queries.jsonl
 ```
 
-### `workflow`
+**Repair loop.** Only `workflow` runs multi-round repair. It needs competency questions in
+`_knowledge/questions.jsonl` before it can start. Each round is measure → diagnose → change one
+thing → measure against the saved run, and the holdout number is recorded before the first edit.
+It stops on a declared condition: two rounds in a row with no dev improvement; every remaining
+target is a missing note with no source material; the target recall is met; or the holdout has not
+moved while dev keeps rising.
 
-Entry point for a full build or a retrieval repair loop. Routes the skills below in order,
-and turns the repair loop into measured rounds with a declared stop condition: split the
-question set before the first edit, change one thing per measurement, revert regressions on
-corpus edits, and stop when the holdout stops moving rather than when the edits run out.
+`repair_targets` ranks the unretrieved notes by how many questions they block and classifies each
+gap as `missing-note` (an extraction job), `no-lookup-vocabulary` (no aliases, user terms, or
+source symbols), or `ranking` (the vocabulary exists but something else outranks it). Two guards
+keep the repair from grading itself: `--split dev|holdout` reserves 35% of the questions by default
+(`--holdout`; on a small set the realised share drifts by several points) — the bucket is derived
+from the question id, so it is stable across runs and cannot drift while vocabulary is being
+edited — and `--baseline before.json` compares per question, so a run that lifts three questions
+and sinks one reports `verdict: regressed` instead of a higher average. The comparison also counts
+how many required notes each question retrieved, so a multi-note question losing one side is a
+regression even while it still fails, and a baseline scored at a different `k`, split, or holdout
+ratio yields `verdict: incomparable` instead of a verdict; provider, fusion, and reranker
+differences are named in `differences`. A corpus or vocabulary edit that causes any regression is
+reverted; an engine, provider, or reranker change is judged on net movement and the holdout.
+Vocabulary must be grounded in the source material; a term copied out of the question set
+guarantees its own retrieval and measures nothing.
 
 ### `base-builder`
 
@@ -300,18 +319,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/sqlite-knowledge.mjs" eval --root knowledge-
 and `recall_at_k` per question. Run it after every index rebuild; a required note missing from
 the top *k* is a retrieval defect, not a clean build.
 
-Missed questions get a repair loop rather than a shrug. `repair_targets` ranks the unretrieved
-notes by how many questions they block and classifies each gap as `missing-note` (an extraction
-job), `no-lookup-vocabulary` (no aliases, user terms, or source symbols), or `ranking`. Two
-guards keep the repair from grading itself: `--split dev|holdout` reserves 35% of the
-questions by default (`--holdout`; on a small set the realised share drifts by several points) — the bucket is derived from the question id, so it is stable across runs and cannot
-drift while vocabulary is being edited — and `--baseline before.json` compares per question, so
-a run that lifts three questions and sinks one reports `verdict: regressed` instead of a higher
-average. The comparison also counts how many required notes each question retrieved, so a
-multi-note question losing one side is a regression even while it still fails, and a baseline
-scored at a different `k`, split, or holdout ratio yields `verdict: incomparable` instead of a
-verdict; provider, fusion, and reranker differences are named in `differences`. Vocabulary must be grounded in the source material; a term copied out of the question
-set guarantees its own retrieval and measures nothing.
+This skill runs that one eval, names each missed question, and hands repair to `workflow`.
 
 ```json
 { "total": 5, "hits": 5, "recall_at_k": 1, "mrr": 1,

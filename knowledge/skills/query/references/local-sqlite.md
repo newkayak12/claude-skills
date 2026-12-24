@@ -67,9 +67,10 @@ sqlite-knowledge status                                       # lists filterable
 `--doc-type` and `--section` match `doc_type` / `section` at the record's top level or under
 `metadata`. `list` requires at least one filter and orders by path.
 
-`lexical_candidates` far above `lexical_matches_returned`, or `retrieval: vector` on a query using
+`lexical_candidates` above `lexical_matches_returned`, or `retrieval: vector` on a query using
 vault vocabulary, means the terms exist in the corpus but did not survive ranking. Re-query with the
-exact note title, alias, or source symbol before concluding the vault cannot answer.
+exact note title, alias, or source symbol before grading coverage or concluding the vault cannot
+answer.
 
 Ranking fuses two ordered lists over their union: a lexical list (exact tokens plus a trigram
 substring index, so inflected Korean forms still match) and a semantic list. Documents with no

@@ -1,14 +1,15 @@
 ---
 name: sqlite-index-builder
 description: >-
-  Use when building, rebuilding, refreshing, or syncing a local SQLite knowledge
-  index from canonical Markdown plus catalog, RAG, and graph JSONL; not for
-  querying an existing index or creating source artifacts.
+  Use when building, refreshing or checking the local SQLite knowledge index. Triggers on: "SQLite index rebuild해줘",
+  "knowledge.sqlite로 sync해줘", "refresh the index". Not for querying (query), notes (base-builder) or repairing
+  misses (workflow).
 scenarios:
   - "MD와 JSONL graph를 SQLite로 sync해줘"
   - "이 knowledge vault의 SQLite index를 rebuild해줘"
   - "catalog, RAG chunks, nodes, edges를 knowledge.sqlite로 변환해줘"
   - "Build a local SQLite index from this Markdown vault and graph JSONL"
+  - "Refresh the local knowledge index after these note edits"
 compatibility:
   recommended:
     - mcp__knowledge-local__knowledge_index
@@ -93,78 +94,8 @@ After indexing:
 3. Compare the returned note, chunk, node, and edge counts with the discovered inputs. Explain legitimately absent artifact types instead of treating every zero as success.
 4. When notes exist, run one bounded search smoke test using a term that appears verbatim in a known note title or alias, and confirm that note is returned with `lexical_match: true`. A smoke test whose results are all `lexical_match: false` indicates a ranking or tokenization problem, not a passing build. When graph nodes and edges exist, run one neighbor lookup for a known node.
 5. Report `size` from status: documents, bytes, and `pgvector_advised` with its reason. When it is true, say so and offer `migrate` (README, "Backends and pgvector"); do not switch `storage.backend` — only sqlite is wired.
-6. When `_knowledge/questions.jsonl` exists, run `eval --root /path/to/vault --k 10` and report `mrr`, `recall_at_k`, and `mean_distinct_notes`. A `mean_distinct_notes` well below k means chunks of one note are crowding the top slots; results are grouped per note by default, so this should only happen with `--group none`. Any competency question whose required notes are missing from the top k is a retrieval defect: name the question rather than reporting the build as clean, and follow the retrieval repair loop below instead of accepting the score.
+6. When `_knowledge/questions.jsonl` exists, run `eval --root /path/to/vault --k 10` and report `mrr`, `recall_at_k`, and `mean_distinct_notes`. A `mean_distinct_notes` well below k means chunks of one note are crowding the top slots; results are grouped per note by default, so this should only happen with `--group none`. Any competency question whose required notes are missing from the top k is a retrieval defect: name each missed question rather than reporting the build as clean, and hand off to `knowledge:workflow` for measured repair instead of accepting the score. This skill runs one eval; it does not repair.
 7. Report as in Output Template below.
-
-### Retrieval Repair Loop
-
-Run this when eval reports missed questions. It is a measurement loop, not an editing loop: the
-danger is not a failed question, it is a fix that scores well because it was tuned against the
-same questions used to judge it.
-
-1. **Split before touching anything.** `eval --split holdout` scores the reserved share of the
-   question set (35% by default, `--holdout`); `--split dev` scores the rest. Buckets are derived from each question id, so
-   they are stable across runs and cannot drift while vocabulary is being edited. Repair against
-   `dev` only, and record the holdout number first — a holdout measured after the repair proves
-   nothing.
-2. **Read `repair_targets` before proposing an edit.** Each entry names an unretrieved required
-   note, how many questions it blocks, and its `gap`: `missing-note` means the note is absent
-   from the catalog and this is an extraction job for `knowledge:base-builder`;
-   `no-lookup-vocabulary` means the note carries no aliases, user terms, or source symbols;
-   `ranking` means the vocabulary exists and something else is outranking it. Start with the
-   note blocking the most questions, not the note that is easiest to edit.
-   When a comparison question retrieves its relation note but none of the sides, check the
-   relation record's `participants` before touching vocabulary: search pulls declared
-   participants in on its own, so an undeclared side is a catalog defect, not a lookup one.
-3. **Ground each added term in the repo, not in the question set.** See the vocabulary-bridge
-   repair rules in [answerability-contract.md](../base-builder/references/answerability-contract.md).
-4. **Re-index and re-score after each change, against the saved run.** One edit per measurement;
-   a batch of edits cannot be attributed or reverted.
-5. **Sweep the fusion split before accepting a semantic provider's losses.** With a real
-   embedding the default is `semantic 0.7 / lexical 0.3`, which is a guess. Questions that quote
-   an exact screen label back at the index are the ones it loses: meaning similarity dilutes an
-   exact term match. `eval --sweep 0.3,0.4,0.5` scores every weight in one pass without
-   re-indexing, comparing each against the first weight per question. Judge a sweep on the whole
-   question set, not on the label questions that motivated it, and treat `decisive: false` as a
-   tie — adopting a winner that cannot be separated from the reference is how a guess becomes a
-   default. `decisive` needs the winner's per-question moves to pass a paired sign test
-   (`p_value` < 0.05), and even then the winner was picked on the same questions: confirm it on
-   the holdout before changing a default.
-
-```bash
-node --no-warnings "${CLAUDE_PLUGIN_ROOT}/scripts/sqlite-knowledge.mjs" eval \
-  --root /path/to/vault --split dev --k 10 > /tmp/before.json
-# edit vocabulary, then index again
-node --no-warnings "${CLAUDE_PLUGIN_ROOT}/scripts/sqlite-knowledge.mjs" eval \
-  --root /path/to/vault --split dev --k 10 --baseline /tmp/before.json
-# fusion sweep — one pass, no re-index, shared query embeddings
-node --no-warnings "${CLAUDE_PLUGIN_ROOT}/scripts/sqlite-knowledge.mjs" eval \
-  --root /path/to/vault --split dev --k 10 --sweep 0.3,0.4,0.5
-```
-
-The `baseline` block reports `improvements`, `regressions`, and a `verdict`. A multi-note
-question that retrieves fewer required notes than before is a regression even while it still
-fails (`found_before` / `found_after`). `verdict: incomparable` means the baseline was scored at a
-different `k`, split, or holdout ratio — re-score the baseline under the same conditions rather
-than reading the moves; `differences` names provider, fusion, and reranker changes, which are
-comparable experiments. **Revert on any
-regression**, even when `recall_at_k` rose. Competency sets are small enough that one question
-moves recall by several points, so an aggregate gain routinely hides a question that stopped
-working; `regressions` names it. This rule scopes to vocabulary and catalog edits at a fixed engine and provider, where a
-regression means the edit broke something. A provider or engine change is judged differently:
-it moves every question at once, so weigh net movement and holdout together and name the
-regressions rather than reverting on their existence. Only after `dev` is stable, score
-`--split holdout` once and report both numbers. A holdout that did not move means the repair generalized to nothing —
-report that plainly instead of citing the dev gain.
-
-6. **Measure a reranker's ceiling before attaching one.** A cross-encoder can only reorder what
-   retrieval already returned, so its maximum gain is `recall@50 − recall@10` for every note that is not a relation
-   participant (a reranker that lifts a relation note into the top eight also appends its sides
-   from any depth). Score `eval --k 10`
-   and `eval --k 50` on the same index: required notes missing at both depths are a retrieval or
-   catalog problem that no reranker can fix. When the headroom is real and the user has an
-   endpoint, pass `--reranker-url` and re-score — and record in the report that the run had a
-   reranker attached, because it is not comparable to one without.
 
 Do not cite the SQLite file as source evidence and do not commit it merely to share knowledge. Commit or synchronize the canonical Markdown and JSONL instead. Do not modify source artifacts during an index-only request.
 
@@ -181,7 +112,7 @@ Build result fields to carry: `embedding_quality`, `embedding_prompt`, `document
 | Claude | You |
 |--------|-----|
 | Builds or refreshes the SQLite index from Markdown plus catalog, RAG, and graph JSONL and verifies it | Confirms the canonical inputs and when to rebuild |
-| Runs the retrieval repair loop on failing queries | Reviews the repair results |
+| Runs one eval, names missed questions, hands repair to `knowledge:workflow` | Decides whether to run repair rounds |
 
 ## Related Skills
 
@@ -189,3 +120,4 @@ Build result fields to carry: `embedding_quality`, `embedding_prompt`, `document
 - `knowledge:graph-builder` - create or repair graph node and edge JSONL.
 - `knowledge:rag-corpus-builder` - create or repair retrieval chunk JSONL.
 - `knowledge:query` - query and cite evidence from an existing index after the build.
+- `knowledge:workflow` - measured multi-round repair when eval misses questions.

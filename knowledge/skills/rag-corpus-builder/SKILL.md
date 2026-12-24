@@ -1,10 +1,11 @@
 ---
 name: rag-corpus-builder
 description: >-
-  Use when preparing a retrieval-augmented generation corpus from code,
-  documents, notes, tickets, or mixed sources by chunking, adding metadata,
-  preserving citations, and designing retrieval/evaluation checks.
+  Use when preparing cited retrieval chunks with metadata and eval queries. Triggers on: "RAG용으로 정리해줘",
+  "chunking 해줘", "prepare a RAG corpus", "ingest for pgvector". Not for the local SQLite index
+  (sqlite-index-builder).
 scenarios:
+  - "Chunk this source set with citations and eval queries for pgvector"
   - "이 자료를 RAG용 corpus로 정리해줘"
   - "문서 chunking이랑 metadata schema 잡아줘"
   - "RAG 인덱싱 전에 source-grounded dataset 만들어줘"
@@ -27,6 +28,7 @@ Prepare source material for retrieval-augmented generation. This skill produces 
 | Browse knowledge as Markdown notes with backlinks | `knowledge:base-builder` |
 | Model entities and relationships as graph data | `knowledge:graph-builder` |
 | Standardize classes, relation meanings, and controlled vocabularies | `knowledge:ontology-builder` |
+| Build or refresh the local SQLite index | `knowledge:sqlite-index-builder` |
 | Retrieve cited chunks for generation | This skill |
 
 Prefer this skill when chunk quality, metadata, citation fidelity, and retrieval evaluation matter more than human browsing structure.
@@ -139,5 +141,6 @@ Optional downstream index notes can be added as `ingest-pgvector.md`, `ingest-qd
 - `knowledge:base-builder` - use for Obsidian-style linked Markdown notes.
 - `knowledge:ontology-builder` - use when metadata values, domain terms, or entity classes need shared semantic control.
 - `knowledge:graph-builder` - use for entity/relationship schema and graph-ready data.
+- `knowledge:sqlite-index-builder` - use to index the chunks into the local SQLite store.
 - `knowledge:query` - use when querying an existing RAG corpus, vault, graph, or mixed knowledge asset.
 - `develop:documentation-strategy` - use when the source corpus itself needs a maintenance strategy before indexing.

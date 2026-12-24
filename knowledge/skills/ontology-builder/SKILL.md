@@ -1,9 +1,11 @@
 ---
 name: ontology-builder
 description: >-
-  Use when defining what kinds of things and relations a knowledge domain has, before graph or RAG work. Triggers
-  on: "온톨로지 설계", "용어/관계 체계 잡아줘", "class·relation 정리", "controlled vocabulary", "design an ontology".
+  Use when defining a domain's classes and relations, before graph or RAG work. Triggers on: "온톨로지 설계",
+  "용어/관계 체계 잡아줘", "class·relation 정리", "controlled vocabulary", "design an ontology".
+  Not for extracting edges (graph-builder).
 scenarios:
+  - "Define a controlled vocabulary and relation types for this domain"
   - "이 도메인 ontology 설계해줘"
   - "knowledge graph 만들기 전에 class랑 relation taxonomy 잡아줘"
   - "RAG랑 graph가 공유할 controlled vocabulary 만들어줘"

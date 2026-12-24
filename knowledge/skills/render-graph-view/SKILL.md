@@ -1,11 +1,11 @@
 ---
 name: render-graph-view
 description: >-
-  Use when rendering a knowledge graph or Graph View dataset as an interactive,
-  Obsidian-inspired standalone HTML visualization. Reads the knowledge plugin's
-  nodes.jsonl and edges.jsonl artifacts; does not extract or invent graph
-  relationships.
+  Use when drawing existing nodes.jsonl and edges.jsonl as one offline interactive HTML page. Triggers on:
+  "그래프 HTML로 보여줘", "그래프 시각화해줘", "render the graph view". Not for extracting nodes or edges
+  (graph-builder).
 scenarios:
+  - "Show this knowledge graph as an interactive HTML page"
   - "현재 graph view를 Obsidian 그래프처럼 HTML로 보여줘"
   - "_graph 데이터를 클릭 가능한 시각화로 렌더링해줘"
   - "Render these nodes and edges as a standalone graph-view HTML"
