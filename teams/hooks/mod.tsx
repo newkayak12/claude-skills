@@ -1087,6 +1087,7 @@ export const register: Register = on => {
     // Empty Enter cancels. Refused or a failed run keeps the draft (and the text) and says why; accepted returns to the page ANSWER
     // came from, and the data is read again so the ⚑ clears.
     const submitAnswer = async (text: string): Promise<void> => {
+      // the Input or an option Button of this draft: a send already in flight takes nothing more
       const d = draft
       if (d === null || d.busy) return
       const chose = text.trim()
@@ -1115,15 +1116,24 @@ export const register: Register = on => {
       if (sent) {
         try {
           $.ui.toast(s('f2AnswerAccepted'))
-          await leaveAnswer($, { dropped: false })
+          // a person who left ANSWER while it was being sent stays where they are
+          if (draft === d) await leaveAnswer($, { dropped: false })
           if (refresh !== null) await refresh()
         } catch {
           // the answer is in; a toast or a refresh that fails changes nothing
         }
         return
       }
+      if (draft !== d) return
       await update($, typed, () => chose)
       await redraw($)
+    }
+    // a click on an option sends it at once: what was typed is dropped, and the keys stay in the answer box
+    const pickOption = async (option: string): Promise<void> => {
+      if (draft === null || draft.busy) return
+      await update($, typed, () => '')
+      await submitAnswer(option)
+      if (!compact && (await read($, page)).name === 'ANSWER') keepKeys($, 'answer')
     }
 
     // line 1: the breadcrumb from HOME (page names and Phase names by key), the Phase header of FLOOR on its right
@@ -1335,13 +1345,17 @@ export const register: Register = on => {
           </Box>
         )
       } else if (pg.name === 'ANSWER') {
-        // who asks, the question, a context line, then the prompt: an Input on a surface that carries one, else the card's options as
-        // Buttons (a free-text ask has no input on mobile)
+        // who asks, the question, a context line, the card's options as Buttons, then the Input on a surface that carries one
+        // (a free-text ask has no input on mobile)
         const d = draft !== null && draft.task === pg.epic && draft.story === storyId ? draft : null
         const qs = d?.cards[0]?.questions ?? []
         const q = qs[d?.qi ?? 0]
         const question = q?.question ?? askCard?.question ?? ''
-        const options = q?.options ?? []
+        // answer.mjs turns an option stored as an object into `[object Object]`: never drawn, never sent
+        const options = (q?.options ?? []).filter(o => o.trim() !== '' && !o.includes('[object Object]'))
+        // a long option wraps: it is sent on one press, so all of it is read first
+        const optionButtons = options.length === 0 ? null
+          : <Box flexDirection="column">{options.map((o, i) => <Button key={`o${i}`} plain label={o} onPress={() => pickOption(o)}><Text wrap="wrap">{o}</Text></Button>)}</Box>
         const failed = d?.loadError != null ? s('f2AnswerFailed', { reason: d.loadError }) : d?.status == null ? '' : s(d.status.kind === 'refused' ? 'f2AnswerRefused' : 'f2AnswerFailed', { reason: d.status.reason })
         page$ = (
           <Box flexDirection="column">
@@ -1349,10 +1363,9 @@ export const register: Register = on => {
             <Text bold>{question === '' ? askCard?.title ?? '' : `"${question}"`}</Text>
             <Text dimColor wrap="truncate-end">{`${s('f2AnswerContext')}  ${askCard?.title ?? d?.cards[0]?.title ?? ''}`}</Text>
             {rule('r2')}
+            {optionButtons}
             {compact
-              ? options.length > 0
-                ? <Box flexDirection="column">{options.map((o, i) => <Button key={`o${i}`} plain label={o} onPress={() => submitAnswer(o)} />)}</Box>
-                : <Text dimColor>{s('f2AnswerDesktopOnly')}</Text>
+              ? optionButtons === null && <Text dimColor>{s('f2AnswerDesktopOnly')}</Text>
               : (
                 <Box>
                   <Box flexShrink={0}><Text color="claude">{`${s('f2AnswerPrompt')} ›`}</Text></Box>

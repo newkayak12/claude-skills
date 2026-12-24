@@ -387,7 +387,11 @@ function uiWorld(on: On, init: Record<string, unknown> = {}, surfaces: readonly 
   on('process.run', (_$, e) => {
     seen.argv.push(e.argv)
     // the answer CLI (scripts/answer.mjs): the fixture's answer, else a refusal
-    if (String(e.argv[1]).endsWith('/scripts/answer.mjs')) return { value: data.answer?.(e.argv) ?? ok(JSON.stringify({ ok: false, reason: 'no ask card waiting' })) }
+    if (String(e.argv[1]).endsWith('/scripts/answer.mjs')) {
+      const r = data.answer?.(e.argv) ?? ok(JSON.stringify({ ok: false, reason: 'no ask card waiting' }))
+      // a fixture may hold a send in flight by answering with a promise
+      return (r instanceof Promise ? r.then(value => ({ value })) : { value: r }) as never
+    }
     const format = e.argv[e.argv.indexOf('--format') + 1]
     // `view.mjs --once` with no --format: the EPIC index the command answers with off the terminal
     if (!e.argv.includes('--format') || e.argv.includes('board')) return { value: data.plain ?? ok('') }
@@ -6637,3 +6641,171 @@ for (const cols of [190, 110]) {
     expect(flags.map(l => l.startsWith('▸'))).toEqual([false, true, false])
   })
 }
+
+// F1-US-3: each option is a Button, beside the Input where the surface has one
+const OPTS = ['2 retries', '3 retries', '5 retries']
+const WITH_OPTS = [{ question: ASK_QUESTION, options: OPTS }]
+const optionLabels = async (ui: Ui) => (await ui.findAll({ type: 'Button' })).filter(b => /^o\d+$/.test(String(b.props.key))).map(b => String(b.props.label))
+const click = async (ui: Ui, key: string) => {
+  await ui.press({ key })
+  await ui.redraw()
+}
+for (const surface of POINTER_SURFACES) {
+  test(`F1-AC-12 ${surface}: every option is a Button beside the Input; one press sends it once`, async ($, on) => {
+    const { data, sent } = answerData(WITH_OPTS)
+    const { seen, ui } = await answerSeed($, on, data, surface)
+    expect(await optionLabels(ui)).toEqual(OPTS)
+    expect((await ui.findAll({ type: 'Input' })).map(i => i.props.key)).toEqual(['answer'])
+    await click(ui, 'o1')
+    expect(sent).toEqual([{ key: ASK_KEY, task: 'tA', decisions: [{ question: ASK_QUESTION, chose: '3 retries' }] }])
+    expect(seen.store.get('page')).toEqual(HOME_PAGE)
+  })
+
+  test(`F1-AC-13 ${surface}: an option pressed over typed text sends the option and drops the text`, async ($, on) => {
+    const { data, sent } = answerData(WITH_OPTS)
+    const { seen, ui } = await answerSeed($, on, data, surface)
+    await typeAnswer(ui, 'something else', 'change')
+    await click(ui, 'o2')
+    expect(sent.map(x => x.decisions[0]!.chose)).toEqual(['5 retries'])
+    expect(seen.store.get('typed')).toBe('')
+    expect(seen.store.get('draftHint') ?? false).toBe(false)
+  })
+
+  test(`F1-AC-14 ${surface}: an ask with no options draws only the Input and is left by back, next flag or close`, async ($, on) => {
+    const closed = closes(on)
+    const { data, sent } = answerData()
+    const { seen, ui } = await answerSeed($, on, data, surface)
+    expect(await optionLabels(ui)).toEqual([])
+    expect((await ui.findAll({ type: 'Input' })).map(i => i.props.key)).toEqual(['answer'])
+    expect(await pressTo(seen, ui, 'back', ANSWER_PAGE)).toEqual(HOME_PAGE)
+    await click(ui, 'flag')
+    expect(seen.store.get('page')).toEqual(HOME_PAGE)
+    seen.store.set('page', ANSWER_PAGE)
+    await ui.redraw()
+    await click(ui, 'close')
+    expect(closed).toEqual(['teams-status'])
+    expect(sent).toEqual([])
+  })
+}
+
+for (const surface of SURFACES) {
+  test(`F1-AC-15 ${surface}: several questions clicked in turn send once after the last, one entry each`, async ($, on) => {
+    const qs = [{ question: 'How many retries?', options: ['1', '3'] }, { question: 'Which queue?', options: ['manual', 'auto'] }]
+    const { data, sent } = answerData(qs)
+    const { seen, ui } = await answerSeed($, on, data, surface)
+    await click(ui, 'o1')
+    expect(sent).toEqual([])
+    expect(visible(await ui.drawn())).toContain('"Which queue?"')
+    expect(await optionLabels(ui)).toEqual(['manual', 'auto'])
+    await click(ui, 'o0')
+    expect(sent).toEqual([{ key: ASK_KEY, task: 'tA', decisions: [{ question: 'How many retries?', chose: '3' }, { question: 'Which queue?', chose: 'manual' }] }])
+    expect(seen.store.get('page')).toEqual(HOME_PAGE)
+  })
+}
+
+for (const surface of POINTER_SURFACES) {
+  test(`F1-AC-15 ${surface}: a typed answer then a clicked one send one entry each`, async ($, on) => {
+    const qs = [{ question: 'How many retries?', options: [] }, { question: 'Which queue?', options: ['manual', 'auto'] }]
+    const { data, sent } = answerData(qs)
+    const { ui } = await answerSeed($, on, data, surface)
+    await typeAnswer(ui, '4')
+    await click(ui, 'o1')
+    expect(sent.map(x => x.decisions.map(d => d.chose))).toEqual([['4', 'auto']])
+  })
+
+  for (const again of ['click', 'Enter'] as const) {
+    test(`F1-AC-16 ${surface}: a refused send keeps the page, the earlier answer, the last one in the box and the reason; ${again} sends again`, async ($, on) => {
+      let refuse = true
+      const qs = [{ question: 'How many retries?', options: ['1', '3'] }, { question: 'Which queue?', options: ['manual', 'auto'] }]
+      const { data, sent } = answerData(qs, () => (refuse ? { ok: false, reason: 'not now' } : { ok: true }))
+      const { seen, ui } = await answerSeed($, on, data, surface)
+      await click(ui, 'o1')
+      await click(ui, 'o0')
+      expect(seen.store.get('page')).toEqual(ANSWER_PAGE)
+      expect(seen.store.get('typed')).toBe('manual')
+      expect((await ui.find({ key: 'answer' }))?.props.value).toBe('manual')
+      expect(visible(await ui.drawn())).toContain('Not accepted: not now')
+      expect(visible(await ui.drawn())).toContain('2/2')
+      refuse = false
+      if (again === 'click') await click(ui, 'o0')
+      else await typeAnswer(ui, 'manual')
+      expect(sent.map(x => x.decisions.map(d => d.chose))).toEqual([['3', 'manual'], ['3', 'manual']])
+      expect(seen.store.get('page')).toEqual(HOME_PAGE)
+    })
+  }
+}
+
+const held = () => {
+  let release!: (r: Run) => void
+  const gate = new Promise<Run>(resolve => { release = resolve })
+  const { data, sent } = answerData(WITH_OPTS)
+  const answer = data.answer!
+  data.answer = argv => {
+    const r = answer(argv)
+    return (argv.includes('--answer') ? gate : r) as never
+  }
+  return { data, sent, release: (o: object) => release(ok(JSON.stringify(o))) }
+}
+const until = async (f: () => boolean) => {
+  for (let i = 0; i < 1000 && !f(); i += 1) await Promise.resolve()
+  expect(f()).toBe(true)
+}
+
+test('F1-AC-16: a second press while a send is in flight sends nothing more', async ($, on) => {
+  const { data, sent, release } = held()
+  const { seen, ui } = await answerSeed($, on, data)
+  const first = ui.press({ key: 'o1' })
+  await until(() => sent.length === 1)
+  await ui.press({ key: 'o2' })
+  expect(sent).toHaveLength(1)
+  release({ ok: true })
+  await first
+  expect(seen.store.get('page')).toEqual(HOME_PAGE)
+})
+
+for (const [why, reply] of [['accepted', { ok: true }], ['refused', { ok: false, reason: 'late' }]] as const) {
+  test(`F1-AC-17: a send ${why} after the person left ANSWER moves them nowhere and leaves no text behind`, async ($, on) => {
+    const { data, sent, release } = held()
+    const { seen, ui } = await answerSeed($, on, data)
+    const first = ui.press({ key: 'o1' })
+    await until(() => sent.length === 1)
+    await click(ui, 'back')
+    seen.store.set('page', FLOOR_PAGE)
+    release(reply)
+    await first
+    expect(seen.store.get('page')).toEqual(FLOOR_PAGE)
+    expect(seen.store.get('typed') ?? '').toBe('')
+  })
+}
+
+test('F1-AC-12: an option answer.mjs turned into [object Object] is never drawn or sent; alone it is an ask with no options', async ($, on) => {
+  const { data, sent } = answerData([{ question: ASK_QUESTION, options: ['[object Object]', '[object Object]'] }])
+  const { ui } = await answerSeed($, on, data)
+  expect(await optionLabels(ui)).toEqual([])
+  expect(visible(await ui.drawn())).not.toContain('[object')
+  expect((await ui.findAll({ type: 'Input' })).map(i => i.props.key)).toEqual(['answer'])
+  expect(sent).toEqual([])
+})
+
+test('F1-AC-12 mobile: with only [object Object] options the ask is answered on a desktop', async ($, on) => {
+  const { data } = answerData([{ question: ASK_QUESTION, options: ['[object Object]', 'keep'] }])
+  const { ui } = await answerSeed($, on, data, 'mobile')
+  expect(await optionLabels(ui)).toEqual(['keep'])
+  data.answer = undefined
+})
+
+const LONG_OPTS = ['yes', 'Retry three times with the same idempotency key, then file a defect for a person to look at, keep the order on hold until someone has answered and tell the customer']
+for (const cols of [190, 110]) {
+  for (const language of [undefined, 'korean'] as const) {
+    test(`ANSWER with options in ${language ?? 'English'} at ${cols} columns: nothing wider than the pane`, async ($, on) => {
+      await seeded($, on, answerData([{ question: ASK_QUESTION, options: LONG_OPTS }]).data, 'terminal', language, { epic: 'tA', page: ANSWER_PAGE, pageFrom: HOME_PAGE }, true)
+      const ui = await atCols($, 'terminal', cols)
+      const lines = await linesAt(ui, cols)
+      sound(lines, cols)
+      expect(await optionLabels(ui)).toEqual(LONG_OPTS)
+      // this kit draws a Button by its label, cut to the pane; the live host draws the child, which wraps the whole option
+      expect((await ui.find({ type: 'Text', text: LONG_OPTS[1] }))?.props.wrap).toBe('wrap')
+    })
+  }
+}
+
