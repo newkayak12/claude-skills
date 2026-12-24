@@ -1223,7 +1223,6 @@ export const register: Register = on => {
       const hd = homeHeader(listed, now, say)
       const room = inner - width('teams') - width(hd.right) - 4
       const left = compact ? '' : width([hd.epics, hd.drivers].filter(Boolean).join(' · ')) <= room ? [hd.epics, hd.drivers].filter(Boolean).join(' · ') : hd.epics
-      const flagPicked = sel !== null && home.flags.some(f => f.id === sel)
       body = listed.length === 0 ? <Text>{id !== undefined && fetched === null ? s('loading') : s('noRun')}</Text> : (
         <Box flexDirection="column">
           <Box>
@@ -1234,13 +1233,7 @@ export const register: Register = on => {
           {rule('r1')}
           {nFlag > 0 && (
             <Box flexDirection="column">
-              {compact
-                ? (
-                  // one Button for the whole section: it opens the selected flag, else the first
-                  <Button key="flags" plain label={plain([{ t: flagPicked ? '▸ ' : '  ' }, ...home.flagLine.map((seg, i, all) => i < all.length - 1 ? seg : { ...seg, t: clipText(seg.t, Math.max(0, inner - 2 - all.slice(0, -1).reduce((n, x) => n + width(x.t), 0))) })])}
-                    onPress={() => press(home.flags.find(f => f.id === sel) ?? home.flags[0]!)} />
-                )
-                : <Box flexDirection="column"><Text color="warning" bold>{`⚑ ${s('f2FlagTitle', { n: nFlag })}`}</Text>{buttonRows(lines.slice(0, nFlag), rows.slice(0, nFlag))}</Box>}
+              <Box flexDirection="column"><Text color="warning" bold>{`⚑ ${s('f2FlagTitle', { n: nFlag })}`}</Text>{buttonRows(lines.slice(0, nFlag), rows.slice(0, nFlag))}</Box>
               {rule('r2')}
             </Box>
           )}

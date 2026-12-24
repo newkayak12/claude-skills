@@ -293,12 +293,13 @@ export type HomeOpts = {
   verdict: (v: string | null) => string // a verdict word, blank for none
   reportReady: (taskId: string) => boolean
 }
-export type HomeModel = { flags: PageRow[]; body: PageRow[]; flagLine: Line }
+export type HomeModel = { flags: PageRow[]; body: PageRow[] }
 
 // The flag section: asks (stage 'ask'), other cards waiting on a person, drivers F3 reports stalled with minutes, STORYs out of
-// retries; every EPIC in list order. Each row ends with the key that jumps to the next one.
+// retries; every EPIC in list order. Each row ends with the key that jumps to the next one (compact has no keys).
 function flagRows(listed: readonly SummaryTaskEntry[], o: HomeOpts): PageRow[] {
   const { say, now } = o
+  const next = o.compact ? '' : 'n'
   const out: PageRow[] = []
   for (const t of listed) {
     for (const c of t.you.cards ?? []) {
@@ -306,7 +307,7 @@ function flagRows(listed: readonly SummaryTaskEntry[], o: HomeOpts): PageRow[] {
       const ask = c.stage === 'ask'
       out.push({
         id: `f:${t.task_id}:${ask ? 'ask' : 'card'}:${c.key}`, block: 'flag', ref: { type: 'flag', epic: t.task_id, story, ask },
-        cells: [' ', '⚑', where(t, story), c.question !== '' ? `"${oneLine(c.question)}"` : c.title, c.since === null ? '' : say('f2FlagAge', { m: since(Math.max(0, now - c.since)) }), 'n'],
+        cells: [' ', '⚑', where(t, story), c.question !== '' ? `"${oneLine(c.question)}"` : c.title, c.since === null ? '' : say('f2FlagAge', { m: since(Math.max(0, now - c.since)) }), next],
         tints: [undefined, 'warning', undefined, undefined, 'dim', 'dim'],
       })
     }
@@ -314,14 +315,14 @@ function flagRows(listed: readonly SummaryTaskEntry[], o: HomeOpts): PageRow[] {
     for (const w of t.hold ? [] : stalledOf(t)) {
       out.push({
         id: `f:${t.task_id}:stall:${w.id}`, block: 'flag', ref: { type: 'flag', epic: t.task_id, story: w.id, ask: false },
-        cells: [' ', ICON.stalled, where(t, w.id), say('f2FlagDriverSilent', { m: `${w.minutes}m` }), '', 'n'],
+        cells: [' ', ICON.stalled, where(t, w.id), say('f2FlagDriverSilent', { m: `${w.minutes}m` }), '', next],
         tints: [undefined, 'error', undefined, 'dim', undefined, 'dim'],
       })
     }
     for (const id of t.metrics?.out_of_retries ?? []) {
       out.push({
         id: `f:${t.task_id}:retry:${id}`, block: 'flag', ref: { type: 'flag', epic: t.task_id, story: id, ask: false },
-        cells: [' ', '⚑', where(t, id), say('runOutOfRetries'), '', 'n'],
+        cells: [' ', '⚑', where(t, id), say('runOutOfRetries'), '', next],
         tints: [undefined, 'warning', undefined, 'dim', undefined, 'dim'],
       })
     }
@@ -408,12 +409,7 @@ export function homeRows(listed: readonly SummaryTaskEntry[], o: HomeOpts): Home
     const open = o.unfolded[t.task_id] === true
     body.push(epicRow(t, open), ...(open ? t.items.filter(item => item.key !== t.key).map(item => storyRow(t, item, o)) : []))
   }
-  // mobile: the whole section on one line, `⚑ 2` and where each waits
-  const flagLine: Line = [
-    { t: '⚑ ', tint: 'warning' }, { t: String(flags.length), tint: 'warning', bold: true },
-    { t: `  ${flags.map(f => `${cellText(f.cells[2]!)}${f.cells[1] === ICON.stalled ? ` ${ICON.stalled}` : ''}`).join(' · ')}` },
-  ]
-  return { flags, body, flagLine }
+  return { flags, body }
 }
 
 // the shrink and drop order of each column group: the title (cell 4) shrinks last; the STORY row sheds mini bar, then agents,

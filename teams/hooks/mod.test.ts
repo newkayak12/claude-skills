@@ -3643,7 +3643,8 @@ test('mobile: the Buttons act on the selected row, no Input is mounted, HOME is 
   const text = visible(await ui.drawn())
   expect(text).toContain('$6.12 · 22m')
   expect(text).not.toContain('drivers')
-  expect(text.replace(/\n/g, '')).toMatch(/⚑ 2 +Cancel payment API › S2/) // the section is one row of segments, each its own Text
+  expect(text).toContain('⚑ Needs you 2')
+  expect((await keysOf(ui)).filter(k => k.startsWith('f:'))).toHaveLength(2) // each flag its own Button
   expect(text).not.toMatch(/○Integ|█| ag\b/) // no Phase rail, no mini bar, no agents on mobile
   expect(await ui.find({ key: 'keys' })).toBeUndefined()
   await ui.press({ key: 'down' })
@@ -6582,4 +6583,57 @@ for (const cols of [190, 110]) {
       }
     })
   }
+}
+
+// F1-US-1: one Button per flag
+const GATE_CARD = { key: 'E-3f9a2c11', title: 'gate needs a person', question: '', who: 'judge', since: ago(3), stage: 'gate' }
+const FLAG_TASKS = () => P_TASKS({ you: { count: 2, items: ['refund idempotency key', 'gate needs a person'], cards: [P_ASK, GATE_CARD] } })
+const FLAG_ASK = 'f:tA:ask:E-3f9a2c11/S2'
+const FLAG_EPIC = 'f:tA:card:E-3f9a2c11'
+const FLAG_STORY = 'f:tA:stall:S3'
+const secondFlag = async ($: Engine, on: On, surface: Surface) => {
+  const { seen } = await seeded($, on, PAGES_FIXTURE({ tasks: FLAG_TASKS() }), surface, undefined, { epic: 'tA' })
+  const ui = await atCols($, surface, 190)
+  for (const selected of [FLAG_ASK, 'e:tA']) {
+    seen.store.set('page', HOME_PAGE)
+    seen.store.set('pageSel', { 'HOME:::': selected })
+    await ui.redraw()
+    await ui.press({ key: FLAG_EPIC })
+    expect([selected, seen.store.get('page')]).toEqual([selected, FLOOR_PAGE])
+  }
+}
+test('F1 mobile: a press on the second visible flag opens its own page, not the first\'s', async ($, on) => {
+  await secondFlag($, on, 'mobile')
+})
+for (const surface of POINTER_SURFACES) {
+  test(`F1 ${surface}: a press on the second visible flag opens its own page, not the first's`, async ($, on) => {
+    await secondFlag($, on, surface)
+  })
+}
+
+for (const surface of SURFACES) {
+  test(`F1-AC-2 ${surface}: each flag is its own Button and one press opens what d opens: ANSWER, FLOOR, STORY`, async ($, on) => {
+    const { seen } = await seeded($, on, PAGES_FIXTURE({ tasks: FLAG_TASKS() }), surface, undefined, { epic: 'tA' })
+    const ui = await atCols($, surface, 190)
+    expect((await keysOf(ui)).filter(k => k.startsWith('f:'))).toEqual([FLAG_ASK, FLAG_EPIC, FLAG_STORY])
+    expect(await pressTo(seen, ui, FLAG_EPIC, HOME_PAGE)).toEqual(FLOOR_PAGE)
+    expect(await pressTo(seen, ui, FLAG_STORY, HOME_PAGE)).toEqual({ name: 'STORY', epic: 'tA', story: 'S3', phase: null })
+    expect(await pressTo(seen, ui, FLAG_ASK, HOME_PAGE)).toEqual(ANSWER_PAGE)
+  })
+}
+
+for (const cols of [190, 110]) {
+  test(`F1-AC-5 mobile at ${cols}: each flag is one line, the selected one marked, a long title cut with …`, async ($, on) => {
+    const tasks = P_TASKS({ title: `Cancel payment API ${'and every later follow-up '.repeat(12)}`, you: { count: 2, items: [], cards: [P_ASK, GATE_CARD] } })
+    await seeded($, on, P_FIXTURE({ tasks }), 'mobile', undefined, { epic: 'tA', pageSel: { 'HOME:::': FLAG_EPIC } }, true)
+    const ui = await atCols($, 'mobile', cols)
+    const flags = (await ui.findAll({ type: 'Button' })).filter(b => String(b.props.key).startsWith('f:')).map(b => String(b.props.label))
+    expect(flags.length).toBe(3)
+    for (const l of flags) {
+      expect(l).not.toContain('\n')
+      expect(width(l)).toBeLessThanOrEqual(cols - 8)
+      expect(l).toContain('…')
+    }
+    expect(flags.map(l => l.startsWith('▸'))).toEqual([false, true, false])
+  })
 }
