@@ -130,6 +130,32 @@ toasts).
    - Why: 2026-12-24, E-dc0e8ac7 plan-integrate rejected: both cards disowned the README/KOR pane section, both cards reran.
    - Acceptance: the areas stage lists cross-area outputs with one owning area; areas-critique refuses an unowned one; test on a fixture.
 
+231. **teams human_gates never auto-pass on an unwatched run: park, then time out to a decision state**
+   - Why: 2026-12-24 review of a weakness table (user: "확인하고 backlog화"): `teams/mcp/graph-humangate.mjs:40-54` returns "human_gates named this stage but the run is not interactive - auto-passed". A gate the person asked for is skipped exactly when nobody watches.
+   - Acceptance: a `human_gates` node on a non-interactive run goes to `waiting_human`; `ask_timeout` (or a new default) ends it as `needs_decision` (card 233), never as pass; tests for both; README/KOR note.
+
+232. **teams hooks fail closed where they guard scope, and say when the write record broke**
+   - Why: 2026-12-24: `teams/hooks/own-writes.mjs:62-67` `catch { /* fail open */ } exit(0)` — the own-writes record stops silently; `teams/hooks/dispatch-gate.mjs:19-20` "Fails open on every error … worse than no hook" (deliberate). So scope limits and who-wrote-what turn off without a trace.
+   - Acceptance: a scope gate that cannot read its own state denies with a reason (a missing config still means no gate); own-writes on error writes a `record_failed` mark that makes `scope_verdict` report `own_record:false`; one deliberately broken-input test per hook. Keep the person's escape (remove the config) working.
+
+233. **teams: a stop on block or budget ends as `needs_decision`, not a silent partial**
+   - Why: 2026-12-24: 17 of 25 L runs since 0.60.0 ended `partial` (run archive); E-dc0e8ac7 ended partial with nothing shipped. The person learns only by reading the report.
+   - Acceptance: a budget/timebox stop or an exhausted fix loop ends in `needs_decision` with options (more budget / cut scope / stop) as a `tm_inbox` card; choosing one resumes or closes; the push hold treats it as released only once chosen or cleaned; tests. With card 228.
+
+234. **teams worktrees carry the project's gate config even when it is not committed**
+   - Why: 2026-12-24: `dispatch-gate.mjs:199-210` reads only `<cwd>/.claude/teams-dispatch.json`, no file = no gate; worktrees are made from HEAD, so an uncommitted config is absent there and a session in that tree is ungated. Nothing in `teams/mcp/` copies it (grep). Same root as card 227 (files a worktree needs but does not have).
+   - Acceptance: the daemon copies the main checkout's `teams-dispatch.json` into each worktree it makes (git-ignored), or the gate reads the main checkout's via `git rev-parse --git-common-dir`; a test with an uncommitted config.
+
+235. **teams: move checkable rules from skill text into the engine; prompts keep only the job**
+   - Why: 2026-12-24: v0.13.0 moved the loop into code, but `teams/skills/orchestrate` (623 lines with references) and stage contracts in prompts still carry rules a model is trusted to follow.
+   - Acceptance: a list of every must/never line in teams skills and prompts with its enforcer (engine, hook, prose only), like `.claude/rules/enforcement.md`; each checkable one moved to code with a test, or marked prose-only with a reason.
+
+236. **teams vendor contract: one adapter interface instead of stderr regexes**
+   - Why: 2026-12-24: `teams/adapters/codex-exec-adapter.mjs` classifies failures by regexes over stderr (8 sites); run archive shows `adapter exit 1` x14 in 9 runs with no cause on the failure row.
+   - Acceptance: a written contract (spawn, events, exit → failure kind, usage-limit signal) both claude and codex adapters implement; an unmatched failure is recorded `unknown` with its stderr tail; contract tests per adapter.
+
+Hold (not a card yet): teams task state in SQLite with one writer. `teams/mcp/store.mjs` `mutateTask` already locks → reads fresh → writes tmp + rename, and the archive shows no corrupted task file; reopen when one does. Until then a real multi-process test of `mutateTask` and `foldChild` is the cheaper check.
+
 224. **teams:install warns when `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1` turns named Agent calls into teammates**
    - Why: 2026-12-24, agent-teams docs: with the variable on, an Agent call with a `name` launches as a teammate (lead's permission mode, prompts in the lead). Unverified whether teams/harness/agents skills name their Agent calls.
    - Acceptance: grep of named Agent calls reported; `teams:install` detects the setting and says what changes; test in `test-install.mjs`.
