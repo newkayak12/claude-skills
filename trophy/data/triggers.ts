@@ -913,16 +913,6 @@ export const triggers = [
     ]
   },
   {
-    "skill": "teams:board",
-    "plugin": "teams",
-    "phrases": [
-      "show me the board",
-      "what epics are running",
-      "보드 보여줘",
-      "티켓 현황"
-    ]
-  },
-  {
     "skill": "teams:develop",
     "plugin": "teams",
     "phrases": []
@@ -933,29 +923,9 @@ export const triggers = [
     "phrases": []
   },
   {
-    "skill": "teams:inbox",
-    "plugin": "teams",
-    "phrases": [
-      "show my inbox",
-      "what's waiting on me",
-      "나 기다리는 카드 있어?",
-      "내 할 일 뭐 있어"
-    ]
-  },
-  {
     "skill": "teams:install",
     "plugin": "teams",
     "phrases": []
-  },
-  {
-    "skill": "teams:log",
-    "plugin": "teams",
-    "phrases": [
-      "p2 지금 뭐 하고 있어",
-      "tail the log for e-xxx/p2",
-      "what is this story doing",
-      "로그 보여줘"
-    ]
   },
   {
     "skill": "teams:orchestrate",
@@ -998,6 +968,28 @@ export const triggers = [
     ]
   },
   {
+    "skill": "teams:status",
+    "plugin": "teams",
+    "phrases": [
+      "last verdict on this story",
+      "p2 상태가 뭐야",
+      "p2 지금 뭐 하고 있어",
+      "show me the board",
+      "show me ticket e-xxx/p2",
+      "show my inbox",
+      "tail the log for e-xxx/p2",
+      "what epics are running",
+      "what is this story doing",
+      "what's waiting on me",
+      "나 기다리는 카드 있어?",
+      "내 할 일 뭐 있어",
+      "로그 보여줘",
+      "보드 보여줘",
+      "이 티켓 상세",
+      "티켓 현황"
+    ]
+  },
+  {
     "skill": "teams:submit",
     "plugin": "teams",
     "phrases": [
@@ -1015,16 +1007,6 @@ export const triggers = [
       "take e-xxx/p2",
       "나한테 배정해줘",
       "이 카드 내가 할게"
-    ]
-  },
-  {
-    "skill": "teams:ticket",
-    "plugin": "teams",
-    "phrases": [
-      "last verdict on this story",
-      "p2 상태가 뭐야",
-      "show me ticket e-xxx/p2",
-      "이 티켓 상세"
     ]
   },
   {

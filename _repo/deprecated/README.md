@@ -28,5 +28,9 @@ Restore: run the command, then move the files where they belong (a plugin to the
 | `write/skills/sbi-writer` | merged into `write:plans` (feedback purpose) | `c2c26bd9` | `git checkout c2c26bd9 -- _repo/deprecated/write/skills/sbi-writer` |
 | `artifacts/think-devils-advocate-workspace` | generated benchmark output of devils-advocate iteration 1 | `c2c26bd9` | `git checkout c2c26bd9 -- _repo/deprecated/artifacts` |
 | `docs/diagrams` | teams architecture and first-run diagrams nothing cites | `c2c26bd9` | `git checkout c2c26bd9 -- _repo/deprecated/docs` |
+| `teams/skills/board` | merged into `teams:status` | `9ae9bbf3` | `git checkout 9ae9bbf3 -- teams/skills/board` |
+| `teams/skills/ticket` | merged into `teams:status` | `9ae9bbf3` | `git checkout 9ae9bbf3 -- teams/skills/ticket` |
+| `teams/skills/log` | merged into `teams:status` | `9ae9bbf3` | `git checkout 9ae9bbf3 -- teams/skills/log` |
+| `teams/skills/inbox` | merged into `teams:status` | `9ae9bbf3` | `git checkout 9ae9bbf3 -- teams/skills/inbox` |
 
 No live plugin references `self:`, `leadership:`, `harness-beta:`, `pm:` or `assist:`. A skill that wants one of these capabilities carries it directly.

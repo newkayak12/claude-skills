@@ -157,8 +157,8 @@ node teams/scripts/view.mjs --once [--tasks-dir <dir>] [--task <id>] [--view pip
 `--view`로 어느 것을 고를지 정합니다(기본 `pipeline`) — `tickets`/`resources`는 태스크 하나로
 좁혀지지 않으면 같은 태스크 인덱스로 대신합니다.
 
-세션 안에서 티켓 하나를 따라가려면 `tm_log({key, tail?, since?})`(얇은 스킬 `teams:log`,
-`/teams:log E-xxxxxxxx/P2`)가 그 키가 이미 가리키는 로그의 꼬리를 읽기 쉬운 줄로 돌려줍니다:
+세션 안에서 티켓 하나를 따라가려면 `tm_log({key, tail?, since?})`(얇은 스킬 `teams:status`,
+`/teams:status E-xxxxxxxx/P2`)가 그 키가 이미 가리키는 로그의 꼬리를 읽기 쉬운 줄로 돌려줍니다:
 STORY 키는 최신 dispatch의 드라이버 스트림(`child.driver.log`, 스트림 이벤트 하나당 한 줄 —
 assistant 텍스트, `-> 도구 대상`, `<- 결과`, turns/cost가 붙은 마지막 `result`)을, EPIC 키는
 태스크 ledger(`HH:MM:SS event k=v`)를 읽습니다. 파일 끝에서부터 마지막 `tail`줄(기본 50,

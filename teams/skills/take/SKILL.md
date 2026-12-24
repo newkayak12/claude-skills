@@ -13,10 +13,8 @@ compatibility:
   required:
     - teams
 related:
-  - inbox
+  - status
   - submit
-  - board
-  - ticket
 ---
 
 # take — tm_assign, rendered as a claim
@@ -36,16 +34,16 @@ Template below; it makes no decisions about what work exists.
 3. Render `assigned` from the reply. Called by a person, the pin always parks the node in
    waiting_human regardless of the run's `interactive` setting — the user is present by
    definition.
-4. If a listed subgoal is already `waiting_human` (check `inbox` for its `briefing_path`), name
+4. If a listed subgoal is already `waiting_human` (check `status` for its `briefing_path`), name
    that path so the human can open it — don't invent one for a STORY pin that hasn't dispatched
    yet; there is nothing to open.
 5. To hand a card back, call this again with `to: "auto"` — a card already parked goes back to
    pending and dispatches normally on the next tick.
-6. An `ask` card (a decision, `inbox`'s `questions[]`) or a `human_gate` card (an accept/reject,
-   `inbox`'s `human_gate: true`) is never taken with this skill — neither is an author stage
+6. An `ask` card (a decision, `status`'s `questions[]`) or a `human_gate` card (an accept/reject,
+   `status`'s `human_gate: true`) is never taken with this skill — neither is an author stage
    `tm_assign` can pin. An `ask` card is already addressed to the owner its questions named (or
    to nobody, if none was given); a `human_gate` card is addressed to whoever is watching. Both
-   go straight to `submit` once you see them in `inbox`.
+   go straight to `submit` once you see them in `status`.
 
 ## Output Template
 
@@ -57,7 +55,7 @@ key: E-a1b2c3d4/P2       kind: STORY       to: human       who: shkim
 | U1         | implement:U1:1 | waiting_human | author     |
 | U2         | implement:U2:1 | pending       | author     |
 
-briefing: <briefing_path, from `inbox`, if a listed subgoal is already parked>
+briefing: <briefing_path, from `status`, if a listed subgoal is already parked>
 ```
 
 Releasing (`to: "auto"`) prints the same table with `to: auto` and no briefing line.
@@ -66,13 +64,11 @@ Releasing (`to: "auto"`) prints the same table with `to: auto` and no briefing l
 
 | Claude | You |
 |--------|-----|
-| Calls `tm_assign({task_id, key, to: "human", who})` — or `to: "auto"` to release — and renders `assigned` above | Name a STORY or TASK key — your own, or one you saw in `inbox` |
-| Never fabricates a `briefing_path`; only names one read from `inbox` for a subgoal shown as `waiting_human` | Do the work in the briefed worktree, then hand it to `submit` |
+| Calls `tm_assign({task_id, key, to: "human", who})` — or `to: "auto"` to release — and renders `assigned` above | Name a STORY or TASK key — your own, or one you saw in `status` |
+| Never fabricates a `briefing_path`; only names one read from `status` for a subgoal shown as `waiting_human` | Do the work in the briefed worktree, then hand it to `submit` |
 | | Release a card you no longer want with the same skill |
 
 ## Related Skills
 
-- `inbox` — every card waiting on a human, and what was auto-decided instead
+- `status` — every card waiting on a human, and what was auto-decided instead; every EPIC, or one EPIC's STORY kanban; one ticket's full detail, EPIC or STORY
 - `submit` — record your answer once you've done the work
-- `board` — every EPIC, or one EPIC's STORY kanban
-- `ticket` — one ticket's full detail, EPIC or STORY

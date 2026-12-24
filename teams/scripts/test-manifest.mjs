@@ -26,14 +26,14 @@ for (const [label, file] of [['claude', '.claude-plugin/plugin.json'], ['codex',
   });
 }
 
-test('the 12 skills that call the engine require teams', () => {
+test('the 9 skills that call the engine require teams', () => {
   const required = [];
   for (const d of readdirSync(join(TEAMS, 'skills'))) {
     const text = readFileSync(join(TEAMS, 'skills', d, 'SKILL.md'), 'utf8');
     const m = text.match(/^compatibility:\n {2}required:\n((?: {4}- .+\n)+)/m);
     if (m && m[1].split('\n').some((l) => l.trim() === '- teams')) required.push(d);
   }
-  assert.equal(required.length, 12, `skills requiring teams: ${required.join(', ')}`);
+  assert.equal(required.length, 9, `skills requiring teams: ${required.join(', ')}`);
 });
 
 test('the marketplace entry of teams names no old server', () => {

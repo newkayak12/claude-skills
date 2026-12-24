@@ -13,10 +13,8 @@ compatibility:
   required:
     - teams
 related:
-  - inbox
+  - status
   - take
-  - board
-  - ticket
 ---
 
 # submit — tm_submit({key}), rendered as a verdict
@@ -27,17 +25,17 @@ payload as given and prints the Output Template below; it never authors or softe
 
 ## Process
 
-1. Do the work first, in the worktree named on the card (`inbox`/`take` gave you its
-   `briefing_path` and, for a STORY, the worktree path is on `ticket`). Submitting before the
+1. Do the work first, in the worktree named on the card (`status`/`take` gave you its
+   `briefing_path` and, for a STORY, the worktree path is on `status`). Submitting before the
    work exists on disk is exactly what the cross-check below catches.
 2. Take the key (`E-xxxxxxxx/Pn/subgoalId`, or `E-xxxxxxxx/Pn/<node_id>`/`E-xxxxxxxx/TASK/<node_id>`
-   for a run/task-level card — `inbox` explains the difference) from `inbox` or `take` — a STORY
+   for a run/task-level card — `status` explains the difference) from `status` or `take` — a STORY
    key has no single card to submit.
-3. Build `payload` by kind (`inbox` names which one a card is):
+3. Build `payload` by kind (`status` names which one a card is):
    - An authoring stage (implement/draft/cases): the same shape a driver returns — at minimum
      `stage_ok`, plus `changed_files`.
    - A decision card (`stage: "ask"`): `decisions: [{question, chose, because?}]`, one per
-     question `inbox` listed — nothing else is accepted for that kind.
+     question `status` listed — nothing else is accepted for that kind.
    - A `human_gate: true` card: `{accept: true|false, reason?, gaps?}` — the node's own verdict
      (see [references/verdicts.md](references/verdicts.md)).
 4. Call `tm_submit({task_id, key, payload})` and render the reply's `result`.
@@ -74,7 +72,5 @@ Decision and `human_gate` cards print a bare verdict line: [references/verdicts.
 
 ## Related Skills
 
-- `inbox` — find the TASK key and its briefing before you start
+- `status` — find the TASK key and its briefing before you start; every EPIC, or one EPIC's STORY kanban; one ticket's full detail, EPIC or STORY
 - `take` — claim a card before doing its work
-- `board` — every EPIC, or one EPIC's STORY kanban
-- `ticket` — one ticket's full detail, EPIC or STORY

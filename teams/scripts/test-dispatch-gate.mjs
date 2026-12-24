@@ -128,8 +128,8 @@ test('Skill: a node or subagent calling an entry skill is denied; others and mai
     assert.equal(call(dir, 'teams:orchestrate', { agent_id: 'a' }), 2);
     assert.equal(call(bare, 'teams:orchestrate', { agent_id: 'a' }), 0);
     assert.equal(call(dir, 'teams:orchestrate'), 0);
-    assert.equal(call(bare, 'teams:board', {}, { HARNESS_NODE: '1' }), 0);
-    assert.equal(call(dir, 'teams:board', { agent_id: 'a' }), 0);
+    assert.equal(call(bare, 'teams:status', {}, { HARNESS_NODE: '1' }), 0);
+    assert.equal(call(dir, 'teams:status', { agent_id: 'a' }), 0);
   } finally { rmSync(dir, { recursive: true, force: true }); rmSync(bare, { recursive: true, force: true }); }
 });
 

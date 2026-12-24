@@ -1,6 +1,6 @@
 // teams/mcp/tasklog.mjs - tm_log: follow one ticket's own log, as readable lines.
 //
-// Design §8 (`tm_log({key, tail?})`, `/teams:log E-xxx/P2`) and the v0.13.0 plan's Task 6: a
+// Design §8 (`tm_log({key, tail?})`, `/teams:status E-xxx/P2`) and the v0.13.0 plan's Task 6: a
 // read-only tail of the log a key already points at - no new storage. Which log:
 //
 //   E-xxxxxxxx/Pn  the latest dispatch's child.driver.log - the STORY's TeamLeader driver stream

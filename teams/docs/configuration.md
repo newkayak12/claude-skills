@@ -158,7 +158,7 @@ by default); `tickets`/`resources` fall back to the same task index when no sing
 resolved.
 
 To follow one ticket from a session instead, `tm_log({key, tail?, since?})` (and the thin
-`teams:log` skill, `/teams:log E-xxxxxxxx/P2`) tails the log that key already points at, as
+`teams:status` skill, `/teams:status E-xxxxxxxx/P2`) tails the log that key already points at, as
 readable lines: a STORY key reads its latest dispatch's driver stream (`child.driver.log`, one
 line per stream event — assistant text, `-> Tool what`, `<- result`, the final `result` with
 turns/cost), an EPIC key reads the task ledger (`HH:MM:SS event k=v`). Only the last `tail`

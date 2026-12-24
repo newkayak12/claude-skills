@@ -15,7 +15,7 @@ compatibility:
 related:
   - harness
   - install
-  - inbox
+  - status
   - take
   - submit
 ---
@@ -148,7 +148,7 @@ Everything past the entry lives in `references/`:
 | running with no `team.json`: defaults, what is lost | `references/no-install.md` |
 | the optional brainstorm before `tm_open` | `references/brainstorm.md` |
 | following a task the daemon is driving: worktrees, folds, `tm_retry`, integrate | `tm_status`/`tm_board`/`tm_ticket`/`tm_events` — read-only, safe from any session |
-| a card waiting on a person — pinned work (`assignee: "human"`, `tm_assign`), on an `interactive` run a decision (`ask`) or an accept/reject a `human_gates` stage is waiting on | `inbox`/`take`/`submit` — thin skills over `tm_inbox` (read-only, safe from any session), `tm_assign` (pin/release) and `tm_submit({task_id, key, payload})` (answer one). Both writes touch only the one card named — never a node the daemon or a package driver is itself working — so all three are safe to call alongside a running daemon too. |
+| a card waiting on a person — pinned work (`assignee: "human"`, `tm_assign`), on an `interactive` run a decision (`ask`) or an accept/reject a `human_gates` stage is waiting on | `status`/`take`/`submit` — thin skills over `tm_inbox` (read-only, safe from any session), `tm_assign` (pin/release) and `tm_submit({task_id, key, payload})` (answer one). Both writes touch only the one card named — never a node the daemon or a package driver is itself working — so all three are safe to call alongside a running daemon too. |
 | a live look at the same task instead of tool replies | `/teams-status` (with the mod); `node teams/scripts/view.mjs --once --task <task_id>` (Codex, headless, older Claude Code) — read-only text tree |
 | legacy `ordered` mode, per-stage `policy`, `native_models`, provenance | `references/routing.md` |
 | working directory, snapshot identity, briefing scope | `references/handoffs.md` |
@@ -170,6 +170,6 @@ call `team_next` for the alternate route.
 - `document` — the same loop with the flow pinned to written artifacts
 - `harness` — the six-stage contract this flow implements
 - `install` — connect or verify the teams MCP before running this flow
-- `inbox` — what's waiting on a human, across every run this session can see
+- `status` — what's waiting on a human, across every run this session can see
 - `take` — claim a card for yourself
 - `submit` — record your answer once you've done a card's work

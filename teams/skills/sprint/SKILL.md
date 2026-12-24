@@ -16,8 +16,7 @@ compatibility:
     - teams
 related:
   - orchestrate
-  - board
-  - inbox
+  - status
   - plan
 ---
 
@@ -48,7 +47,7 @@ exists as its own tool or field — nothing here is new mechanism, only the orde
 3. **Daily → `tm_board`/`/teams-status`.** Call `tm_board({task_id})` for the STORY kanban, or point
    the human at `/teams-status` (with the mod) or `node teams/scripts/view.mjs --once --task <task_id>`
    (Codex, headless, older Claude Code) — this skill makes
-   no decisions here, it only points at the existing read-only tools (see `board`). If
+   no decisions here, it only points at the existing read-only tools (see `status`). If
    `tm_status`'s `budget` shows `warn: true` or `over: true`, say so plainly
    ([references/close.md](references/close.md)).
 4. **Review → the report.** Once `tm_status` reads `complete` (or `blocked` with nothing left to
@@ -91,7 +90,6 @@ Worktrees: removed N · kept N (table)
 ## Related Skills
 
 - `orchestrate` — the general single-request path this skill specializes
-- `board` — the daily kanban/status call this skill's step 3 reuses verbatim
-- `inbox` — a Sprint run with `interactive: true` parks decisions here
+- `status` — the daily kanban/status call this skill's step 3 reuses verbatim; a Sprint run with `interactive: true` parks decisions here
 - `plan` — for a backlog that needs planning/PRD work before shape can split it
 - `agents:worktree-cleanup` — step 7: clears the Sprint's leftover worktrees before the next `tm_open`
