@@ -141,7 +141,7 @@ const en = {
   f2ReportResult: 'Result', f2ReportVerdict: 'Judge', f2ReportFiles: 'Files changed', f2ReportDecisions: 'Decisions', f2ReportLeft: 'Left over',
   f2AnswerTitle: 'Answer the question', f2AnswerPrompt: 'Answer', f2AnswerContext: 'Context', f2AnswerSend: '⏎ send', f2AnswerCancel: 'empty ⏎ cancel',
   f2AnswerDesktopOnly: 'answer on a desktop', f2AnswerAccepted: 'Answer sent', f2AnswerRefused: 'Not accepted: {reason}', f2AnswerFailed: 'Could not run the answer tool: {reason}',
-  f2BtnUp: '▲', f2BtnDown: '▼', f2BtnOpen: 'open', f2BtnBack: 'back', f2BtnFlag: '⚑', f2BtnClose: 'close',
+  f2BtnUp: '▲', f2BtnDown: '▼', f2BtnOpen: 'open', f2BtnBack: 'back', f2BtnFlag: '⚑', f2BtnNext: 'next ⚑', f2BtnClose: 'close',
   f2FlagTitle: 'Needs you {n}', f2FlagAge: '{m} waiting', f2FlagDriverSilent: 'no output for {m} (driver stopped?)', wordHeld: 'held',
   f2FootHome: 'w s move/click · d ⏎ open (EPIC → Floor · STORY → detail) · n next ⚑ · q close', f2FootFloor: 'w s move/click · d ⏎ Phase detail · a back (Esc) · n next ⚑ · q close',
   f2FootFloorS: 'w s move/click · d ⏎ step detail · a back (Esc) · n next ⚑ · q close',
@@ -233,7 +233,7 @@ export const STRINGS: Record<'en' | 'ko', Record<keyof typeof en, string>> = {
     f2ReportResult: '결과', f2ReportVerdict: '판정', f2ReportFiles: '바뀐 파일', f2ReportDecisions: '결정', f2ReportLeft: '남은 일',
     f2AnswerTitle: '질문에 답하기', f2AnswerPrompt: '답', f2AnswerContext: '맥락', f2AnswerSend: '⏎ 보내기', f2AnswerCancel: '빈 ⏎ 취소',
     f2AnswerDesktopOnly: '데스크톱에서 답해 주세요', f2AnswerAccepted: '답을 보냈습니다', f2AnswerRefused: '받지 못했습니다: {reason}', f2AnswerFailed: '답변 도구를 실행하지 못했습니다: {reason}',
-    f2BtnUp: '▲', f2BtnDown: '▼', f2BtnOpen: '열기', f2BtnBack: '뒤로', f2BtnFlag: '⚑', f2BtnClose: '닫기',
+    f2BtnUp: '▲', f2BtnDown: '▼', f2BtnOpen: '열기', f2BtnBack: '뒤로', f2BtnFlag: '⚑', f2BtnNext: '다음 ⚑', f2BtnClose: '닫기',
     f2FlagTitle: '내 차례 {n}', f2FlagAge: '{m} 대기', f2FlagDriverSilent: '응답 없음 {m} (드라이버 멈춤?)', wordHeld: '보류',
     f2FootHome: 'w s 이동·클릭 · d ⏎ 열기 (EPIC → FLOOR · STORY → 상세) · n 다음 ⚑ · q 닫기', f2FootFloor: 'w s 이동·클릭 · d ⏎ Phase 상세 · a 뒤로 (Esc) · n 다음 ⚑ · q 닫기',
     f2FootFloorS: 'w s 이동·클릭 · d ⏎ 단계 상세 · a 뒤로 (Esc) · n 다음 ⚑ · q 닫기',
@@ -339,11 +339,22 @@ async function loadAnswer($: EngineInterface, task: string, story: string): Prom
 }
 
 const openArgs = () => (answering ? OPEN_ANSWER : OPEN)
+// Entering or leaving ANSWER takes the Input the person is on out of the tree, and the host then hands the keys back to the
+// prompt. Asked while the pane still holds them, the ring waits for the next drawing's Input. Not holding them (or a surface
+// with no Input) is a deny: nothing is taken from the prompt. Not awaited: the next drawing may need this hook to return.
+function keepKeys($: EngineInterface, key: 'answer' | 'keys'): void {
+  try {
+    void $.ui.focus({ requestId: PANE, key }).catch(() => {})
+  } catch {
+    // a host without ui.focus keeps today's behaviour
+  }
+}
 // Answering opens the pane again without closeOnEscape (each open sets it anew); leaving puts it back. A host that refuses the
 // re-open leaves the pane as it was: fail open.
 async function setAnswering($: EngineInterface, on: boolean): Promise<void> {
   if (on === answering) return
   answering = on
+  keepKeys($, on ? 'answer' : 'keys')
   try {
     if ((await $.ui.panes()).some(p => p.id === PANE)) await $.ui.open(openArgs())
   } catch {
@@ -361,9 +372,11 @@ async function settleAnswer($: EngineInterface, pg: Page): Promise<void> {
   }
   await setAnswering($, false)
 }
+// typed text or earlier answers: what leaving ANSWER throws away. Read it before settling: settleAnswer clears both.
+const hasDraft = async ($: EngineInterface): Promise<boolean> => (await read($, typed)) !== '' || (draft?.chosen.length ?? 0) > 0
 // Esc, or the person's close while answering: the draft is cancelled and the pane returns to the page ANSWER was opened from
 async function leaveAnswer($: EngineInterface, { dropped = true }: { dropped?: boolean } = {}): Promise<void> {
-  const r = pageEsc(await readNav($), dropped && ((await read($, typed)) !== '' || (draft?.chosen.length ?? 0) > 0))
+  const r = pageEsc(await readNav($), dropped && (await hasDraft($)))
   await writeNav($, r.nav)
   await settleAnswer($, r.nav.page)
   if (r.hint === 'draftDropped') await update($, draftHint, () => true)
@@ -1032,7 +1045,12 @@ export const register: Register = on => {
       if (hinted) await update($, flagHint, () => false)
       if (await read($, draftHint)) await update($, draftHint, () => false)
       if (key.kind === 'lang') return toggleLang($)
-      await settle(pageStep(nav, key, ctx), nav)
+      // on ANSWER back and next flag come from Buttons only (its letters are text): both say when they drop a draft
+      if (pg.name === 'ANSWER' && key.kind === 'back') return leaveAnswer($)
+      const dropped = pg.name === 'ANSWER' && key.kind === 'nextFlag' && await hasDraft($)
+      const r = pageStep(nav, key, ctx)
+      await settle(r, nav)
+      if (dropped && r.nav.page.name !== 'ANSWER') await update($, draftHint, () => true)
     }
     // a click on a row: it is selected, then opened as `d` opens it
     const press = async (row: PageRow): Promise<void> => {
@@ -1192,7 +1210,8 @@ export const register: Register = on => {
       }
       const rowsLeft = e.props.scroll?.bodyRows ?? Infinity
       // a narrow pane has no room for the Phase labels: the card alone then
-      if (rowsLeft < 5 + cardRows + 2 + 2 + 3 || inner - 4 < RASTER_MIN || Math.max(8, inner - 4) < timelineRasterMin(model)) return null
+      // (6: the pane's own rows, the row of back / next flag / close among them)
+      if (rowsLeft < 6 + cardRows + 2 + 2 + 3|| inner - 4 < RASTER_MIN || Math.max(8, inner - 4) < timelineRasterMin(model)) return null
       // indented by the card's border and padding, as wide as the card's content: first cell on its first text column, last on its right edge
       return <Box marginLeft={2}><Raster {...timelineRaster(model, Math.max(8, inner - 4))} /></Box>
     }
@@ -1364,33 +1383,46 @@ export const register: Register = on => {
       )
     }
 
-    // The footer: the page's key line in the Input's placeholder (with the unfold or fold hint of the selected EPIC row), then
-    // `l EN`; on mobile no Input, the same actions as Buttons that act on the selected row, then `EN`.
+    // The footer: a row of back / next flag / close Buttons (the same `act` the keys use), then the page's key line in the
+    // Input's placeholder (with the unfold or fold hint of the selected EPIC row) and `l EN`; on mobile no Input, the same
+    // actions as Buttons that act on the selected row, then `EN`.
     const selEpic = ref !== null && (ref.type === 'epic' || ref.type === 'story') ? listed.find(t => t.task_id === ref.epic) : undefined
     const foldHint = pg.name !== 'HOME' || selEpic === undefined || !isEnded(selEpic) ? ''
       : nav.unfolded[selEpic.task_id] === true ? s('f2FoldRefold') : ref?.type === 'epic' ? s('f2FoldUnfold') : ''
     const foot = pg.name === 'HOME' ? 'f2FootHome' : pg.name === 'FLOOR' ? (entry?.steps !== undefined ? 'f2FootFloorS' : 'f2FootFloor') : pg.name === 'STORY' ? 'f2FootStory' : pg.name === 'PHASE' ? 'f2FootPhase' : pg.name === 'ENTRY' ? 'f2FootEntry' : pg.name === 'ANSWER' ? 'f2FootAnswer' : 'f2FootScroll'
     const footText = [s(foot), foldHint].filter(Boolean).join(' · ')
     const footHint = footerPlan({ steps: 0, open: '', close: '', hint: footText, marker }, inner, pg.name === 'ANSWER' ? 0 : KEYS_CHROME).hint
+    const backButton = <Button key="back" plain label={s('f2BtnBack')} onPress={() => act({ kind: 'back' })} />
+    const flagButton = <Button key="flag" plain label={s(compact ? 'f2BtnFlag' : 'f2BtnNext')} onPress={() => act({ kind: 'nextFlag' })} />
+    const closeButton = <Button key="close" role="dismiss" plain label={s('f2BtnClose')} onPress={() => act({ kind: 'close' })} />
     const footer = compact ? (
       <Box columnGap={2} flexWrap="wrap">
         <Button key="up" plain label={s('f2BtnUp')} onPress={() => act({ kind: 'move', by: -1 })} />
         <Button key="down" plain label={s('f2BtnDown')} onPress={() => act({ kind: 'move', by: 1 })} />
         <Button key="open" plain label={s('f2BtnOpen')} onPress={() => act({ kind: 'open' })} />
-        <Button key="back" plain label={s('f2BtnBack')} onPress={() => act({ kind: 'back' })} />
-        <Button key="flag" plain label={s('f2BtnFlag')} onPress={() => act({ kind: 'nextFlag' })} />
-        <Button key="close" role="dismiss" plain label={s('f2BtnClose')} onPress={() => $.ui.close({ id: PANE })} />
+        {backButton}
+        {flagButton}
+        {closeButton}
         {langButton}
       </Box>
-    ) : pg.name === 'ANSWER' ? (
-      <Box columnGap={2}>
-        <Box flexShrink={1}><Text dimColor wrap="truncate-end">{footHint}</Text></Box>
-        <Box flexShrink={0}>{langButton}</Box>
-      </Box>
     ) : (
-      <Box columnGap={2}>
-        <Box flexShrink={1} height={1} overflow="hidden"><Input key="keys" autoFocus value={buffer} placeholder={footHint} submitLabel="" onInput={keep(onKey)} onSubmit={onSubmit} /></Box>
-        <Box flexShrink={0}>{langButton}</Box>
+      <Box flexDirection="column">
+        <Box columnGap={2}>
+          {backButton}
+          {flagButton}
+          {closeButton}
+        </Box>
+        {pg.name === 'ANSWER' ? (
+          <Box columnGap={2}>
+            <Box flexShrink={1}><Text dimColor wrap="truncate-end">{footHint}</Text></Box>
+            <Box flexShrink={0}>{langButton}</Box>
+          </Box>
+        ) : (
+          <Box columnGap={2}>
+            <Box flexShrink={1} height={1} overflow="hidden"><Input key="keys" autoFocus value={buffer} placeholder={footHint} submitLabel="" onInput={keep(onKey)} onSubmit={onSubmit} /></Box>
+            <Box flexShrink={0}>{langButton}</Box>
+          </Box>
+        )}
       </Box>
     )
     return (

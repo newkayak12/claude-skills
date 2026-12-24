@@ -446,13 +446,14 @@ async function seeded($: Engine, on: On, data: Data, surface: (typeof SURFACES)[
   const clock = mock.clock(on, { now: 1000 })
   startWorld(on, language)
   const seen = uiWorld(on, { watch: ['abc'], ...init }, [surface], data)
-  on('ui.panes', () => ({ value: [{ id: 'teams-status', title: 'Teams', isPlaced: true }] }) as never)
+  const panes = { isOpen: true } // a test sets false for a host that lists no pane after a close
+  on('ui.panes', () => ({ value: panes.isOpen ? [{ id: 'teams-status', title: 'Teams', isPlaced: true }] : [] }) as never)
   // the engine's own band, beneath the teams row; the demo frames get an empty one so no stub text is drawn
   if (bare) on('ui.render', (_$, e) => (e.component === 'AbovePrompt' ? { type: 'Box', children: [] } : undefined) as never)
   else engineBand(on)
   await start($)
   await clock.advance(3000)
-  return { seen, tick: () => clock.advance(3000), clock }
+  return { seen, panes, tick: () => clock.advance(3000), clock }
 }
 const seededClock = ($: Engine, on: On, data: Data, surface: (typeof SURFACES)[number]) => seeded($, on, data, surface, undefined, { epic: 'tA' })
 
@@ -490,7 +491,7 @@ for (const surface of SURFACES) {
       expect(closed).toEqual(['teams-status'])
       return
     }
-    expect(await ui.find({ key: 'close' })).toBeUndefined()
+    expect((await ui.find({ key: 'close' }))?.props).toMatchObject({ role: 'dismiss', label: 'close' })
     expect((await ui.find({ key: 'keys' }))?.props.autoFocus).toBe(true)
     await ui.input({ key: 'keys', text: 'w', kind: 'change' } as never)
     await ui.redraw()
@@ -663,8 +664,8 @@ test('q closes the pane; /teams-status on an open pane closes it', async ($, on)
   on('ui.close', (_$, e) => { closed.push(e.id); return { value: undefined } })
   await seeded($, on, { status: stat(), task: demo() })
   const ui = await pane($, 'terminal')
-  // the Input carries q (its footer says so); the close Button is the mobile one
-  expect(await ui.find({ key: 'close' })).toBeUndefined()
+  // the Input carries q (its footer says so); the close Button beside it is for the mouse
+  expect(await ui.find({ key: 'close' })).toBeDefined()
   expect(String((await ui.find({ key: 'keys' }))?.props.placeholder ?? '')).toContain('w s move')
   await ui.input({ key: 'keys', text: 'q', kind: 'change' } as never)
   expect(closed).toEqual(['teams-status'])
@@ -692,7 +693,7 @@ test('with the Input focused: q closes; the old digit keys do nothing; /teams-st
   // the six tabs are gone: digits, brackets, j k and g reach nothing
   for (const key of ['0', '1', '2', '3', '4', '5', '[', ']', 'j', 'k', 'g']) {
     await typed(key)
-    expect(await labels(ui)).toEqual(['l EN'])
+    expect(await labels(ui)).toEqual(['back', 'next ⚑', 'close', 'l EN'])
   }
   expect(closed).toEqual([])
   // a slash command being typed holds every key: `/teams-status` ends in `s`, `/x q` ends in q
@@ -1579,7 +1580,7 @@ for (const surface of SURFACES) {
     expect((await ui.findAll({ type: 'Input' })).length).toBe(surface === 'mobile' ? 0 : 1)
     const keys = (await ui.findAll({ type: 'Button' })).map(b => String(b.props.key))
     // the rows are Buttons of their own (keyed by row id); the footer's are the named ones
-    expect(keys.filter(k => FOOTER_KEYS.includes(k))).toEqual(surface === 'mobile' ? ['up', 'down', 'open', 'back', 'flag', 'close', 'lang'] : ['lang'])
+    expect(keys.filter(k => FOOTER_KEYS.includes(k))).toEqual(surface === 'mobile' ? ['up', 'down', 'open', 'back', 'flag', 'close', 'lang'] : ['back', 'flag', 'close', 'lang'])
     expect(keys.some(k => k.startsWith('e:'))).toBe(true)
   })
 }
@@ -3593,8 +3594,8 @@ test('PHASE thread in Korean: verdict, answer (actor human), proposal "size S ·
   const { lines, ui } = await homeLines($, on, 190, PAGES_FIXTURE(), 'terminal', 'korean', { page: PHASE_PLAN })
   sound(lines, 190)
   const text = visible(await ui.drawn())
-  // up to the footer line, without the section box's bottom edge and its side edges (card 182)
-  const thread = lines.slice(at$(lines, '결정 (이 Phase)') + 1, -1).filter(l => !l.startsWith('└')).map(l => l.replace(/^│ | *│$/g, ''))
+  // up to the two footer lines, without the section box's bottom edge and its side edges (card 182)
+  const thread = lines.slice(at$(lines, '결정 (이 Phase)') + 1, -2).filter(l => !l.startsWith('└')).map(l => l.replace(/^│ | *│$/g, ''))
   expect(thread).toHaveLength(6) // five entries and the verdict's one gap line; the STORY's own verdict belongs to Build
   expect(thread[0]).toMatch(/09:58 +claude·opus +제안 +size +규모 S · develop$/)
   expect(thread[1]).toMatch(/10:05 +claude·sonnet +반려 70% +critique +AC 3 missing$/)
@@ -6421,3 +6422,164 @@ test('F1-AC-19 card 125 S F1 demo renders: 84 renders printed, one block per fil
   for (const name of last.keys()) expect(name).toMatch(/^demo-(fallback|graph|noharness)-(home|floor|phase\d(impl|test)?)-(en|ko)-\d+$/)
   for (const [name, lines] of last) console.log(`=== ${name} ===\n${lines.join('\n')}\n=== end ===`)
 })
+
+// ---- F1: the pane by mouse. ui.press fires a Button's action; it is not a pointer click ----
+const POINTER_SURFACES = ['terminal', 'desktop', 'vscode'] as const
+const NAV_KEYS = ['back', 'flag', 'close'] as const
+const MOUSE_PAGES: Record<string, unknown>[] = [
+  HOME_PAGE, FLOOR_PAGE, PHASE_BUILD, { name: 'ENTRY', epic: 'tA', story: null, phase: 2, entry: 'h:0' }, STORY_S2, LOG_S2,
+  { name: 'STORY_REPORT', epic: 'tA', story: 'S2', phase: null }, { name: 'EPIC_REPORT', epic: 'tA', story: null, phase: null }, ANSWER_PAGE,
+]
+const closes = (on: On) => {
+  const closed: string[] = []
+  on('ui.close', (_$, e) => { closed.push(e.id); return { value: undefined } })
+  return closed
+}
+
+for (const surface of POINTER_SURFACES) {
+  for (const language of [undefined, 'korean'] as const) {
+    test(`F1-AC-6 ${surface} ${language ?? 'English'}: all nine pages draw back, next flag and close, each with a word`, async ($, on) => {
+      const { seen } = await seeded($, on, answerData().data, surface, language, { epic: 'tA' })
+      const ui = await atCols($, surface, 190)
+      const t = STRINGS[language === undefined ? 'en' : 'ko']
+      for (const page of MOUSE_PAGES) {
+        seen.store.set('page', page)
+        await ui.redraw()
+        const got: string[] = []
+        for (const key of NAV_KEYS) got.push(String((await ui.find({ key }))?.props.label))
+        expect([page.name, got]).toEqual([page.name, [t.f2BtnBack, t.f2BtnNext, t.f2BtnClose]])
+      }
+      expect(t.f2BtnNext.replace(/[⚑\s]/g, '').length).toBeGreaterThan(0)
+    })
+  }
+
+  test(`F1-AC-8 ${surface}: off HOME and ANSWER a press of back, next flag or close leaves the same page, selection and open state as a, n or q`, async ($, on) => {
+    const closed = closes(on)
+    const { seen } = await seeded($, on, PAGES_FIXTURE(), surface, undefined, { epic: 'tA' })
+    const ui = await atCols($, surface, 190)
+    const after = async (page: unknown, act: () => Promise<unknown>) => {
+      seen.store.set('page', page)
+      seen.store.set('pageSel', {})
+      await ui.redraw()
+      const n = closed.length
+      await act()
+      const out = { page: seen.store.get('page'), sel: seen.store.get('pageSel'), closed: closed.length - n }
+      await ui.redraw()
+      return out
+    }
+    for (const page of MOUSE_PAGES.filter(p => p.name !== 'HOME' && p.name !== 'ANSWER')) {
+      for (const [key, letter] of [['back', 'a'], ['flag', 'n'], ['close', 'q']] as const) {
+        const byKey = await after(page, () => ui.input({ key: 'keys', text: letter, kind: 'change' } as never))
+        const byPress = await after(page, () => ui.press({ key }))
+        expect([page.name, key, byPress]).toEqual([page.name, key, byKey])
+      }
+    }
+  })
+
+  test(`F1-AC-7 ${surface}: on HOME back only folds an unfolded ended EPIC, next flag selects without opening and wraps, close closes`, async ($, on) => {
+    const closed = closes(on)
+    const { seen } = await seeded($, on, P_FIXTURE(), surface, undefined, { epic: 'tA', pageSel: { 'HOME:::': 'e:tA' } })
+    const ui = await atCols($, surface, 190)
+    const sel = () => (seen.store.get('pageSel') as Record<string, string>)['HOME:::']
+    await ui.press({ key: 'back' })
+    await ui.redraw()
+    expect(seen.store.get('page') ?? HOME_PAGE).toEqual(HOME_PAGE)
+    expect(sel()).toBe('e:tA')
+    await ui.press({ key: 'e:tC' }) // the ended EPIC unfolds
+    await ui.redraw()
+    expect(seen.store.get('unfolded')).toEqual({ tC: true })
+    await ui.press({ key: 'back' })
+    await ui.redraw()
+    expect(seen.store.get('unfolded')).toEqual({})
+    const flags = ['f:tA:ask:E-3f9a2c11/S2', 'f:tA:stall:S3']
+    await ui.press({ key: 'f:tA:stall:S3' }) // a flag press opens; come back so the cycle starts from it
+    seen.store.set('page', HOME_PAGE)
+    seen.store.set('pageSel', { 'HOME:::': 'e:tA' })
+    await ui.redraw()
+    for (const want of [...flags, flags[0]!]) {
+      await ui.press({ key: 'flag' })
+      await ui.redraw()
+      expect(sel()).toBe(want)
+      expect(seen.store.get('page') ?? HOME_PAGE).toEqual(HOME_PAGE)
+    }
+    await ui.press({ key: 'close' })
+    expect(closed).toEqual(['teams-status'])
+  })
+
+  test(`F1-AC-7 ${surface}: next flag with no flag shows the hint`, async ($, on) => {
+    await seeded($, on, PAGES_FIXTURE({ tasks: [epicOf('tA', 'E-3a3a3bb5', [])] }), surface, undefined, { epic: 'tA' })
+    const ui = await atCols($, surface, 190)
+    await ui.press({ key: 'flag' })
+    await ui.redraw()
+    expect(visible(await ui.drawn())).toContain(STRINGS.en.f2HintNoFlag)
+  })
+}
+
+// ANSWER left by a Button: with a draft (typed text, or an earlier answer) nothing is sent and the dropped-draft line shows
+const TWO_Q = [{ question: 'How many retries?', options: ['2', '3'] }, { question: 'Which queue?', options: ['a', 'b'] }]
+for (const surface of SURFACES) {
+  for (const draftKind of ['typed text', 'an earlier answer'] as const) {
+    for (const key of NAV_KEYS) {
+      test(`F1-AC-10 ${surface}: ANSWER left by ${key} with ${draftKind} only sends nothing and says the draft was dropped`, async ($, on) => {
+        const closed = closes(on)
+        const { data, sent } = answerData(TWO_Q)
+        const { seen, ui, panes } = await answerSeed($, on, data, surface)
+        // compact carries no Input: typed text there is the state a pane on another surface left
+        if (draftKind === 'typed text') {
+          if (carriesInput(surface)) await typeAnswer(ui, 'half', 'change')
+          else seen.store.set('typed', 'half')
+        } else if (carriesInput(surface)) await typeAnswer(ui, '2')
+        else await ui.press({ key: 'o0' })
+        await ui.redraw()
+        await ui.press({ key })
+        await ui.redraw()
+        expect(sent).toEqual([])
+        if (key === 'close') {
+          expect(closed).toEqual(['teams-status'])
+          expect(seen.store.get('page')).toEqual(ANSWER_PAGE)
+          panes.isOpen = false
+          await $.command.run({ command: 'teams-status' } as never)
+          await ui.redraw()
+        } else {
+          expect(closed).toEqual([])
+          if (key === 'flag') expect(seen.store.get('pageSel')).toMatchObject({ 'HOME:::': 'f:tA:ask:E-3f9a2c11/S2' })
+        }
+        expect(seen.store.get('page')).toEqual(HOME_PAGE)
+        expect(seen.store.get('typed') ?? '').toBe('')
+        expect(visible(await ui.drawn())).toContain(STRINGS.en.f2HintDraftDropped)
+      })
+    }
+  }
+
+  test(`F1-AC-17 ${surface}: ANSWER left by back with no draft calls no answer command and shows no dropped line`, async ($, on) => {
+    const { data, sent } = answerData()
+    const { seen, ui } = await answerSeed($, on, data, surface)
+    await ui.press({ key: 'back' })
+    await ui.redraw()
+    expect(seen.store.get('page')).toEqual(HOME_PAGE)
+    expect(sent).toEqual([])
+    expect(visible(await ui.drawn())).not.toContain(STRINGS.en.f2HintDraftDropped)
+  })
+}
+
+for (const cols of [190, 110]) {
+  for (const language of [undefined, 'korean'] as const) {
+    test(`F1-AC-11 ${language ?? 'English'} at ${cols}: every non-compact page keeps the keys Input (ANSWER its hint) under one uncut row of controls`, async ($, on) => {
+      const { seen } = await seeded($, on, answerData().data, 'terminal', language, { epic: 'tA' }, true)
+      const ui = await atCols($, 'terminal', cols)
+      const t = STRINGS[language === undefined ? 'en' : 'ko']
+      for (const page of MOUSE_PAGES) {
+        seen.store.set('page', page)
+        await ui.redraw()
+        const lines = await linesAt(ui, cols)
+        const row = lines.filter(l => l.includes(t.f2BtnBack) && l.includes(t.f2BtnNext) && l.includes(t.f2BtnClose) && !l.includes('·'))
+        expect([page.name, row.length]).toEqual([page.name, 1])
+        expect(row[0]).not.toContain('…')
+        for (const l of lines) expect(width(l)).toBeLessThanOrEqual(cols - 4)
+        if (page.name === 'ANSWER') expect(lines.join('\n')).toContain(t.f2FootAnswer)
+        else expect(String((await ui.find({ key: 'keys' }))?.props.placeholder)).toContain(' q ')
+        expect(await ui.find({ key: 'lang' })).toBeDefined()
+      }
+    })
+  }
+}
