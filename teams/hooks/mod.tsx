@@ -2,10 +2,10 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { Dash, DecisionsPayload, ReportPayload, StatusInfo, SummaryTask, SummaryTaskEntry, TeamsEvent, TeamsView } from '../types'
-import { HOME, askBandShown, carriesInput, escRoute, fallbackSelection, levelOf, pageEsc, pageKey, pageStep, paneSlash, reconcileEpic, selectedOf, statusAnswer } from './pane'
+import { HOME, askBandShown, carriesInput, escRoute, fallbackSelection, levelOf, pageEsc, pageKey, pageStep, paneSlash, reconcileEpic, scrollsPage, selectedOf, statusAnswer } from './pane'
 import type { Page, PageKey, PageNav, RowRef, StepCtx, StepResult } from './pane'
 import { chartKind, packageSvg, timelineModel, timelineRaster, timelineRasterMin, timelineSvg } from './teams-chart'
-import { HOME_PLANS, PAGE_ROWS, PHASE_KEYS, TINT, askIdOf, epicState, floorSummary, phaseSummary, rowTone, clipLine, clipText, stepKeyAt, clipWords, crumbFit, costText, entryLines, epicElapsed, floorRows, footerPlan, KEYS_CHROME, homeHeader, homeRows, isEnded, logLines, needsOf, pageLines, phaseModel, plain, renderLines, rowIdsOf, since, storyGrid, storyJudged, storyLabel, storyNow, storyReportLines, storyRows, storyThreads, storyTop, width, windowItems, windowOf } from './teams-draw'
+import { HOME_PLANS, PAGE_ROWS, PHASE_KEYS, TINT, askIdOf, epicState, floorSummary, phaseSummary, rowTone, clipLine, clipText, stepKeyAt, clipWords, crumbFit, costText, entryLines, epicElapsed, floorRows, footerPlan, KEYS_CHROME, homeHeader, homeRows, isEnded, logLines, needsOf, pageLines, phaseModel, plain, renderLines, rowIdsOf, since, storyGrid, storyJudged, storyLabel, storyNow, storyReportLines, storyRows, storyThreads, storyTop, width, windowItems, windowMarkdown, windowOf } from './teams-draw'
 import type { DecisionX, Line, PageOpts, PageRow, PhaseEntry, PhaseItem, StoryPayload, StoryReport, Tone } from './teams-draw'
 
 // the person's unread message rows (view-bus.mjs `unread.notice`, listed as status `notices`): `text` is the band row, already clipped by the
@@ -1032,7 +1032,11 @@ export const register: Register = on => {
       : pg.name === 'LOG' ? logLines(sd, opts, inner)
         : pg.name === 'STORY_REPORT' ? storyReportLines(doc, say, inner) : null
     const windowed = docLines === null ? null : windowOf(docLines, stored.scroll[level] ?? 0, PAGE_ROWS)
-    const ctx: StepCtx = { ids: rowIds, row: ref, flags: home.flags.map(f => f.id), maxScroll: windowed?.max ?? 0 }
+    // the EPIC report's payload: the last fetch, else the card's. Its Markdown body scrolls by its source lines
+    const heldReport = pg.name === 'EPIC_REPORT' ? await read($, report) : null
+    const epicP = (heldReport?.task_id === pg.epic ? heldReport : cardHeld?.task_id === pg.epic ? cardHeld : null)?.payload ?? null
+    const reportView = pg.name !== 'EPIC_REPORT' || epicP?.report == null ? null : windowMarkdown(epicP.report.text, stored.scroll[level] ?? 0, PAGE_ROWS)
+    const ctx: StepCtx = { ids: rowIds, row: ref, flags: home.flags.map(f => f.id), maxScroll: windowed?.max ?? reportView?.max ?? 0 }
     const hinted = await read($, flagHint)
     // what one key or Button press did to the page stack: the EPIC the data call is for follows the page
     const settle = async (r: StepResult, before: PageNav): Promise<void> => {
@@ -1170,9 +1174,7 @@ export const register: Register = on => {
     const askCard = entry?.you.cards?.find(c => c.stage === 'ask' && (storyId !== null ? storyLabel(c.key) === storyId : !c.key.includes('/') && askIdOf(c.since, c.question) === pg.entry))
     // an EPIC-level card is titled with the engine's own stage word
     const askTitle = askCard === undefined || storyId !== null ? askCard?.title : subjectWord(wo, askCard.title)
-    // the EPIC report's payload: the last fetch, else the card's; its verdict word heads the page
-    const heldReport = pg.name === 'EPIC_REPORT' ? await read($, report) : null
-    const epicP = (heldReport?.task_id === pg.epic ? heldReport : cardHeld?.task_id === pg.epic ? cardHeld : null)?.payload ?? null
+    // the EPIC report's verdict word heads the page
     const epicVerdictWord = epicP === null ? '' : s(epicP.verdict === 'finished' ? 'cardFinished' : epicP.verdict === 'blocked' ? 'cardBlocked' : 'f2EpicRunning')
     // a steps entry sent without step_head: the running step, else the last done one, else the first
     const stepNow = entry?.steps === undefined ? undefined : (entry.steps.find(st => st.state === 'running') ?? entry.steps.filter(st => st.state === 'done').pop() ?? entry.steps[0])?.key
@@ -1348,7 +1350,9 @@ export const register: Register = on => {
             <Text>{p.path}</Text>
             {needs.map((n, i) => <Text key={`n${i}`} color="warning" wrap="truncate-end">{`⚑ ${n}`}</Text>)}
             {p.report.truncated && <Text color="warning">{s('reportTruncated', { n: p.report.more_lines })}</Text>}
-            <Markdown text={p.report.text} />
+            {reportView !== null && reportView.above > 0 && <Text dimColor>{`▲ ${reportView.above}`}</Text>}
+            <Markdown text={reportView?.text ?? p.report.text} />
+            {reportView !== null && reportView.below > 0 && <Text dimColor>{`▼ ${reportView.below}`}</Text>}
           </Box>
         )
       } else if (pg.name === 'ANSWER') {
@@ -1408,10 +1412,14 @@ export const register: Register = on => {
     const backButton = <Button key="back" plain label={s('f2BtnBack')} onPress={() => act({ kind: 'back' })} />
     const flagButton = <Button key="flag" plain label={s(compact ? 'f2BtnFlag' : 'f2BtnNext')} onPress={() => act({ kind: 'nextFlag' })} />
     const closeButton = <Button key="close" role="dismiss" plain label={s('f2BtnClose')} onPress={() => act({ kind: 'close' })} />
+    const upButton = <Button key="up" plain label={s('f2BtnUp')} onPress={() => act({ kind: 'move', by: -1 })} />
+    const downButton = <Button key="down" plain label={s('f2BtnDown')} onPress={() => act({ kind: 'move', by: 1 })} />
+    // compact draws ▲ ▼ on every page; the others where content can lie outside the window
+    const outside = scrollsPage(pg) || pg.name === 'PHASE'
     const footer = compact ? (
       <Box columnGap={2} flexWrap="wrap">
-        <Button key="up" plain label={s('f2BtnUp')} onPress={() => act({ kind: 'move', by: -1 })} />
-        <Button key="down" plain label={s('f2BtnDown')} onPress={() => act({ kind: 'move', by: 1 })} />
+        {upButton}
+        {downButton}
         <Button key="open" plain label={s('f2BtnOpen')} onPress={() => act({ kind: 'open' })} />
         {backButton}
         {flagButton}
@@ -1421,6 +1429,8 @@ export const register: Register = on => {
     ) : (
       <Box flexDirection="column">
         <Box columnGap={2}>
+          {outside && upButton}
+          {outside && downButton}
           {backButton}
           {flagButton}
           {closeButton}

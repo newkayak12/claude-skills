@@ -3439,8 +3439,9 @@ test('PHASE: the rows are drawn through keys; w and s move the selected row, the
   const { seen } = await seeded($, on, PAGES_FIXTURE({ decisions: () => many }), 'terminal', undefined, { epic: 'tA', page: PHASE_BUILD }, true)
   const ui = await atCols($, 'terminal', 190)
   const first = await linesAt(ui, 190)
-  expect(first.join('\n')).toContain('▼ ')
-  expect(first.join('\n')).not.toContain('▲ ')
+  // the window's count lines (▲ n / ▼ n); the footer's bare ▲ ▼ Buttons carry no number
+  expect(first.join('\n')).toMatch(/▼ \d/)
+  expect(first.join('\n')).not.toMatch(/▲ \d/)
   const sel = () => (seen.store.get('pageSel') as Record<string, string> | undefined)?.['PHASE:tA::2']
   await pressKey(ui, 's')
   expect(sel()).toBe('w:S2') // from the first row (the stalled worker) to the next
@@ -3448,13 +3449,13 @@ test('PHASE: the rows are drawn through keys; w and s move the selected row, the
   for (let i = 0; i < 60; i++) await pressKey(ui, 's')
   expect(sel()).toBe('d:23')
   const end = await linesAt(ui, 190)
-  expect(end.join('\n')).not.toContain('▼ ')
-  expect(end.join('\n')).toContain('▲ ')
+  expect(end.join('\n')).not.toMatch(/▼ \d/)
+  expect(end.join('\n')).toMatch(/▲ \d/)
   expect(end.join('\n')).toContain('10:23')
   expect(end.filter(l => l.startsWith('│ ▸'))).toHaveLength(1)
   for (let i = 0; i < 80; i++) await pressKey(ui, 'w')
   expect(sel()).toBe('w:S3')
-  expect((await linesAt(ui, 190)).join('\n')).not.toContain('▲ ')
+  expect((await linesAt(ui, 190)).join('\n')).not.toMatch(/▲ \d/)
 })
 
 test('STORY: FLOW, progress, participants, the attempt grid with the rejected judge and its reason, the ask, the Log and Report rows', async ($, on) => {
@@ -6904,3 +6905,129 @@ test('F1-AC-19: an EPIC ask whose card is no longer waiting sends nothing to ano
   expect(sent).toEqual([])
   expect(visible(await ui.drawn())).toContain('no ask card waiting')
 })
+
+// F1-US-5: what lies outside the window is reached by ▲ ▼
+const MD_ROWS = [
+  '# Long report', ...Array.from({ length: 8 }, (_, i) => `intro ${i}`), '',
+  '```js', ...Array.from({ length: 20 }, (_, i) => `code ${i}`), '```', '',
+  '| name | value |', '| --- | --- |', ...Array.from({ length: 20 }, (_, i) => `| r${i} | v${i} |`), '',
+  'last line of the report',
+]
+const LONG_REPORT = () => PAGES_FIXTURE({ reports: { tA: reportOf({ report: { text: `${MD_ROWS.join('\n')}\n`, truncated: true, more_lines: 12, mtime: 5 } }) } })
+const mdText = async (ui: Ui) => String((await ui.find({ type: 'Markdown' }))?.props.text)
+// the slice keeps its blocks whole: every fence closes, no code line sits outside one, every table run starts with its header and rule
+const wholeBlocks = (text: string) => {
+  let fenced = false
+  let run: string[] = []
+  const tables: string[][] = []
+  for (const l of [...text.split('\n'), '']) {
+    if (l.startsWith('```')) fenced = !fenced
+    else if (/^code \d/.test(l)) expect([l, fenced]).toEqual([l, true])
+    if (l.startsWith('|')) run.push(l)
+    else if (run.length > 0) { tables.push(run); run = [] }
+  }
+  expect([text, fenced]).toEqual([text, false])
+  for (const t of tables) expect(t.slice(0, 2)).toEqual(['| name | value |', '| --- | --- |'])
+}
+// press `step` until `done`; the path and the truncation notice stay drawn at every offset
+const scrollReport = async (ui: Ui, step: () => Promise<unknown>, done: (text: string) => boolean) => {
+  const texts: string[] = [await mdText(ui)]
+  for (let i = 0; i < MD_ROWS.length && !done(texts[texts.length - 1]!); i++) {
+    await step()
+    await ui.redraw()
+    const text = await mdText(ui)
+    wholeBlocks(text)
+    const all = visible(await ui.drawn())
+    expect(all).toContain('80-report.md')
+    expect(all).toContain('Shortened: 12 more lines in the file.')
+    texts.push(text)
+  }
+  return texts
+}
+for (const surface of SURFACES) {
+  test(`F1-AC-24 ${surface}: a long EPIC report reaches its last line and then its first by ▲ ▼ alone, its blocks whole`, async ($, on) => {
+    await seeded($, on, LONG_REPORT(), surface, undefined, { epic: 'tA', page: EPIC_REPORT }, true)
+    const ui = await atCols($, surface, 190)
+    expect(await mdText(ui)).toContain('# Long report')
+    expect(await mdText(ui)).not.toContain('last line of the report')
+    const down = await scrollReport(ui, () => ui.press({ key: 'down' }), t => t.includes('last line of the report'))
+    expect(down[down.length - 1]).toContain('last line of the report')
+    for (let i = 0; i < 20; i++) expect(down.some(t => t.includes(`| r${i} |`)) && down.some(t => t.split('\n').includes(`code ${i}`))).toBe(true)
+    const up = await scrollReport(ui, () => ui.press({ key: 'up' }), t => t.startsWith('# Long report'))
+    expect(up[up.length - 1]).toBe(down[0])
+    expect(up.length).toBe(down.length)
+  })
+}
+for (const surface of POINTER_SURFACES) {
+  test(`F1-AC-25 ${surface}: w and s scroll the EPIC report as ▲ and ▼ do`, async ($, on) => {
+    await seeded($, on, LONG_REPORT(), surface, undefined, { epic: 'tA', page: EPIC_REPORT }, true)
+    const ui = await atCols($, surface, 190)
+    const press = async (key: string) => { await ui.press({ key }); await ui.redraw(); return mdText(ui) }
+    const typed = async (text: string) => { await pressKey(ui, text); await ui.redraw(); return mdText(ui) }
+    const top = await mdText(ui)
+    const one = await press('down')
+    expect(one).not.toBe(top)
+    expect(await typed('w')).toBe(top)
+    expect(await typed('s')).toBe(one)
+    expect(await press('up')).toBe(top)
+  })
+}
+
+const LONG_LOG = { ...S2_PAYLOAD, log: Array.from({ length: 30 }, (_, i) => ({ ts: ago(40 - i), time: `13:${10 + i}`, node: 'implement', state: 'running', what_key: 'F2.log.attemptStart', numbers: { n: i + 1 }, note: null })) }
+const MANY_DECISIONS = () => ({ card: null, entries: Array.from({ length: 30 }, (_, i) => dec({ time: `10:${10 + i}`, card: 'S2', node: `accept:S2:${i}`, phase: 'build', kind: 'verdict', actor: 'claude·sonnet', verdict: 'reject', score: 10 + i, reason: `gap number ${i}` })) })
+const SCROLL_PAGES = ['LOG', 'STORY_REPORT', 'EPIC_REPORT', 'PHASE']
+for (const surface of POINTER_SURFACES) {
+  test(`F1-AC-21 ${surface}: LOG, STORY_REPORT, EPIC_REPORT and PHASE draw ▲ ▼; the other pages do not`, async ($, on) => {
+    const { seen } = await seeded($, on, PAGES_FIXTURE(), surface, undefined, { epic: 'tA' })
+    const ui = await atCols($, surface, 190)
+    for (const page of MOUSE_PAGES) {
+      seen.store.set('page', page)
+      await ui.redraw()
+      const want = SCROLL_PAGES.includes(String(page.name)) ? ['▲', '▼'] : [undefined, undefined]
+      expect([page.name, (await ui.find({ key: 'up' }))?.props.label, (await ui.find({ key: 'down' }))?.props.label]).toEqual([page.name, ...want])
+    }
+  })
+
+  test(`F1-AC-22 ${surface}: STORY_REPORT ▲ ▼ move as w s do: its few lines are all drawn and stay`, async ($, on) => {
+    await seeded($, on, PAGES_FIXTURE(), surface, undefined, { epic: 'tA', page: REPORT_S1 })
+    const ui = await atCols($, surface, 190)
+    const before = visible(await ui.drawn())
+    for (const key of ['down', 'down', 'up']) {
+      await ui.press({ key })
+      await ui.redraw()
+      expect(visible(await ui.drawn())).toBe(before)
+    }
+  })
+
+  test(`F1-AC-23 ${surface}: ▼ brings the last row of a long PHASE into view and a click opens it`, async ($, on) => {
+    const { seen } = await seeded($, on, PAGES_FIXTURE({ decisions: MANY_DECISIONS }), surface, undefined, { epic: 'tA', page: PHASE_BUILD })
+    const ui = await atCols($, surface, 190)
+    expect(await keysOf(ui)).not.toContain('d:29')
+    for (let i = 0; i < 50 && !(await keysOf(ui)).includes('d:29'); i++) {
+      await ui.press({ key: 'down' })
+      await ui.redraw()
+    }
+    await ui.press({ key: 'd:29' })
+    expect(seen.store.get('page')).toEqual({ name: 'ENTRY', epic: 'tA', story: null, phase: 2, entry: 'd:29' })
+  })
+}
+
+for (const cols of [190, 110]) {
+  for (const language of [undefined, 'korean'] as const) {
+    test(`F1-AC-11 ${language ?? 'English'} at ${cols}: the four pages with ▲ ▼ keep one uncut control row and the keys Input`, async ($, on) => {
+      const { seen } = await seeded($, on, LONG_REPORT(), 'terminal', language, { epic: 'tA' }, true)
+      const ui = await atCols($, 'terminal', cols)
+      const t = STRINGS[language === undefined ? 'en' : 'ko']
+      for (const page of [PHASE_BUILD, LOG_S2, REPORT_S1, EPIC_REPORT]) {
+        seen.store.set('page', page)
+        await ui.redraw()
+        const lines = await linesAt(ui, cols)
+        const row = lines.filter(l => [t.f2BtnUp, t.f2BtnDown, t.f2BtnBack, t.f2BtnNext, t.f2BtnClose].every(w => l.includes(w)) && !l.includes('·'))
+        expect([page.name, row.length]).toEqual([page.name, 1])
+        expect(row[0]).not.toContain('…')
+        for (const l of lines) expect(width(l)).toBeLessThanOrEqual(cols - 4)
+        expect(await ui.find({ key: 'keys' })).toBeDefined()
+      }
+    })
+  }
+}

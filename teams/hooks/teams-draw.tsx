@@ -678,8 +678,49 @@ export function windowOf(lines: readonly Line[], offset: number, rows = PAGE_ROW
   }
 }
 
+const FENCE = /^\s*(`{3,}|~{3,})(.*)$/
+const TABLE_RULE = /^\s*\|?(\s*:?-+:?\s*\|)+(\s*:?-+:?\s*)?$/
+
+// A Markdown body windowed by source lines, the slice still Markdown on its own: a fence cut by the window is opened or
+// closed again, a table cut by it keeps its header and rule rows. `above` / `below` are the lines outside the window.
+export function windowMarkdown(text: string, offset: number, rows = PAGE_ROWS): { text: string; above: number; below: number; max: number } {
+  const lines = text.replace(/\n+$/, '').split('\n')
+  const max = Math.max(0, lines.length - rows)
+  const from = Math.min(Math.max(0, offset), max)
+  const to = Math.min(lines.length, from + rows)
+  // per line: the fence open before it, and the header line number of the table it stands in (from its rule row on)
+  const fences: (string | null)[] = []
+  const heads: (number | null)[] = []
+  let fence: { mark: string; line: string } | null = null
+  let header: number | null = null
+  lines.forEach((l, i) => {
+    fences.push(fence?.line ?? null)
+    const m = FENCE.exec(l)
+    if (fence !== null) {
+      if (m !== null && m[1]!.startsWith(fence.mark) && m[2]!.trim() === '') fence = null
+      header = null
+    } else if (m !== null && !(m[1]![0] === '`' && m[2]!.includes('`'))) {
+      fence = { mark: m[1]!, line: l }
+      header = null
+    } else if (header !== null && !l.includes('|')) header = null
+    else if (header === null && i > 0 && fences[i - 1] === null && l.includes('|') && TABLE_RULE.test(l) && lines[i - 1]!.includes('|')) header = i - 1
+    heads.push(header)
+  })
+  fences.push(fence === null ? null : (fence as { line: string }).line)
+  const out = lines.slice(from, to)
+  const h = heads[from] ?? null
+  if (h !== null) out.unshift(...(from === h + 1 ? [lines[h]!] : [lines[h]!, lines[h + 1]!]))
+  // the window ends on a header row: its rule row comes with it
+  if (heads[to] === to - 1) out.push(lines[to]!)
+  const opener = fences[from]
+  if (opener != null) out.unshift(opener)
+  const open = fences[to]
+  if (open != null) out.push(`${/^\s*/.exec(open)![0]}${FENCE.exec(open)![1]!}`)
+  return { text: out.join('\n'), above: from, below: lines.length - to, max }
+}
+
 const INDENT: Seg = { t: '  ' }
-const head = (t: string): Line => [{ t, bold: true }]
+const head= (t: string): Line => [{ t, bold: true }]
 const none: Line = [INDENT, { t: '–', dim: true }]
 // rows of cells aligned on their own widths, indented under a heading
 function table(rows: readonly (readonly Cell[])[], tints: readonly (readonly Dim[])[], inner: number, shrink: number[], drop: number[] = []): Line[] {
