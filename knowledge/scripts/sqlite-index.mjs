@@ -19,6 +19,7 @@ import {
   poolVectors,
   textWindows,
 } from './sqlite-embed.mjs';
+import { calibrateEvidence } from './sqlite-evidence.mjs';
 import { INSTALLER, bufferVector, quantizeIndex, vectorBuffer } from './sqlite-vector.mjs';
 
 // A relation note is about two or more other notes. One matched participant is
@@ -350,6 +351,13 @@ async function sqliteBuildIndex(inputRoot, options = {}) {
   }
 
   mkdirSync(dirname(dbPath), { recursive: true });
+  // Asks the model, so it runs before the write transaction opens.
+  const evidenceFloor = await calibrateEvidence(dbPath, embeddings.filter((_, index) => data.documents[index].text), {
+    embedding_provider: provider,
+    embedding_model: model,
+    embedding_dimensions: String(embeddings[0]?.length || dimensions),
+    embedding_prompt: prompt ? prompt.id : 'none',
+  }, config);
   const db = openSqlite(dbPath, { allowExtension: true });
   const bodyless = [];
   let vector;
@@ -366,6 +374,7 @@ async function sqliteBuildIndex(inputRoot, options = {}) {
       embedding_dimensions: String(embeddings[0]?.length || dimensions),
       embedding_prompt: prompt ? prompt.id : 'none',
       embedding_context_chars: contextChars ? String(contextChars) : 'unbounded',
+      ...(evidenceFloor ? { evidence_floor: JSON.stringify(evidenceFloor) } : {}),
     };
     for (const [key, value] of Object.entries(metadata)) insertMeta.run(key, value);
 

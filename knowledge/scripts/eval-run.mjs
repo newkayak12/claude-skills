@@ -253,7 +253,16 @@ async function run(options) {
       return performance.now() - start;
     });
 
-    const negatives = join(root, NEGATIVES);
+    const negatives = existsSync(join(root, NEGATIVES)) ? readLines(join(root, NEGATIVES)) : [];
+    const weakIds = [];
+    for (const { id, question } of negatives) {
+      const found = await searchIndex(root, question, { ...search, limit: 8, embeddingCache });
+      if (found.query_embedding?.applied === false) {
+        throw new Error(`query embedding failed: ${found.query_embedding.error}`);
+      }
+      if (found.evidence.weak) weakIds.push(String(id));
+    }
+
     return {
       conditions: {
         provider: built.embedding_provider,
@@ -272,7 +281,7 @@ async function run(options) {
       },
       runs,
       latency_ms: { ...byK[8], by_k: byK, one_shot: { ...percentiles(oneShot), samples } },
-      negatives: { total: existsSync(negatives) ? readLines(negatives).length : 0 },
+      negatives: { total: negatives.length, weak: weakIds.length, weak_ids: weakIds },
       index,
     };
   } finally {
@@ -487,6 +496,9 @@ async function main(argv = process.argv.slice(2)) {
   writeFileSync(options.out, `${JSON.stringify(result, null, 2)}\n`);
   const root = findKnowledgeRoot(resolve(options.root));
   process.stdout.write(resultTable(result, readLines(join(root, ARTIFACT_PATHS.questions[0]))));
+  const asked = result.runs[8].questions;
+  process.stdout.write(`weak evidence: business ${asked.filter((item) => item.evidence_weak).length}/${asked.length}, `
+    + `negatives ${result.negatives.weak}/${result.negatives.total}\n`);
 }
 
 const isEntrypoint = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);

@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { generateLatencyVault, groupMetrics } from './eval-run.mjs';
-import { buildIndex, collectKnowledge, evalQuestions, textWindows } from './sqlite-knowledge.mjs';
+import { buildIndex, collectKnowledge, evalQuestions, searchIndex, textWindows } from './sqlite-knowledge.mjs';
 import { validateKnowledge } from './validate-knowledge.mjs';
 
 // No test reaches the public registry or the real ~/.cache.
@@ -372,6 +372,26 @@ test('a run writes the fixed keys, leaves the fixture alone and cleans up', () =
   assert.ok(!JSON.stringify(result).includes(temporary));
 }));
 
+test('a hash run judges no business question weak and names the weak negatives', () => scratch(async (directory) => {
+  const out = join(directory, 'run.json');
+  const { code, stdout, stderr } = await start(hashArgs(out));
+  assert.equal(code, 0, stderr);
+  const result = JSON.parse(readFileSync(out, 'utf8'));
+  for (const k of ['5', '8']) {
+    assert.deepEqual(result.runs[k].questions.filter((item) => item.evidence_weak !== false), []);
+  }
+
+  const db = join(directory, 'index.sqlite');
+  await buildIndex(VAULT, { db, provider: 'hash', embedChars: WINDOW });
+  const direct = [];
+  for (const { id, question } of negatives) {
+    const found = await searchIndex(VAULT, question, { db, limit: 8, lexicalWeight: 0.3 });
+    if (found.evidence.weak) direct.push(id);
+  }
+  assert.deepEqual(result.negatives, { total: negatives.length, weak: direct.length, weak_ids: direct });
+  assert.ok(stdout.includes(`weak evidence: business 0/${questions.length}, negatives ${direct.length}/${negatives.length}\n`));
+}));
+
 test('--vector-path vec0 without the library fails with the reason and writes no file', () => scratch(async (directory) => {
   const out = join(directory, 'run.json');
   const { code, stderr } = await start([...hashArgs(out), '--vector-path', 'vec0'], { KNOWLEDGE_SQLITE_VECTOR: 'off' });
@@ -403,9 +423,10 @@ test('a real provider records its built window and embeds each cold query anew',
       '--out', join(directory, 'run.json')], env);
     assert.equal(result.conditions.model, 'embeddinggemma');
     assert.equal(result.conditions.embed_chars, WINDOW);
-    // One cold process per k, one warming pass that everything else reuses, then
-    // one new process per one-shot sample.
-    assert.equal(seen.queries, questions.length * 3 + Math.min(30, questions.length));
+    // The 32 evidence probes at index time, one cold process per k, one warming
+    // pass that everything else reuses, each negative once, then one new process
+    // per one-shot sample.
+    assert.equal(seen.queries, 32 + questions.length * 3 + negatives.length + Math.min(30, questions.length));
   });
 }));
 

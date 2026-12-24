@@ -220,6 +220,7 @@ async function evalQuestions(inputRoot, options = {}) {
       distinct_notes: found.distinct_notes,
       retrieval: found.retrieval,
       results_returned: found.results.length,
+      evidence_weak: found.evidence?.weak ?? null,
     });
   }
 
