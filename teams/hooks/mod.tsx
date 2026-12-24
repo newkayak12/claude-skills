@@ -358,6 +358,8 @@ function keepKeys($: EngineInterface, key: 'answer' | 'keys'): void {
 // next keys would miss the pane. Asking before the new page is drawn finds the old Input and does nothing (both seen live), so
 // the keys Input is asked for a moment after the draw.
 const REFOCUS_MS = 300
+// after Esc: just long enough for the host to have handed the keys over
+const ESC_MS = 20
 function afterDraw($: EngineInterface, run: () => void): void {
   try {
     $.clock.after(REFOCUS_MS, run)
@@ -407,14 +409,21 @@ async function openPane($: EngineInterface) {
 async function escBack($: EngineInterface): Promise<void> {
   const r = pageEsc(await readNav($))
   await writeNav($, r.nav)
-  // the person can close the pane before the timer fires (a second Esc, q, the command again): a closed pane stays closed
-  afterDraw($, () => {
+  // the person can close the pane before a timer fires (a second Esc, q, the command again): a closed pane stays closed
+  const takeBack = () => {
     void $.ui.panes().then(async ps => {
       if (!ps.some(p => p.id === PANE)) return
       await $.ui.open(openArgs())
       keepKeys($, 'keys')
     }).catch(() => {})
-  })
+  }
+  // Esc hands the keys to the prompt: a key pressed before they are back is typed there, so they are asked for at once too
+  try {
+    $.clock.after(ESC_MS, takeBack)
+  } catch {
+    // a host without a clock keeps today's behaviour
+  }
+  afterDraw($, takeBack)
   const to = r.nav.page.epic
   if (to !== null && to !== (await read($, epic))) await update($, epic, () => to)
   await fetchPage($, r.nav.page)
