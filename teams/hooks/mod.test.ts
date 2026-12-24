@@ -7031,3 +7031,93 @@ for (const cols of [190, 110]) {
     })
   }
 }
+
+// ---- F1-AC-26: one click path per page (the PRD's test table) ----
+for (const surface of SURFACES) {
+  const opened = async ($: Engine, on: On, data: Data, page: unknown) => {
+    const world = await seeded($, on, data, surface, undefined, { epic: 'tA', page }, true)
+    const ui = await atCols($, surface, 190)
+    const go = async (key: string) => {
+      await ui.press({ key })
+      await ui.redraw()
+      return world.seen.store.get('page') ?? HOME_PAGE
+    }
+    return { ...world, ui, go }
+  }
+  const entryPage = { name: 'ENTRY', epic: 'tA', story: null, phase: 2, entry: 'h:0' }
+
+  test(`F1-AC-26 HOME ${surface}: an EPIC row, a STORY row and each ⚑ open their pages by press`, async ($, on) => {
+    const { seen, ui } = await opened($, on, PAGES_FIXTURE({ tasks: FLAG_TASKS() }), HOME_PAGE)
+    expect(await pressTo(seen, ui, 'e:tA', HOME_PAGE)).toEqual(FLOOR_PAGE)
+    expect(await pressTo(seen, ui, 's:tA:S2', HOME_PAGE)).toEqual(STORY_S2)
+    expect(await pressTo(seen, ui, FLAG_ASK, HOME_PAGE)).toEqual(ANSWER_PAGE)
+    expect(await pressTo(seen, ui, FLAG_STORY, HOME_PAGE)).toEqual({ ...STORY_S2, story: 'S3' })
+    expect(await pressTo(seen, ui, FLAG_EPIC, HOME_PAGE)).toEqual(FLOOR_PAGE)
+  })
+
+  test(`F1-AC-26 FLOOR ${surface}: a Phase row opens PHASE; back leaves for HOME`, async ($, on) => {
+    const { seen, ui, go } = await opened($, on, PAGES_FIXTURE(), FLOOR_PAGE)
+    expect(await pressTo(seen, ui, 'p:2', FLOOR_PAGE)).toEqual(PHASE_BUILD)
+    expect(await go('back')).toEqual(HOME_PAGE)
+  })
+
+  test(`F1-AC-26 PHASE ${surface}: ▼ brings the last row of a long Phase into the window and it opens`, async ($, on) => {
+    const { ui, go } = await opened($, on, PAGES_FIXTURE({ decisions: MANY_DECISIONS }), PHASE_BUILD)
+    for (let i = 0; i < 50 && !(await keysOf(ui)).includes('d:29'); i++) await go('down')
+    expect(await go('d:29')).toEqual({ ...entryPage, entry: 'd:29' })
+  })
+
+  test(`F1-AC-26 ENTRY ${surface}: an entry row opens ENTRY; back leaves for PHASE`, async ($, on) => {
+    const { go } = await opened($, on, PAGES_FIXTURE(), PHASE_BUILD)
+    expect(await go('h:0')).toEqual(entryPage)
+    expect(await go('back')).toEqual(PHASE_BUILD)
+  })
+
+  test(`F1-AC-26 STORY ${surface}: Log, Report and the answer row open their pages by press`, async ($, on) => {
+    const { seen, ui } = await opened($, on, PAGES_FIXTURE(), STORY_S2)
+    expect(await pressTo(seen, ui, 'r:log', STORY_S2)).toEqual(LOG_S2)
+    expect(await pressTo(seen, ui, 'r:report', STORY_S2)).toEqual(REPORT_S2)
+    expect(await pressTo(seen, ui, 'r:answer', STORY_S2)).toEqual(ANSWER_PAGE)
+  })
+
+  test(`F1-AC-26 LOG ${surface}: the Log row opens it, ▼ then ▲ reach its last and first row, back leaves for STORY`, async ($, on) => {
+    const { ui, go } = await opened($, on, PAGES_FIXTURE({ stories: { S2: LONG_LOG } }), STORY_S2)
+    expect(await go('r:log')).toEqual(LOG_S2)
+    const has = async (time: string) => visible(await ui.drawn()).includes(time)
+    // newest first: 13:39 heads the Log, 13:10 ends it
+    expect([await has('13:39'), await has('13:10')]).toEqual([true, false])
+    for (let i = 0; i < 30 && !(await has('13:10')); i++) await go('down')
+    expect([await has('13:39'), await has('13:10')]).toEqual([false, true])
+    for (let i = 0; i < 30 && !(await has('13:39')); i++) await go('up')
+    expect(await has('13:39')).toBe(true)
+    expect(await go('back')).toEqual(STORY_S2)
+  })
+
+  test(`F1-AC-26 STORY_REPORT ${surface}: the Report row opens it; back leaves for STORY`, async ($, on) => {
+    const { go } = await opened($, on, PAGES_FIXTURE(), STORY_S2)
+    expect(await go('r:report')).toEqual(REPORT_S2)
+    expect(await go('back')).toEqual(STORY_S2)
+  })
+
+  test(`F1-AC-26 EPIC_REPORT ${surface}: FLOOR's Phase 6 row opens it, ▼ draws the last line and ▲ the first, back leaves for FLOOR`, async ($, on) => {
+    const { ui, go } = await opened($, on, LONG_REPORT(), FLOOR_PAGE)
+    expect(await go('p:6')).toEqual(EPIC_REPORT)
+    for (let i = 0; i < MD_ROWS.length && !(await mdText(ui)).includes('last line of the report'); i++) await go('down')
+    expect(await mdText(ui)).toContain('last line of the report')
+    for (let i = 0; i < MD_ROWS.length && !(await mdText(ui)).includes('# Long report'); i++) await go('up')
+    expect(await mdText(ui)).toContain('# Long report')
+    expect(await go('back')).toEqual(FLOOR_PAGE)
+  })
+
+  test(`F1-AC-26 ANSWER ${surface}: a ⚑ ask opens it, back leaves for the page before, an option sends once`, async ($, on) => {
+    on('ui.toast', () => ({ value: undefined }))
+    const { data, sent } = answerData(WITH_OPTS)
+    const { go } = await opened($, on, data, HOME_PAGE)
+    expect(await go('f:tA:ask:E-3f9a2c11/S2')).toEqual(ANSWER_PAGE)
+    expect(await go('back')).toEqual(HOME_PAGE)
+    expect(sent).toEqual([])
+    await go('f:tA:ask:E-3f9a2c11/S2')
+    await go('o1')
+    expect(sent).toEqual([{ key: ASK_KEY, task: 'tA', decisions: [{ question: ASK_QUESTION, chose: '3 retries' }] }])
+  })
+}
