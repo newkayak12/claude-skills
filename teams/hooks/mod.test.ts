@@ -6596,6 +6596,26 @@ const FLAG_TASKS = () => P_TASKS({ you: { count: 2, items: ['refund idempotency 
 const FLAG_ASK = 'f:tA:ask:E-3f9a2c11/S2'
 const FLAG_EPIC = 'f:tA:card:E-3f9a2c11'
 const FLAG_STORY = 'f:tA:stall:S3'
+
+// a row that leaves HOME takes the host's focus ring off the keys Input (seen live): the keys Input is asked for after that draw
+for (const surface of POINTER_SURFACES) {
+  test(`F1-AC-27 ${surface}: a flag leaving HOME on a poll asks for the keys Input again; a poll that removes no row does not`, async ($, on) => {
+    const asked: string[] = []
+    on('ui.focus', { plugin: '*' } as never, ((_$: unknown, e: { element?: string }) => { asked.push(String(e.element)); return { value: {} } }) as never)
+    const data = P_FIXTURE({ tasks: FLAG_TASKS() })
+    const { tick, clock } = await seeded($, on, data, surface, undefined, { epic: 'tA' }, true)
+    const ui = await atCols($, surface, 190)
+    await tick()
+    await ui.drawn()
+    await clock.advance(300)
+    expect(asked).toEqual([])
+    data.tasks = P_TASKS()
+    await tick()
+    await ui.drawn()
+    await clock.advance(300)
+    expect(asked).toEqual(['keys'])
+  })
+}
 const secondFlag = async ($: Engine, on: On, surface: Surface) => {
   const { seen } = await seeded($, on, PAGES_FIXTURE({ tasks: FLAG_TASKS() }), surface, undefined, { epic: 'tA' })
   const ui = await atCols($, surface, 190)

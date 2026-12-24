@@ -870,8 +870,12 @@ export const register: Register = on => {
             const held = await read($, decisions)
             const rowIds = rowIdsOf(nav.page, list, nav.unfolded, held !== null && held.task_id === nav.page.epic ? (held.payload.entries as DecisionX[]) : null)
             const level = levelOf(nav.page)
-            const kept = selectedOf(nav, rowIds, levelIds.get(level) ?? rowIds)
+            const before = levelIds.get(level)
+            const kept = selectedOf(nav, rowIds, before ?? rowIds)
             levelIds.set(level, rowIds)
+            // a row that leaves the page takes the host's focus ring off the keys Input (seen live): ask for it again after
+            // the draw. A pane that does not hold the keys is refused, so nothing is taken from a person at the prompt.
+            if (nav.page.name !== 'ANSWER' && before?.some(x => !rowIds.includes(x))) keepKeysAfterDraw($)
             await writeNav($, kept === null || kept === nav.sel[level] ? nav : { ...nav, sel: { ...nav.sel, [level]: kept } })
           }
           // pinned only while a person must act (the engine draws it as a warning); the ask band already says so
