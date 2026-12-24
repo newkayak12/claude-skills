@@ -20,7 +20,7 @@
 //   d=$(mktemp -d) && node -e "import('./knowledge/scripts/eval-run.mjs').then((m) => m.generateLatencyVault(process.argv[1], { windows: 10000, seed: 1 }))" "$d" && echo "$d"
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { loadavg, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -130,7 +130,16 @@ function timeFresh(payload) {
   return new Map(JSON.parse(child.stdout));
 }
 
-const sha256 = (data) => createHash('sha256').update(data).digest('hex');
+// Identifies the engine: every sqlite-*.mjs beside the entry but the tests, framed as hashVault frames files.
+function hashEngine() {
+  const directory = dirname(fileURLToPath(ENGINE));
+  const hash = createHash('sha256');
+  for (const name of readdirSync(directory).filter((file) => /^sqlite-.*(?<!\.test)\.mjs$/.test(file)).sort()) {
+    const content = readFileSync(join(directory, name));
+    hash.update(`${name}\0${content.length}\0`).update(content);
+  }
+  return hash.digest('hex');
+}
 
 // Identifies the vault by the files as written, so two engines that assemble
 // documents differently still agree on which vault they measured.
@@ -258,7 +267,7 @@ async function run(options) {
         node: process.version,
         platform: process.platform,
         vault_hash: hashVault(root),
-        engine_hash: sha256(readFileSync(fileURLToPath(ENGINE))),
+        engine_hash: hashEngine(),
         load_average: load,
       },
       runs,

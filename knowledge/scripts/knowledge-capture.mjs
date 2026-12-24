@@ -12,6 +12,9 @@ import { loadStoreConfig } from './knowledge-config.mjs';
 import { resolveInside } from './knowledge-files.mjs';
 import { appendJsonl, writeDeltaJobs } from './knowledge-jobs.mjs';
 import { findKnowledgeRoot, inside, looksLikeStore, storeRootForWrite } from './knowledge-paths.mjs';
+import { KOREAN_PARTICLES } from './sqlite-lexical.mjs';
+
+export { KOREAN_PARTICLES };
 
 const WORD = /[\p{L}\p{N}_]/u;
 const HANGUL = /[가-힣]/;
@@ -49,9 +52,6 @@ function protectedRanges(text) {
 function overlaps(ranges, start, end) {
   return ranges.some(([a, b]) => start < b && end > a);
 }
-
-// The one Korean particle list: capture links across it, the index tokenizer strips it.
-export const KOREAN_PARTICLES = ['에서는', '에서', '으로', '에게', '까지', '부터', '와', '과', '을', '를', '이', '가', '은', '는', '의', '에', '로', '도', '만'];
 
 function followedByParticle(rest) {
   return KOREAN_PARTICLES.some((item) => rest.startsWith(item) && !WORD.test(rest[item.length] || ' '));
