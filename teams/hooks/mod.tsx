@@ -354,16 +354,18 @@ function keepKeys($: EngineInterface, key: 'answer' | 'keys'): void {
     // a host without ui.focus keeps today's behaviour
   }
 }
-// A page change between two pages that both carry the keys Input loses the ring too, and asking before the new page is drawn
-// finds the old Input and does nothing (seen live): asked a moment after the draw.
+// A clicked Button keeps the ring itself, and a page change between two pages that both carry the keys Input loses it too: the
+// next keys would miss the pane. Asking before the new page is drawn finds the old Input and does nothing (both seen live), so
+// the keys Input is asked for a moment after the draw.
 const REFOCUS_MS = 300
-function keepKeysAfterDraw($: EngineInterface): void {
+function afterDraw($: EngineInterface, run: () => void): void {
   try {
-    $.clock.after(REFOCUS_MS, () => keepKeys($, 'keys'))
+    $.clock.after(REFOCUS_MS, run)
   } catch {
     // a host without a clock keeps today's behaviour
   }
 }
+const keepKeysAfterDraw = ($: EngineInterface): void => afterDraw($, () => keepKeys($, 'keys'))
 // Answering opens the pane again without closeOnEscape (each open sets it anew); leaving puts it back. A host that refuses the
 // re-open leaves the pane as it was: fail open.
 async function setAnswering($: EngineInterface, on: boolean): Promise<void> {
@@ -405,7 +407,7 @@ async function openPane($: EngineInterface) {
 async function escBack($: EngineInterface): Promise<void> {
   const r = pageEsc(await readNav($))
   await writeNav($, r.nav)
-  $.clock.after(REFOCUS_MS, () => { void $.ui.open(openArgs()).then(() => keepKeys($, 'keys')).catch(() => {}) })
+  afterDraw($, () => { void $.ui.open(openArgs()).then(() => keepKeys($, 'keys')).catch(() => {}) })
   const to = r.nav.page.epic
   if (to !== null && to !== (await read($, epic))) await update($, epic, () => to)
   await fetchPage($, r.nav.page)
@@ -1004,7 +1006,11 @@ export const register: Register = on => {
     // the language marker: `l EN` / `l KR` beside an Input (the key works there), bare `EN` / `KR` on mobile (a Button only)
     const langWord = s(lang$ === 'en' ? 'langEN' : 'langKR')
     const marker = carriesInput(e.surface) ? s('langMarker', { lang: langWord }) : langWord
-    const langButton = <Button key="lang" plain dimColor label={marker} onPress={() => toggleLang($)} />
+    const langButton = <Button key="lang" plain dimColor label={marker} onPress={async () => {
+      await toggleLang($)
+      if (!compact && (await read($, page)).name !== 'ANSWER') keepKeysAfterDraw($)
+      else if (!compact) keepKeys($, 'answer')
+    }} />
 
     // The page stack. An EPIC that left the listing sends the pane to HOME; the selected row is kept per level by its id and
     // falls to the nearest listed row when it leaves; what a row opens comes from pane.ts.
@@ -1055,12 +1061,11 @@ export const register: Register = on => {
         await $.ui.close({ id: PANE })
         return
       }
-      const moved = JSON.stringify(r.nav.page) !== JSON.stringify(before.page)
       await writeNav($, r.nav)
       const to = r.nav.page.epic
       if (to !== null && to !== (await read($, epic))) await update($, epic, () => to)
-      if (moved) await fetchPage($, r.nav.page)
-      if (moved && !compact && r.nav.page.name !== 'ANSWER') keepKeysAfterDraw($)
+      if (JSON.stringify(r.nav.page) !== JSON.stringify(before.page)) await fetchPage($, r.nav.page)
+      if (!compact && r.nav.page.name !== 'ANSWER') keepKeysAfterDraw($)
       if (r.hint === 'noFlag') await update($, flagHint, () => true)
     }
     const act = async (key: Exclude<PageKey, null>): Promise<void> => {
@@ -1369,7 +1374,7 @@ export const register: Register = on => {
           </Box>
         )
       } else if (pg.name === 'ANSWER') {
-        // who asks, the question, a context line, the card's options as Buttons, then the Input on a surface that carries one
+        // who asks, the question, a context line, the Input on a surface that carries one, then the card's options as Buttons
         // (a free-text ask has no input on mobile)
         const d = draft !== null && draft.task === pg.epic && draft.story === (storyId ?? '') && draft.entry === pg.entry ? draft : null
         const qs = d?.cards[0]?.questions ?? []
@@ -1387,15 +1392,16 @@ export const register: Register = on => {
             <Text bold>{question === '' ? askTitle ?? '' : `"${question}"`}</Text>
             <Text dimColor wrap="truncate-end">{`${s('f2AnswerContext')}  ${askTitle ?? d?.cards[0]?.title ?? ''}`}</Text>
             {rule('r2')}
-            {optionButtons}
             {compact
-              ? optionButtons === null && <Text dimColor>{s('f2AnswerDesktopOnly')}</Text>
+              ? optionButtons ?? <Text dimColor>{s('f2AnswerDesktopOnly')}</Text>
               : (
                 <Box>
                   <Box flexShrink={0}><Text color="claude">{`${s('f2AnswerPrompt')} ›`}</Text></Box>
                   <Box flexShrink={1} marginLeft={1} height={1} overflow="hidden"><Input key="answer" autoFocus value={buffer} submitLabel={s('f2AnswerSubmit')} onInput={keep(onKey)} onSubmit={submitAnswer} /></Box>
                 </Box>
               )}
+            {/* below the Input: with a Button above it the host hands the keys to the prompt (seen live) */}
+            {!compact && optionButtons}
             {failed !== '' && <Text color="error">{failed}</Text>}
             {rule('r3')}
           </Box>
