@@ -404,11 +404,28 @@ teams ships a small mod: a band above the prompt, a status line that appears onl
 
 - **Band.** One row above the prompt, shown only while a run in this repo is running: title, what it is doing now, a short progress bar with `<done>/<total>`, and the buttons `board` (opens the pane) and `needs you <n>` (shown when `<n>` nodes wait for you). Other mods' bands stay visible below it.
 - **Status line.** Shown only when you must act: `needs you: <n> waiting - open /teams-status`. The engine adds the `teams: ` prefix and draws it as a notice. Otherwise there is no status line.
-- **`/teams-status`** opens the pane in a rounded frame; `Esc`, `q` or `/teams-status` again closes it. A header (title, state, day, done/total), then **Now**: what the run is doing, one line per active actor (team, card key, stage or node, vendor·model where recorded, elapsed) and whether you are needed. Below it the tabs Home, Floor, STORYs, Decisions, Log and Report (keys `0`-`5`; the selected one is bright with a dot) beside the cost. Floor has one line per worker (icon and colour by state, a spinner while acting) and a hand-off feed; STORYs one aligned row per story (`j`/`k` move, `g` opens its run in `/graph-status`). Decisions is the timeline of who proposed what, each verdict (accept or reject, score, actor, reason, blocking/problems/gaps), retries and re-judges, re-splits, defects filed with their evidence, your answers and the task's decisions. Pick a card with ↑↓ and Enter to see only its thread. Log lists events as sentences with local time. The pane follows the last run you started with `tm_open` or `tm_run`. With none, it falls back to the newest running task of this repo (main checkout and linked worktrees; a task from another worktree is marked `⑂ <worktree>`); with neither, `No teams run in this session.` The pane opens on **Home** (key `0`): progress bar, metric tiles (progress, stories, cost, needs you), the numbered stage pipeline with Build's packages under it, four story lanes (in progress, needs you, up next, done) and the latest events — boxes on the terminal (one line each in a narrow pane), one drawn board on desktop, mobile and vscode. An EPIC row reads `E-xxxxxxxx · <name>`, a short natural-language name taken from its request. The Claude app over Remote Control is not attached as a surface (Claude Code 2.1.310, checked 2026-10-26: `$.session.surfaces()` reads `terminal` only), so a phone there is not told apart. On terminal, desktop and vscode `/teams-status` opens the pane and answers with one line (`pane opened`), no board text. On a mobile surface, a headless run, an unknown surface or a pane that was not seated it answers with the board as text: EPIC, progress bar, tiles, stages, what waits on you, lanes and the last four events. Known gap: over Remote Control a phone beside a terminal gets the one line; read the board with `node teams/scripts/view.mjs --once` or open the pane.
+- **`/teams-status`** opens the pane in a rounded frame on **HOME**; `q` or `/teams-status` again closes it. HOME lists what waits on you (`⚑`) first, then each open EPIC of this repo with its running and waiting STORYs (main checkout and linked worktrees; a task from another worktree is marked `⑂ <worktree>`). With none, `No teams run in this session.` A finished STORY is not listed, and a finished EPIC leaves the list. An EPIC row reads `E-xxxxxxxx · <name>`, a short natural-language name taken from its request. The Claude app over Remote Control is not attached as a surface (Claude Code 2.1.310, checked 2026-10-26: `$.session.surfaces()` reads `terminal` only), so a phone there is not told apart. On terminal, desktop and vscode `/teams-status` opens the pane and answers with one line (`pane opened`), no board text. On a mobile surface, a headless run, an unknown surface or a pane that was not seated it answers with the board as text: EPIC, progress bar, tiles, stages, what waits on you, lanes and the last four events. Known gap: over Remote Control a phone beside a terminal gets the one line; read the board with `node teams/scripts/view.mjs --once` or open the pane.
+- **Pages.** Every page is reached by mouse click as well as by keys: each row a key opens is also clickable.
+
+  | Page | Shows | Opened from |
+  |---|---|---|
+  | `HOME` | flags and open EPICs | `/teams-status`, or `board` on the band |
+  | `FLOOR` | one EPIC: summary, timeline, one row per Phase | an EPIC row |
+  | `PHASE` | one Phase: who is running, hand-offs, decisions | a Phase row (1-5) of `FLOOR` |
+  | `ENTRY` | one hand-off or decision in full | its row in `PHASE` |
+  | `STORY` | one STORY: flow, attempts, now, verdicts, messages | a STORY row |
+  | `LOG` | the STORY's events | the `Log` row of `STORY` |
+  | `STORY_REPORT` | what a passed STORY delivered and its score | the `Report` row of `STORY` |
+  | `EPIC_REPORT` | the run's `80-report.md` | the `6 Report` row of `FLOOR` |
+  | `ANSWER` | a question and its options | an ask flag on `HOME`, or the `needs you` row of `STORY` |
+
+- **Keys.** `w` `s` move the selection, or scroll on `LOG`, `STORY_REPORT` and `EPIC_REPORT`. `d` or `⏎` opens, `a` goes back, `n` selects the next `⚑` flag on `HOME` (`⏎` then opens it), `q` closes, `l` switches the language. `Esc` closes the pane on `HOME` only and goes back on other pages. On `ANSWER` letters are typed as text and an empty `⏎` cancels; there, in the terminal session checked (Claude Code 2.1.358), `Esc` only handed the keys back to the prompt and the page stayed.
+- **Mouse controls.** `back`, `next ⚑` and `close` are at the bottom of every page. On terminal, desktop and vscode `▲` `▼` are drawn on `LOG`, `STORY_REPORT`, `EPIC_REPORT` and `PHASE` (on `PHASE` they move the selected row). Mobile draws `▲` `▼` on every page, plus an `open` button for the selected row.
+- **Answering.** The options of a question are clickable; a click sends that answer at once and discards typed text. Mobile has no text Input, so a free-text ask is answered on terminal, desktop or vscode.
 - **Verdict ledger.** Every judge node that settles writes a `verdict` line to the task ledger (`node_id`, `stage`, `actor` vendor·model when known, `verdict`, `score`, `reason` up to 300 characters), so a re-judge keeps the earlier verdict. A person's `tm_submit` answer is recorded with its text (up to 300 characters). `view.mjs --once --format teams|decisions` prints what the pane draws.
-- **End-of-run card.** When a run of this session ends (finished or blocked), the band shows one card in place of the running row: the verdict, `failed <n>`, up to three things that need you (`+<n> more` for the rest), a `report` button and `×`. A blocked run shows the card without the button until `80-report.md` exists. `report` opens the pane on that run's Report tab; `×`, or opening the Report tab, clears the card. A run that ended before the session started gets no card.
-- **Report tab.** Key `4` shows the run's `80-report.md` in the pane: the file path on the first line, then (when the file is longer than 20000 characters) a notice with the number of lines left out, then the report text. The tab follows the pane's run, and the file is read again only while the tab is open. Chatting the report back to you is unchanged.
-- **Interactive only, nothing lost without it.** The card and the tab need an interactive surface. Without one, or with the `modules` line removed, the report is still written and still relayed in chat.
+- **End-of-run card.** When a run of this session ends (finished or blocked), the band shows one card in place of the running row: the verdict, `failed <n>`, up to three things that need you (`+<n> more` for the rest), a `report` button and `×`. A blocked run shows the card without the button until `80-report.md` exists. `report` opens the pane aimed at that run's `FLOOR` page with the `6 Report` row selected; pressing it, or `×`, clears the card. Known gap: a finished EPIC has left the list, so the pane shows `HOME` instead (seen live); read the report in the chat or in the file. A run that ended before the session started gets no card.
+- **EPIC report.** `EPIC_REPORT` shows the verdict, the file path of `80-report.md`, then (when the file is longer than 20000 characters) a notice with the number of lines left out, then the report text. Because a finished EPIC leaves the list, this page serves an EPIC that is still listed, for example a reopened one; with no file it says so. The file is read again only while the page is open. Chatting the report back to you is unchanged.
+- **Interactive only, nothing lost without it.** The card and the report page need an interactive surface. Without one, or with the `modules` line removed, the report is still written and still relayed in chat.
 - **Language.** English by default; Korean when Claude Code's `language` setting is Korean.
 - **Toasts** for events after the session started (`<id8>` is the first 8 characters of the task id):
   - `E-<id8> <node_id> failed`
@@ -423,7 +440,7 @@ Known limitation: a session that started with no UI surface (headless or SDK-hos
 
 ### Screenshots
 
-Captured from a real Claude Code 2.1.293 session on a scratch repo (a size-L task with a small budget, so it stops before shape).
+The `/teams-status` page images were captured in a live Claude Code 2.1.358 terminal session over invented demo tasks; the mobile, desktop and vscode renders of these pages are not captured. The band, end card, toast, gate and guard images are older captures.
 
 ![status-band](docs/images/status-band.png)
 The band while a run is going: title, what it is doing now and progress; select it to open `/teams-status`.
@@ -435,50 +452,50 @@ The band when a running STORY's question is forwarded to you (live capture, fixt
 ![status-band-message](docs/images/status-band-message.png)
 The band when a message to you is unread (live capture, fictional repo): a `✉ <who> -> you: <text>` row sits under the run row, cut with `…` when long. It stays until you post or submit later than the message; opening the pane does not clear it.
 
-![pane-threads](docs/images/pane-threads.png)
-A STORY page's Messages section (live capture, fictional repo): one line per message — from, `->`, to, text, time — columns aligned, newest last, the STORY's own thread first and `all` (broadcasts) as its own thread. A long text ends in `…`; in a narrow pane the date drops and the clock stays. It reads `node teams/scripts/view.mjs --once`, which prints the same threads.
-
-![pane-epics](docs/images/pane-epics.png)
-The EPIC list at the top of the pane: one row per open EPIC — key, title, state, progress and age, columns aligned for Korean and English titles; at a narrow width the age and count drop before the title is cut.
-
 ![pane-home](docs/images/pane-home.png)
-The Home tab on the terminal (fictional data): at a glance, how far the EPIC is, what it costs, which stage it is in, which packages are building or failed, and the question waiting on you.
-
-![pane-home-app](docs/images/pane-home-app.png)
-The same Home tab as drawn on desktop, mobile and vscode: the pipeline fans out from Build to each package and folds back into Integrate, the lanes are cards, the waiting question is highlighted. Rendered from the board this surface receives; not yet seen in the Claude desktop app itself.
+`HOME`, the first thing you see: the question waiting on you on top, then each open EPIC with its STORYs, progress, time and cost.
 
 ![pane-floor](docs/images/pane-floor.png)
-The FLOOR page on the terminal (fictional data): each EPIC is a boxed card with STORY progress, elapsed time and cost, a progress sparkline and a cost sparkline by Phase beside the recorded total, and a STORY strip by state. Rows and bars are coloured by state; a tall, wide pane adds the timeline strip.
+`FLOOR`, when you want one EPIC at a glance: STORY count, cost by Phase, the timeline and which Phase needs you.
 
 ![pane-floor-110](docs/images/pane-floor-110.png)
-The same FLOOR page at 110 columns: the card keeps its three lines and the strip narrows with it; text that no longer fits ends in `…`.
+`FLOOR` at 110 columns, for a narrow window: the same rows, with text that no longer fits ending in `…`.
 
 ![pane-phase](docs/images/pane-phase.png)
-The PHASE page you reach by selecting a FLOOR row: one row per Phase with a bar, wall time, cost and share, then the sections in boxes. It refreshes by itself as the ledger changes. The page a row opens (worker, hand-off, decision, STORY) says what is being done now (the live worker's node, step and elapsed, and the newest log line) and what was judged (the verdict with score/threshold and reason, decisions with their reason), read from the same task data `tm_status`/`tm_ticket` read. Empty Phase cells are blank, not hatched, and Phase names are not cut at 110 columns.
+`PHASE`, when a Phase is running or looks stuck: who is working or waiting, what was handed over and what the judges decided.
 
 ![pane-phase-110](docs/images/pane-phase-110.png)
-The same PHASE page at 110 columns, columns still aligned.
+`PHASE` at 110 columns: the same three sections, shortened.
+
+![pane-entry](docs/images/pane-entry.png)
+`ENTRY`, when a row in `PHASE` is cut short: the whole verdict or hand-off with its time, judge and reason.
 
 ![pane-story](docs/images/pane-story.png)
-The STORY page a row opens (live capture in tmux at 190 columns, fictional data): Now shows the running worker's step, model and elapsed with the newest log line under it, and Judged shows the verdict with its score and reason and the decisions filed against the card.
+`STORY`, when you follow one STORY: its flow and attempts, what it is doing now, why the last attempt was rejected, and the question it asks you.
 
 ![pane-story-110](docs/images/pane-story-110.png)
-The same page at 110 columns: the pane narrows and text that no longer fits ends in `…`.
+`STORY` at 110 columns: long lines end in `…`.
+
+![pane-threads](docs/images/pane-threads.png)
+The Messages section of a `STORY` page: who told whom what and when, the STORY's own thread first and broadcasts (`all`) after it. Read it to see what a STORY was answered; `node teams/scripts/view.mjs --once` prints the same threads.
+
+![pane-log](docs/images/pane-log.png)
+`LOG`, when you need the order of events: the STORY's attempts and questions with their times.
+
+![pane-story-report](docs/images/pane-story-report.png)
+`STORY_REPORT`, after a STORY you have open passes its gate: what it delivered, the judge's score, and the calls to look again.
+
+![pane-report](docs/images/pane-report.png)
+`EPIC_REPORT`, to read a listed EPIC's `80-report.md` (here the first attempt of a reopened one): verdict, file path and text, with `▲` `▼`.
+
+![pane-answer](docs/images/pane-answer.png)
+`ANSWER`, when a `⚑` waits on you: the question, a box for your own words and the offered options to click.
 
 ![pane-floor-app](docs/images/pane-floor-app.png)
 The timeline and the packages chart as drawn where the surface carries an Svg (desktop, mobile, vscode); the terminal draws the same facts with a strip and text. Rendered from the Svg this surface receives; not yet seen in the Claude desktop app itself.
 
-![status-teams](docs/images/status-teams.png)
-The Teams tab: who is working on what right now, per team and card, with the stage rail and progress.
-
-![status-decisions](docs/images/status-decisions.png)
-The Decisions tab: who proposed what, each verdict with its reason, retries and filed defects, so you can see why the run went the way it did.
-
 ![end-card](docs/images/end-card.png)
 The end-of-run card: verdict, what needs you, `report` and `×`.
-
-![pane-report](docs/images/pane-report.png)
-The Report tab, opened from the card: the path of `80-report.md`, then the report.
 
 ![toast](docs/images/toast.png)
 A toast when a run of this session ends.

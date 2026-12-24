@@ -400,11 +400,28 @@ teams는 작은 mod를 함께 제공합니다. 현재 세션의 실행을 보여
 
 - **밴드.** 프롬프트 위 한 줄이며, 이 저장소의 실행이 돌고 있는 동안에만 보입니다. 제목, 지금 하는 일, 짧은 진행 막대와 `<done>/<total>`, 버튼 `board`(패널 열기)와 `needs you <n>`(사용자를 기다리는 노드가 `<n>`개일 때 표시)가 있습니다. 다른 mod의 밴드는 그 아래에 그대로 보입니다.
 - **상태 줄.** 직접 처리해야 할 때만 나타납니다. `needs you: <n> waiting - open /teams-status`. 엔진이 `teams: ` 접두어를 붙여 알림으로 그립니다. 그 외에는 상태 줄이 없습니다.
-- **`/teams-status`**가 둥근 테두리 패널을 엽니다. `Esc`, `q`, 또는 `/teams-status`를 다시 입력하면 닫힙니다. 헤더(제목, 상태, 일차, done/total) 아래 **지금** 영역에 실행이 하는 일, 일하는 주체마다 한 줄(팀, 카드 키, 단계나 노드, 기록된 경우 vendor·model, 경과 시간), 사용자가 필요한지가 나옵니다. 그 아래 Home, Floor, STORYs, Decisions, Log, Report 탭(키 `0`-`5`, 선택된 탭은 점과 함께 밝게)과 비용이 있습니다. Floor는 일하는 주체마다 한 줄(상태별 아이콘과 색, 작업 중이면 스피너)과 인계 피드를, STORYs는 스토리마다 정렬된 한 줄을 보여 줍니다(`j`/`k`로 이동, `g`로 그 실행을 `/graph-status`에서 엽니다). Decisions는 누가 무엇을 제안했는지, 각 판정(승인·반려, 점수, 판정자, 사유, blocking/problems/gaps), 재시도와 재판정, 재분할, 근거와 함께 등록된 결함, 사용자의 답변, 태스크의 결정을 시간순으로 보여 줍니다. ↑↓와 Enter로 카드를 고르면 그 카드의 흐름만 보입니다. Log는 이벤트를 현지 시각이 붙은 문장으로 보여 줍니다. 패널은 `tm_open`이나 `tm_run`으로 마지막에 시작한 실행을 따라갑니다. 그런 실행이 없으면 이 저장소(메인 체크아웃과 연결된 워크트리)에서 가장 최근에 돌고 있는 작업으로 대체하고(다른 워크트리의 작업은 `⑂ <worktree>`로 표시), 그것도 없으면 `No teams run in this session.`이 표시됩니다. 패널은 **홈** 탭(키 `0`)으로 열립니다. 진행 막대, 지표 타일(진행률, 스토리, 비용, 확인 필요), 번호 붙은 단계 파이프라인과 그 아래 구현 단계의 패키지, 스토리 레인 넷(진행 중, 확인 필요, 다음, 완료), 최근 이벤트가 나옵니다. 터미널에서는 상자로(좁은 패널에서는 한 줄씩), 데스크톱·모바일·vscode에서는 그림 한 장으로 그립니다. EPIC 행은 `E-xxxxxxxx · <name>`으로 읽히며, name은 요청에서 뽑은 짧은 자연어 이름입니다. Remote Control로 연 Claude 앱은 surface로 붙지 않으므로(Claude Code 2.1.310, 2026-10-26 확인: `$.session.surfaces()`가 `terminal`만 돌려줌) 거기 있는 휴대폰은 구별되지 않습니다. 터미널, 데스크톱, vscode에서는 `/teams-status`가 패널을 열고 한 줄(`pane opened`)만 답하며 보드 글은 없습니다. 모바일 surface, 헤드리스 실행, 알 수 없는 surface, 패널이 자리 잡지 못한 경우에는 보드를 글로 답합니다. EPIC, 진행 막대, 타일, 단계, 확인 필요, 레인, 최근 이벤트 네 줄입니다. 알려진 한계: Remote Control로 터미널 옆에 붙은 휴대폰은 한 줄만 받습니다. 보드는 `node teams/scripts/view.mjs --once`로 읽거나 패널을 여세요.
+- **`/teams-status`**가 둥근 테두리 패널을 **HOME**에서 엽니다. `q`나 `/teams-status`를 다시 입력하면 닫힙니다. HOME은 나를 기다리는 것(`⚑`)을 맨 위에, 그 아래에 이 저장소의 열린 EPIC과 그 안에서 진행 중이거나 기다리는 STORY를 보여 줍니다(메인 체크아웃과 연결된 워크트리. 다른 워크트리의 작업은 `⑂ <worktree>`로 표시). 없으면 `No teams run in this session.`이 표시됩니다. 끝난 STORY는 목록에 없고, 끝난 EPIC은 목록에서 빠집니다. EPIC 행은 `E-xxxxxxxx · <name>`으로 읽히며, name은 요청에서 뽑은 짧은 자연어 이름입니다. Remote Control로 연 Claude 앱은 surface로 붙지 않으므로(Claude Code 2.1.310, 2026-10-26 확인: `$.session.surfaces()`가 `terminal`만 돌려줌) 거기 있는 휴대폰은 구별되지 않습니다. 터미널, 데스크톱, vscode에서는 `/teams-status`가 패널을 열고 한 줄(`pane opened`)만 답하며 보드 글은 없습니다. 모바일 surface, 헤드리스 실행, 알 수 없는 surface, 패널이 자리 잡지 못한 경우에는 보드를 글로 답합니다. EPIC, 진행 막대, 타일, 단계, 확인 필요, 레인, 최근 이벤트 네 줄입니다. 알려진 한계: Remote Control로 터미널 옆에 붙은 휴대폰은 한 줄만 받습니다. 보드는 `node teams/scripts/view.mjs --once`로 읽거나 패널을 여세요.
+- **페이지.** 모든 페이지는 키뿐 아니라 마우스 클릭으로도 갑니다. 키로 여는 행은 클릭해도 열립니다.
+
+  | 페이지 | 보여 주는 것 | 여는 곳 |
+  |---|---|---|
+  | `HOME` | 깃발과 열린 EPIC | `/teams-status`, 또는 밴드의 `board` |
+  | `FLOOR` | EPIC 하나: 요약, 타임라인, Phase별 한 줄 | EPIC 행 |
+  | `PHASE` | Phase 하나: 지금 일하는 주체, 인계, 결정 | `FLOOR`의 Phase 행(1-5) |
+  | `ENTRY` | 인계나 결정 하나의 전체 내용 | `PHASE`의 그 행 |
+  | `STORY` | STORY 하나: 흐름, 시도, 지금, 판정, 메시지 | STORY 행 |
+  | `LOG` | 그 STORY의 이벤트 | `STORY`의 `Log` 행 |
+  | `STORY_REPORT` | 통과한 STORY가 전달한 것과 점수 | `STORY`의 `Report` 행 |
+  | `EPIC_REPORT` | 실행의 `80-report.md` | `FLOOR`의 `6 Report` 행 |
+  | `ANSWER` | 질문과 선택지 | `HOME`의 질문 깃발, 또는 `STORY`의 `needs you` 행 |
+
+- **키.** `w` `s`는 선택을 옮기고, `LOG`, `STORY_REPORT`, `EPIC_REPORT`에서는 스크롤합니다. `d`나 `⏎`는 열기, `a`는 뒤로, `n`은 `HOME`의 다음 `⚑` 깃발 선택(이어서 `⏎`로 열기), `q`는 닫기, `l`은 언어 전환입니다. `Esc`는 `HOME`에서만 패널을 닫고 다른 페이지에서는 뒤로 갑니다. `ANSWER`에서는 글자가 그대로 입력되고 빈 `⏎`가 취소입니다. 다만 확인한 터미널 세션(Claude Code 2.1.358)에서 `ANSWER`의 `Esc`는 키를 프롬프트로 돌려줄 뿐 페이지는 그대로였습니다.
+- **마우스 컨트롤.** 모든 페이지 아래에 `back`, `next ⚑`, `close`가 있습니다. 터미널, 데스크톱, vscode는 `▲` `▼`를 `LOG`, `STORY_REPORT`, `EPIC_REPORT`, `PHASE`에 그립니다(`PHASE`에서는 선택한 행이 움직입니다). 모바일은 모든 페이지에 `▲` `▼`를 그리고, 선택한 행을 여는 `open` 버튼도 둡니다.
+- **답하기.** 질문의 선택지는 클릭할 수 있고, 클릭하면 그 답이 바로 전송되며 입력하던 글은 버려집니다. 모바일에는 글 입력창(Input)이 없으므로, 직접 써야 하는 질문은 터미널, 데스크톱, vscode에서 답합니다.
 - **판정 기록.** 판정 노드가 끝날 때마다 태스크 ledger에 `verdict` 줄(`node_id`, `stage`, 알 수 있으면 `actor` vendor·model, `verdict`, `score`, 300자 이하 `reason`)을 남기므로 재판정이 이전 판정을 지우지 않습니다. 사람의 `tm_submit` 답변은 본문(300자 이하)과 함께 기록됩니다. `view.mjs --once --format teams|decisions`가 패널이 그리는 내용을 출력합니다.
-- **실행 종료 카드.** 이 세션의 실행이 끝나면(완료 또는 막힘) 밴드가 실행 중 줄 대신 카드를 하나 보여 줍니다. 결과, `failed <n>`, 사용자가 처리할 항목 최대 3개(나머지는 `+<n> more`), `report` 버튼과 `×`입니다. 막힌 실행은 `80-report.md`가 생길 때까지 버튼 없이 카드만 나옵니다. `report`는 그 실행의 Report 탭을 패널에서 열고, `×`나 Report 탭을 열면 카드가 사라집니다. 세션 시작 전에 끝난 실행에는 카드가 없습니다.
-- **Report 탭.** 키 `4`가 패널에 실행의 `80-report.md`를 보여 줍니다. 첫 줄은 파일 경로이고, 파일이 20000자보다 길면 생략한 줄 수를 알리는 안내가 이어지며, 그 뒤에 보고서 본문이 나옵니다. 탭은 패널이 보는 실행을 따르고, 파일은 탭이 열려 있는 동안에만 다시 읽습니다. 채팅으로 보고서를 전달하는 방식은 그대로입니다.
-- **대화형 전용, 없어도 잃는 것 없음.** 카드와 탭은 대화형 표면이 있어야 합니다. 표면이 없거나 `modules` 줄을 지우면 보고서는 그대로 작성되고 채팅으로도 전달됩니다.
+- **실행 종료 카드.** 이 세션의 실행이 끝나면(완료 또는 막힘) 밴드가 실행 중 줄 대신 카드를 하나 보여 줍니다. 결과, `failed <n>`, 사용자가 처리할 항목 최대 3개(나머지는 `+<n> more`), `report` 버튼과 `×`입니다. 막힌 실행은 `80-report.md`가 생길 때까지 버튼 없이 카드만 나옵니다. `report`는 패널을 그 실행의 `FLOOR` 페이지로 향하게 열며 `6 Report` 행을 선택해 둡니다. 이 버튼이나 `×`를 누르면 카드가 사라집니다. 알려진 한계: 끝난 EPIC은 목록에서 빠졌기 때문에 패널은 대신 `HOME`을 보여 줍니다(실제로 확인). 보고서는 채팅이나 파일에서 읽으세요. 세션 시작 전에 끝난 실행에는 카드가 없습니다.
+- **EPIC 보고서.** `EPIC_REPORT`는 판정, `80-report.md`의 파일 경로, (파일이 20000자보다 길면) 생략한 줄 수 안내, 보고서 본문을 차례로 보여 줍니다. 끝난 EPIC은 목록에서 빠지므로 이 페이지는 다시 연 EPIC처럼 아직 목록에 있는 EPIC을 위한 것이며, 파일이 없으면 없다고 알려 줍니다. 파일은 페이지가 열려 있는 동안에만 다시 읽습니다. 채팅으로 보고서를 전달하는 방식은 그대로입니다.
+- **대화형 전용, 없어도 잃는 것 없음.** 카드와 보고서 페이지는 대화형 표면이 있어야 합니다. 표면이 없거나 `modules` 줄을 지우면 보고서는 그대로 작성되고 채팅으로도 전달됩니다.
 - **언어.** 기본은 영어이고, Claude Code의 `language` 설정이 한국어이면 한국어로 표시됩니다.
 - **토스트**는 세션 시작 이후의 이벤트에 뜹니다(`<id8>`은 태스크 id 앞 8자):
   - `E-<id8> <node_id> failed`
@@ -419,7 +436,7 @@ teams는 작은 mod를 함께 제공합니다. 현재 세션의 실행을 보여
 
 ### 스크린샷
 
-스크래치 저장소에서 실제 Claude Code 2.1.293 세션으로 찍었습니다(예산을 작게 준 size L 작업이라 shape 전에 멈춥니다). 화면 문구는 영어 기본값입니다.
+`/teams-status` 페이지 그림은 지어낸 데모 작업을 두고 Claude Code 2.1.358 터미널 실제 세션에서 찍었습니다. 이 페이지들의 모바일, 데스크톱, vscode 화면은 찍지 않았습니다. 밴드, 종료 카드, 토스트, 게이트, 가드 그림은 이전에 찍은 것입니다. 화면 문구는 영어 기본값입니다.
 
 ![status-band](docs/images/status-band.png)
 실행 중일 때의 밴드: 제목, 지금 하는 일, 진행률. 선택하면 `/teams-status`가 열립니다.
@@ -431,50 +448,50 @@ teams는 작은 mod를 함께 제공합니다. 현재 세션의 실행을 보여
 ![status-band-message](docs/images/status-band-message.png)
 나에게 온 메시지를 아직 읽지 않았을 때의 밴드(실제 캡처, 가상 저장소): 실행 줄 아래에 `✉ <보낸이> -> you: <내용>` 줄이 뜨고, 길면 `…`로 잘립니다. 메시지보다 나중에 내가 글을 올리거나 `tm_submit`을 하기 전까지 유지되며, 패널을 열어도 지워지지 않습니다.
 
-![pane-threads](docs/images/pane-threads.png)
-STORY 페이지의 Messages 영역(실제 캡처, 가상 저장소): 메시지마다 한 줄 — 보낸이, `->`, 받는이, 내용, 시각 — 열이 맞고 최신이 맨 아래이며, 그 STORY의 스레드가 먼저, `all`(전체 공지)은 별도 스레드로 나옵니다. 긴 내용은 `…`로 끝나고, 폭이 좁으면 날짜를 빼고 시각만 남깁니다. `node teams/scripts/view.mjs --once`도 같은 스레드를 출력합니다.
-
-![pane-epics](docs/images/pane-epics.png)
-패널 위쪽의 EPIC 목록: 열린 EPIC마다 한 줄 — 키, 제목, 상태, 진행, 경과 시간. 한글·영어 제목 모두 열이 맞고, 폭이 좁으면 제목을 자르기 전에 경과 시간과 개수부터 뺍니다.
-
 ![pane-home](docs/images/pane-home.png)
-터미널의 홈 탭(가상 데이터): EPIC이 어디까지 왔는지, 비용, 지금 단계, 어떤 패키지가 만들어지는 중이거나 실패했는지, 나를 기다리는 질문을 한눈에 봅니다.
-
-![pane-home-app](docs/images/pane-home-app.png)
-데스크톱·모바일·vscode에서 그리는 같은 홈 탭: 파이프라인이 구현에서 패키지마다 갈라졌다가 통합으로 모이고, 레인은 카드로, 기다리는 질문은 강조됩니다. 이 surface가 받는 보드를 렌더한 그림이며, Claude 데스크톱 앱 화면에서는 아직 보지 않았습니다.
+`HOME`, 처음 보는 화면: 나를 기다리는 질문이 맨 위에, 그 아래에 열린 EPIC마다 STORY, 진행, 시간, 비용이 나옵니다.
 
 ![pane-floor](docs/images/pane-floor.png)
-터미널의 FLOOR 페이지(가상 데이터): EPIC마다 상자 카드에 STORY 진행, 경과 시간, 비용과 함께 Phase별 진행 스파크라인(sparkline)·비용 스파크라인이 기록된 합계 옆에 나오고, 그 아래에 상태별 STORY 띠가 있습니다. 행과 막대는 상태별 색이며, 창이 크면 타임라인 띠가 더해집니다.
+`FLOOR`, EPIC 하나를 한눈에 볼 때: STORY 수, Phase별 비용, 타임라인, 나를 기다리는 Phase.
 
 ![pane-floor-110](docs/images/pane-floor-110.png)
-110열의 같은 FLOOR 페이지: 카드는 세 줄을 유지하고 띠는 폭에 맞춰 줄며, 들어가지 않는 글은 `…`로 끝납니다.
+창이 좁을 때의 110열 `FLOOR`: 행은 같고, 들어가지 않는 글은 `…`로 끝납니다.
 
 ![pane-phase](docs/images/pane-phase.png)
-FLOOR에서 행을 골라 들어가는 PHASE 페이지: Phase마다 막대, 걸린 시간, 비용, 비중이 한 줄이고 그 아래 구역은 상자로 나뉩니다. 원장이 바뀌면 저절로 갱신됩니다. 행을 열면 나오는 페이지(작업자, 인계, 결정, STORY)는 지금 하는 일(작업 중인 노드·단계·경과, 가장 최근 로그 한 줄)과 내린 판단(점수/기준과 이유가 붙은 판정, 이유가 붙은 결정)을 `tm_status`/`tm_ticket`이 읽는 같은 작업 데이터에서 보여 줍니다. 빈 Phase 칸은 빗금 없이 비어 있고, 110열에서도 Phase 이름이 잘리지 않습니다.
+`PHASE`, 어떤 Phase가 진행 중이거나 막혀 보일 때: 누가 일하거나 기다리는지, 무엇이 인계됐는지, 판정자가 무엇을 결정했는지.
 
 ![pane-phase-110](docs/images/pane-phase-110.png)
-110열의 같은 PHASE 페이지, 열은 그대로 맞춰집니다.
+110열의 `PHASE`: 같은 세 구역이 짧게 나옵니다.
+
+![pane-entry](docs/images/pane-entry.png)
+`ENTRY`, `PHASE`의 행이 잘려 있을 때: 판정이나 인계 전체를 시각, 판정자, 사유와 함께 읽습니다.
 
 ![pane-story](docs/images/pane-story.png)
-행을 열면 나오는 STORY 페이지(tmux 190열 실제 캡처, 가상 데이터): 지금 구역은 일하는 작업자의 단계·모델·경과와 그 아래 가장 최근 로그 한 줄을, 판단 구역은 점수와 이유가 붙은 판정과 이 카드에 남은 결정을 보여 줍니다.
+`STORY`, STORY 하나를 따라갈 때: 흐름과 시도, 지금 하는 일, 지난 시도가 반려된 이유, 나에게 묻는 질문.
 
 ![pane-story-110](docs/images/pane-story-110.png)
-같은 페이지의 110열 모습: 패널이 좁아지고 들어가지 않는 글은 `…`로 끝납니다.
+110열의 `STORY`: 긴 줄은 `…`로 끝납니다.
+
+![pane-threads](docs/images/pane-threads.png)
+`STORY` 페이지의 Messages 영역: 누가 누구에게 언제 무엇을 말했는지, 그 STORY의 스레드가 먼저, 전체 공지(`all`)가 그다음입니다. STORY가 어떤 답을 받았는지 확인할 때 봅니다. `node teams/scripts/view.mjs --once`도 같은 스레드를 출력합니다.
+
+![pane-log](docs/images/pane-log.png)
+`LOG`, 일이 일어난 순서를 알아야 할 때: 그 STORY의 시도와 질문이 시각과 함께 나옵니다.
+
+![pane-story-report](docs/images/pane-story-report.png)
+`STORY_REPORT`, 열어 둔 STORY가 게이트를 통과한 뒤: 무엇을 전달했는지, 판정 점수, 다시 살펴볼 때 쓰는 호출.
+
+![pane-report](docs/images/pane-report.png)
+`EPIC_REPORT`, 목록에 있는 EPIC의 `80-report.md`를 읽을 때(여기서는 다시 연 EPIC의 첫 시도): 판정, 파일 경로, 본문, `▲` `▼`.
+
+![pane-answer](docs/images/pane-answer.png)
+`ANSWER`, `⚑`가 나를 기다릴 때: 질문, 직접 쓰는 입력창, 클릭할 수 있는 선택지.
 
 ![pane-floor-app](docs/images/pane-floor-app.png)
 Svg를 그리는 surface(데스크톱·모바일·vscode)의 타임라인과 패키지 차트이며, 터미널은 같은 내용을 띠와 글자로 그립니다. 이 surface가 받는 Svg를 렌더한 그림이며, Claude 데스크톱 앱 화면에서는 아직 보지 않았습니다.
 
-![status-teams](docs/images/status-teams.png)
-Teams 탭: 팀과 카드마다 지금 누가 무엇을 하는지, 단계 레일과 진행률.
-
-![status-decisions](docs/images/status-decisions.png)
-Decisions 탭: 누가 무엇을 제안했고 각 판정이 어떤 사유였는지, 재시도와 등록된 결함까지 보여 줘서 실행이 왜 그렇게 흘렀는지 알 수 있습니다.
-
 ![end-card](docs/images/end-card.png)
 실행 종료 카드: 판정, 확인이 필요한 항목, `report`와 `×`.
-
-![pane-report](docs/images/pane-report.png)
-카드에서 연 보고서 탭: `80-report.md` 경로와 보고서 본문.
 
 ![toast](docs/images/toast.png)
 이 세션의 실행이 끝날 때 뜨는 토스트.
