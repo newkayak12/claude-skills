@@ -397,6 +397,9 @@ ahead of the order above.
      Same for a size-S task (seen 2026-11-05 on E-1140cdb9: 17% while SG1 was implemented and under
      test): progress comes from the harness run's `now.json` and subgoals (`SG1 test · 1/2`), with a test.
 
+237. **teams: a finished EPIC leaves `/teams-status`, so its report cannot be opened in the pane**
+   - Why: 2026-12-24, building card 125's mouse pane (E-ce378039/P1); found by reading, not reproduced: the listing keeps only READY / IN_PROGRESS / IN_REVIEW tasks (`teams/scripts/lib/view-floor-fs.mjs:21`, `:260`), so a DONE or SETTLED EPIC drops out and `reconcileEpic` sends its open pages to HOME (`teams/hooks/pane.ts:187-191`), for keys as well as the mouse.
+   - Acceptance: after a task's report node is done, `/teams-status` opens that EPIC's report page by click and by keys; a test seeds a finished task and reaches its report text.
 
 
 
