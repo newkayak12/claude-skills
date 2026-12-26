@@ -372,7 +372,8 @@ test('a run writes the fixed keys, leaves the fixture alone and cleans up', () =
   assert.ok(!JSON.stringify(result).includes(temporary));
 }));
 
-test('a hash run judges no business question weak and names the weak negatives', () => scratch(async (directory) => {
+// Hash does not judge, so no negative is flagged either; that is the accepted cost.
+test('a hash run judges no question weak', () => scratch(async (directory) => {
   const out = join(directory, 'run.json');
   const { code, stdout, stderr } = await start(hashArgs(out));
   assert.equal(code, 0, stderr);
@@ -388,8 +389,9 @@ test('a hash run judges no business question weak and names the weak negatives',
     const found = await searchIndex(VAULT, question, { db, limit: 8, lexicalWeight: 0.3 });
     if (found.evidence.weak) direct.push(id);
   }
-  assert.deepEqual(result.negatives, { total: negatives.length, weak: direct.length, weak_ids: direct });
-  assert.ok(stdout.includes(`weak evidence: business 0/${questions.length}, negatives ${direct.length}/${negatives.length}\n`));
+  assert.deepEqual(result.negatives, { total: negatives.length, weak: 0, weak_ids: [] });
+  assert.deepEqual(direct, []);
+  assert.ok(stdout.includes(`weak evidence: business 0/${questions.length}, negatives 0/${negatives.length}\n`));
 }));
 
 test('--vector-path vec0 without the library fails with the reason and writes no file', () => scratch(async (directory) => {

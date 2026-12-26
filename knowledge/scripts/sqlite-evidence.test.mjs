@@ -117,6 +117,7 @@ test('a query is held to the floor of its language; constant vectors are not wea
     assert.equal(english.thresholds.top_cos, floorOf(root).other);
     const korean = (await searchIndex(root, '없는말 낯선말', options(ollamaUrl))).evidence;
     assert.equal(korean.weak, true);
+    assert.equal(korean.reason, null);
     assert.equal(korean.thresholds.top_cos, floorOf(root).hangul);
     assert.ok(Math.abs(korean.top_cos - 0.3) < 1e-6);
     // Equal to the floor is not below it.
@@ -125,12 +126,13 @@ test('a query is held to the floor of its language; constant vectors are not wea
   }, { query });
 }));
 
-test('evidence has its five keys, and an exact identifier keeps a low cosine from being weak', () => fixture(async (root) => {
+test('evidence has its six keys, and an exact identifier keeps a low cosine from being weak', () => fixture(async (root) => {
   notes(root);
   await stub(async ({ ollamaUrl }) => {
     await buildIndex(root, options(ollamaUrl));
     const found = await searchIndex(root, 'TB-409', options(ollamaUrl, { evidenceMinCos: 0.9 }));
-    assert.deepEqual(Object.keys(found.evidence).sort(), ['lexical_hit', 'rare_terms', 'thresholds', 'top_cos', 'weak']);
+    assert.deepEqual(Object.keys(found.evidence).sort(), ['lexical_hit', 'rare_terms', 'reason', 'thresholds', 'top_cos', 'weak']);
+    assert.equal(found.evidence.reason, null);
     assert.deepEqual(found.evidence.thresholds, { top_cos: 0.9, lexical_share: 0.5, rare_share: 0.1 });
     assert.ok(found.evidence.top_cos < 0.9);
     assert.equal(found.evidence.lexical_hit, true);
@@ -178,17 +180,21 @@ test('particle forms of one word count a document once', () => fixture(async (ro
   assert.deepEqual(found.evidence.rare_terms, ['재고를']);
 }));
 
-test('hash is judged by terms alone, whatever cosine override is set', () => fixture(async (root) => {
+test('hash does not judge: weak is false with a reason, whatever override is set', () => fixture(async (root) => {
   notes(root);
   await captured(() => buildIndex(root, { provider: 'hash' }));
   assert.equal(metadataOf(database(root)).evidence_floor, undefined);
-  const nothing = (await searchIndex(root, 'zzqx vvkw', { evidenceMinCos: 0 })).evidence;
-  assert.equal(nothing.weak, true);
-  assert.equal(nothing.thresholds.top_cos, null);
-  assert.equal(typeof nothing.top_cos, 'number');
-  // Two absent words outweigh one rare word, so only the rare-term rule clears it.
+  for (const evidenceMinCos of [0, 1]) {
+    const nothing = (await searchIndex(root, 'zzqx vvkw', { evidenceMinCos })).evidence;
+    assert.deepEqual([nothing.weak, nothing.lexical_hit, nothing.rare_terms], [false, false, []]);
+    assert.match(nothing.reason, /hash/);
+    assert.equal(nothing.thresholds.top_cos, null);
+    assert.equal(typeof nothing.top_cos, 'number');
+  }
   const rare = (await searchIndex(root, 'shackle zzqx vvkw')).evidence;
   assert.deepEqual([rare.lexical_hit, rare.weak, rare.rare_terms], [false, false, ['shackle']]);
+  const none = (await searchIndex(root, 'shackle', { domain: 'absent' })).evidence;
+  assert.deepEqual([none.weak, none.reason], [true, null]);
 }));
 
 test('filters scope top_cos and the term counts, and no results is weak', () => fixture(async (root) => {
