@@ -151,15 +151,21 @@ function judgeEvidence({ db, query, options, filter, metadata, topCos, total, re
   const rare = Math.max(1, rareShare * total);
   const rareTerms = terms.filter(({ rowids }) => rowids.length >= 1 && rowids.length <= rare).map(({ word }) => word);
 
-  const byCosine = metadata.embedding_provider !== 'hash' && topCos !== null;
+  const hash = metadata.embedding_provider === 'hash';
+  const byCosine = !hash && topCos !== null;
   const floor = byCosine ? minCos ?? storedFloor(metadata, query) : null;
   let weak;
+  let reason = null;
   if (!returned) weak = true;
+  // Hash vectors carry no meaning and words alone blocked answerable questions
+  // phrased unlike the notes, so a hash index reports its clues without judging.
+  else if (hash) [weak, reason] = [false, 'not judged: hash embedding (lexical-baseline)'];
   else if (lexicalHit) weak = false;
   else if (byCosine) weak = floor !== null && topCos < floor;
   else weak = !rareTerms.length;
   return {
     weak,
+    reason,
     top_cos: topCos,
     lexical_hit: lexicalHit,
     rare_terms: rareTerms,
