@@ -598,6 +598,7 @@ node "${CLAUDE_PLUGIN_ROOT}/scripts/sqlite-knowledge.mjs" migrate --root . --wor
   --psql "docker exec -i <pg-container> psql -U postgres"   # 또는 PG* 환경변수와 psql; 스크립트만 쓰려면 --sql-out file.sql
 ```
 
+- v1.25.0 — 검색: sqlite-vector가 있으면 노트 벡터를 그걸로 검색(index가 고정 버전 1.2.0을 설치, 실패 시 JS 경로; `KNOWLEDGE_SQLITE_VECTOR=off`). 질의 임베딩을 프로세스 간 캐시(`KNOWLEDGE_CACHE=off`). 결과에 주제 밖 질의용 `evidence{weak,…}`(임계값은 index 시점에 정함, `hash`는 판정 안 함). 엔진을 모듈로 분리. 스킬 구조 정리(repair loop는 `workflow`로).
 - v1.24.0 — MCP: `knowledge_get`이 긴 노트를 페이지로 나눠 주고 저장소의 색인·규칙 파일을 읽음. `sources/` 안의 원본 목록과 내용을 읽음. 기존 노트를 바꾸고 다시 색인함(저장소 밖, 보호 폴더, 심볼릭 링크 경유, 대소문자만 다른 경로로의 쓰기는 거부). LLM 그래프 빌드: 온톨로지가 없으면 기본 관계 종류 목록을 쓰고(`unknown-type`), 너무 길거나 문장인 엔티티 이름은 거부(`name-too-long`, `name-is-sentence`).
 - v1.23.3 — Codex: `knowledge-local` MCP 서버가 뜸(Codex는 MCP 인자의 `${PLUGIN_ROOT}`를 펼치지 않아 상대 경로와 플러그인 폴더 `cwd`로 바꿈). 프로젝트는 `--root`나 `CLAUDE_PROJECT_DIR`가 없으면 Codex가 호출마다 보내는 작업 폴더를 씀.
 - v1.23.2 — Codex: knowledge delta 검사가 Codex `apply_patch` 편집에서도 돎(`hooks/codex.json`, 대상은 패치에서 읽음); Claude 전용 trophy 시작 훅이 Codex에서 더 이상 돌지 않음(exit 127로 끝났음).
