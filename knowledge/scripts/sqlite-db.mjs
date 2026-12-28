@@ -158,7 +158,7 @@ function heldIndex(inputRoot, dbPath = null) {
   const root = findKnowledgeRoot(inputRoot);
   const database = resolveDbPath(root, dbPath);
   const file = statSync(database, { throwIfNoEntry: false });
-  const stamp = `${file?.dev}:${file?.ino}:${file?.birthtimeMs}:${vectorLibraryPath()}`;
+  const stamp = `${file?.dev}:${file?.ino}:${file?.birthtimeMs}:${file?.mtimeMs}:${vectorLibraryPath()}`;
   let entry = heldIndexes.get(database);
   if (entry && (entry.stamp !== stamp || dataVersion(entry.db) !== entry.version)) {
     entry.db.close();
