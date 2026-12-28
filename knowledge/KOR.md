@@ -528,6 +528,22 @@ vLLM이 해당합니다. `KNOWLEDGE_EMBED_URL` / `embed.url`, `KNOWLEDGE_EMBED_M
    승격입니다. 리랭커가 관계 노트를 상위 8위 안으로 올리면 그 참여자는 깊이와 무관하게 창 끝에
    붙으므로, 이 값은 관계 참여자가 아닌 노트에 대한 상한으로 읽습니다.
 
+**최신 가중(선택, 기본 off).** 켜면 같은 주제에서 최신 노트가 먼저 오고, 대체된 노트는 대체한 노트
+아래로 내려갑니다. `_knowledge/catalog.jsonl`에서 두 가지를 읽습니다: 날짜(`updated`, 없으면
+`date`. 파일 mtime은 쓰지 않음)와 `supersedes`(노트 id 하나 또는 목록)이며, `supersedes`가 날짜보다
+우선합니다. 정규화한 제목이나 별칭을 직접 공유하고 `domain` 값이 서로 다르지 않은 두 노트를 같은
+주제로 보므로, 흔한 별칭을 공유하거나 문장부호만 다른 이름도 같은 주제가 됩니다. 날짜 없는 노트는
+날짜로는 움직이지 않습니다. 관계 승격과 결과 창을 자르기 전에 앞의 후보 50건을 재정렬합니다. limit
+바로 밖의 최신 노트는 들어올 수 있지만 그 50건 밖의 노트는 들어오지 못합니다. 스위치는 먼저 지정된
+것이 이깁니다: CLI `--recency on|off` 또는 MCP `recency: true|false`, 환경변수
+`KNOWLEDGE_RECENCY=on|off`, `_knowledge/config.json`의 `search.recency`, 그다음 off. 켠 결과에는
+`recency: {applied, moved_ids}`가 붙습니다. 이 필드들은 사용자나 볼트를 만드는 쪽이 채워야 합니다.
+`knowledge_capture`로 만든 노트에는 없고(capture는 같은 제목·별칭의 두 번째 노트도 거부함), 그런
+노트에는 아무 일도 하지 않습니다. hash, embeddinggemma, qwen3-embedding:0.6b 측정: 저장소의 eval
+볼트에는 날짜 있는 노트가 없어 켜도 found@5, found@8, MRR@8이 저장된 기준선과 같습니다. 이는 날짜 없는
+볼트에 해가 없다는 뜻일 뿐 이득의 근거가 아닙니다. 가짜 공유 이름과 무작위 날짜를 넣은 사본에서는 세
+지표가 모두 떨어졌으므로 기본 off를 유지합니다.
+
 모든 검색 결과에 진단 필드가 붙습니다 — `lexical_candidates`, `lexical_word_matches`,
 `lexical_trigram_matches`, `lexical_matches_returned`, `relation_promotions`, `relation_participant_promotions`, `distinct_notes` — 그래서 랭킹
 실패가 빈 볼트처럼 보이지 않고 눈에 띕니다.

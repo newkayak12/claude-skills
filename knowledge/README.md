@@ -553,6 +553,22 @@ Retrieval is **rank-fused, lexical-first**:
    relation note into the top eight also appends its sides from any depth — so treat the number
    as the ceiling for the notes that are not participants of a relation.
 
+**Recency (optional, off by default).** With it on, the newest note of a topic comes first and a
+superseded note goes below its replacement. It reads two things from `_knowledge/catalog.jsonl`: the
+date (`updated`, else `date`; never the file mtime) and `supersedes` (one note id or a list), which
+wins over dates. Two notes are one topic when they directly share a title or alias after
+normalization and their `domain` values do not differ, so a generic shared alias, or names that
+differ only in punctuation, count as one topic. Undated notes are not moved by date. It reorders the
+first 50 candidates before relation promotion and the window cut: a newer note just outside the
+limit can come in, one beyond those 50 cannot. Switch, first one set wins: CLI `--recency on|off` or
+MCP `recency: true|false`, env `KNOWLEDGE_RECENCY=on|off`, `_knowledge/config.json`
+`search.recency`, then off. A result with it on reports `recency: {applied, moved_ids}`. You or your
+vault builder must fill these fields: `knowledge_capture` notes lack them (and capture refuses a
+second note with the same title or alias), so it does nothing for them. Measured on hash,
+embeddinggemma and qwen3-embedding:0.6b: the repo's eval vault has no dated notes, so found@5,
+found@8 and MRR@8 with it on equal the saved baselines, which shows no harm to undated vaults and no
+benefit; on copies with false shared names and random dates all three dropped, so it stays off.
+
 Every search result carries diagnostics — `lexical_candidates`, `lexical_word_matches`,
 `lexical_trigram_matches`, `lexical_matches_returned`, `relation_promotions`, `relation_participant_promotions`, `distinct_notes` — so a ranking miss
 is visible instead of looking like an empty vault.
