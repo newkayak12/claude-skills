@@ -1,6 +1,6 @@
 // The store's ontology file: a YAML subset reader, the vocabulary an index
 // stores from it, and the concepts a question matches.
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import { loadOntologyConfig } from './knowledge-config.mjs';
 import { inside } from './knowledge-paths.mjs';
@@ -85,10 +85,20 @@ function parseYaml(source) {
   };
 
   // A flow collection or quoted scalar that starts at `column` of the current
-  // line. It is read from the joined rest of the file and may span lines.
+  // line and may span lines. It is read from `size` lines, doubled until it
+  // closes, so that a file of many such values is not rejoined for each one.
   const inline = (column) => {
+    for (let size = 1; ; size *= 2) {
+      try {
+        return inlineWithin(column, size);
+      } catch (error) {
+        if (pos + size >= lines.length) throw error;
+      }
+    }
+  };
+  const inlineWithin = (column, size) => {
     const first = pos;
-    const text = [lines[pos].slice(column), ...lines.slice(pos + 1)].join('\n');
+    const text = [lines[pos].slice(column), ...lines.slice(pos + 1, pos + size)].join('\n');
     const lineAt = (index) => first + text.slice(0, index).split('\n').length - 1;
     let i = 0;
     const skip = () => {
@@ -379,6 +389,8 @@ function readOntology(root) {
   const path = relative(root, absolute);
   let bytes;
   try {
+    // A link may leave the store; the root may itself sit under one.
+    if (!inside(realpathSync(root), realpathSync(absolute))) return { error: `${config.path}: outside the store` };
     bytes = readFileSync(absolute);
     return { path, bytes, ...vocabRows(parseYaml(bytes.toString('utf8'))) };
   } catch (error) {

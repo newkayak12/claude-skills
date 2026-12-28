@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -120,6 +120,29 @@ test('a note that carries the synonym as a curated alias keeps its rank', () => 
   assert.deepEqual([...on].sort(), ['mention', 'owner', 'titled']);
 }));
 
+// A semantic lead plus the lexical gain of a label note outweighs the concept
+// term, so the order itself has to hold. The hash provider has semantic weight 0
+// unless a lexical weight is given.
+test('with semantic weight, a note that carries the synonym as an alias never ranks lower', () => withVault([
+  {
+    id: 'owner',
+    title: 'Buoy notes',
+    aliases: ['zorbix quapple'],
+    body: Array.from({ length: 200 }, (_, index) => `ballast${index}`).join(' '),
+  },
+  ...['shed', 'raft', 'pier'].map((id) => ({ id, title: 'Seal listening device', body: `Kept at the ${id}.` })),
+  { id: 'mention', title: 'Inventory', body: 'One seal listening device in stock.' },
+], YML, async (root) => {
+  const search = async (lexicalWeight) => (await searchIndex(root, 'zorbix quapple', { lexicalWeight }))
+    .results.map((item) => item.id);
+  for (const lexicalWeight of [0.3, 0.5]) {
+    const off = await withOntology('off', () => search(lexicalWeight));
+    const on = await search(lexicalWeight);
+    assert.ok(on.indexOf('owner') >= 0 && on.indexOf('owner') <= off.indexOf('owner'), `${lexicalWeight}: ${off} -> ${on}`);
+    assert.deepEqual([...on].sort(), ['mention', 'owner', 'pier', 'raft', 'shed'], `${lexicalWeight}`);
+  }
+}));
+
 const MATCHING = `classes:
   - name: SealListener
     label: Seal listening device
@@ -191,6 +214,7 @@ test('the reader takes the YAML forms an ontology is written in', () => {
     }],
     relations: { R: { label: 'r' } },
   });
+  assert.deepEqual(parseYaml('a: [x,\n\n  y,\n  z,\n  w, "v\n  u"]\nb: 1'), { a: ['x', 'y', 'z', 'w', 'v u'], b: '1' });
   assert.equal(parseYaml(''), null);
   assert.equal(parseYaml('# only a comment\n'), null);
   assert.equal(vocabRows(parseYaml('version: 1\n')).rows.length, 0);
@@ -266,6 +290,15 @@ test('a file that cannot be used is reported, leaves a working index, and fixing
 
   await broken('outside', '../outside.yml', /outside the store/);
   await staleAfter(FILE, 'inside the store');
+  await fixture((elsewhere) => {
+    write(join(elsewhere, 'linked.yml'), YML);
+    rmSync(path);
+    symlinkSync(join(elsewhere, 'linked.yml'), path);
+    return broken('symlink out of the store', FILE, /outside the store/);
+  });
+  rmSync(path);
+  write(path, YML);
+  await staleAfter(FILE, 'link replaced');
   await broken('missing', '_ontology/none.yml', /not found/);
   write(join(root, '_ontology/none.yml'), YML);
   await staleAfter('_ontology/none.yml', 'created');

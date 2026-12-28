@@ -67,7 +67,26 @@ function conceptRanking(db, concepts, filter) {
   const rank = (texts) => ftsRanks(db, 'documents_fts', phraseTokens(texts), filter, CONCEPT_COLUMNS);
   const used = rank(concepts.map((item) => item.term));
   const labelled = rank(concepts.flatMap((item) => item.labels));
-  return new Map([...new Set([...used.keys(), ...labelled.keys()])].map((rowid, index) => [rowid, index]));
+  const ranks = new Map([...new Set([...used.keys(), ...labelled.keys()])].map((rowid, index) => [rowid, index]));
+  return { ranks, owners: used };
+}
+
+// An owner holds the word the question used. Nothing ranked below one without
+// the expansion (`base`) may score past it: the rank-sized concept term alone
+// cannot outweigh a semantic lead plus another note's gain on the label.
+function holdOwners(ranked, owners) {
+  let ceiling = Infinity;
+  [...ranked]
+    .sort((left, right) => (right.base - left.base) || ((right.semantic ?? -1) - (left.semantic ?? -1)))
+    .forEach((item, position) => {
+      item.position = position;
+      item.unheld = item.score;
+      item.score = Math.min(item.score, ceiling);
+      if (owners.has(item.rowid)) ceiling = item.score;
+    });
+  return ranked.sort((left, right) => (right.score - left.score)
+    || (owners.has(right.rowid) - owners.has(left.rowid))
+    || (owners.has(left.rowid) ? left.position - right.position : right.unheld - left.unheld));
 }
 
 function noteIdOf(row) {
@@ -345,6 +364,8 @@ async function sqliteSearch(inputRoot, query, options = {}) {
       ? matchConcepts(db, index.metadata, query)
       : [];
     let conceptRanks = new Map();
+    let owners = new Map();
+    const originalRanks = lexicalRanks;
     if (concepts.length) {
       // The labels follow the question's own tokens, which keep their full budget.
       const labels = concepts.flatMap((item) => item.labels).join(' ');
@@ -352,9 +373,10 @@ async function sqliteSearch(inputRoot, query, options = {}) {
       wordRanks = ftsRanks(db, 'documents_fts', expand(ftsTokens), filter);
       trigramRanks = ftsRanks(db, 'documents_trgm', expand(trigramTokens), filter);
       lexicalRanks = bestRanks(lexicalRanks, fuseLexicalRanks(wordRanks, trigramRanks));
-      conceptRanks = conceptRanking(db, concepts, filter);
+      ({ ranks: conceptRanks, owners } = conceptRanking(db, concepts, filter));
     }
     const relationPromotions = relationRanks(db, lexicalRanks, rowsById);
+    const originalPromotions = owners.size ? relationRanks(db, originalRanks, rowsById) : null;
 
     // Fuse over the union of both candidate sets. Ranking only the semantic list
     // would cap how far a lexical match can climb, no matter how exact it is.
@@ -384,9 +406,15 @@ async function sqliteSearch(inputRoot, query, options = {}) {
         score: (weights.semantic * semanticRrf) + (weights.lexical * lexicalRrf)
           + (weights.lexical * RELATION_RRF_WEIGHT * relationRrf)
           + (weights.lexical * CONCEPT_RRF_WEIGHT * conceptRrf),
+        // The score this search gives with no concept matched.
+        ...(originalPromotions ? {
+          base: (weights.semantic * semanticRrf) + (weights.lexical * rrfScore(originalRanks.get(rowid)))
+            + (weights.lexical * RELATION_RRF_WEIGHT * rrfScore(originalPromotions.get(rowid)?.rank)),
+        } : {}),
       };
     }).sort((left, right) => (right.score - left.score)
       || ((right.semantic ?? -1) - (left.semantic ?? -1)));
+    if (owners.size) holdOwners(ranked, owners);
 
     // A note split into chunks would otherwise fill the top slots with itself
     // and leave no room for the sibling notes a multi-note question needs.
