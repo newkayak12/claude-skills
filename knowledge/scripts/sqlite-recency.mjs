@@ -45,11 +45,22 @@ function sameTopic(left, right) {
   return [...left.names].some((name) => right.names.has(name));
 }
 
+const noteIdOf = ({ row }) => row.note_id || (row.kind === 'note' ? row.document_id : null);
+
+// Every id a note replaces, directly or through a chain of the notes read.
+function replacedBy(note, notes) {
+  const found = new Set(note.supersedes);
+  for (const id of found) notes.get(id)?.supersedes.forEach((next) => found.add(next));
+  return found;
+}
+
 // `items` are ranked candidates ({ row }). Only items joined by a supersedes or
 // date link move, and each linked group is redistributed over its own slots.
-export function recencyOrder(db, items) {
-  const noteIds = items.map(({ row }) => row.note_id || (row.kind === 'note' ? row.document_id : null));
-  const notes = readNotes(db, [...new Set(noteIds.filter(Boolean))]);
+// `known` adds candidates that may link a chain without being in `items`.
+export function recencyOrder(db, items, known = items) {
+  const noteIds = items.map(noteIdOf);
+  const notes = readNotes(db, [...new Set([...known.map(noteIdOf), ...noteIds].filter(Boolean))]);
+  const replaced = new Map([...notes].map(([id, note]) => [id, replacedBy(note, notes)]));
   const info = noteIds.map((id) => notes.get(id));
 
   // before.*[i] holds the items that must come before item i.
@@ -64,8 +75,8 @@ export function recencyOrder(db, items) {
     for (let j = i + 1; j < items.length; j += 1) {
       const [left, right] = [info[i], info[j]];
       if (!left || !right || left === right) continue;
-      const leftWins = left.supersedes.has(right.id);
-      const rightWins = right.supersedes.has(left.id);
+      const leftWins = replaced.get(left.id).has(right.id);
+      const rightWins = replaced.get(right.id).has(left.id);
       if (leftWins) link('supersedes', i, j);
       if (rightWins) link('supersedes', j, i);
       if (leftWins || rightWins) continue;
@@ -86,11 +97,12 @@ export function recencyOrder(db, items) {
   const ordered = [...items];
   for (const slots of groups.values()) {
     const remaining = new Set(slots);
-    const ancestors = (index) => {
+    const ancestors = (index, kinds) => {
       const found = new Set();
       const queue = [index];
       while (queue.length) {
-        for (const prior of before.supersedes[queue.pop()]) {
+        const current = queue.pop();
+        for (const prior of kinds.flatMap((kind) => [...before[kind][current]])) {
           if (!remaining.has(prior) || found.has(prior)) continue;
           found.add(prior);
           queue.push(prior);
@@ -98,12 +110,16 @@ export function recencyOrder(db, items) {
       }
       return found;
     };
+    // True when everything that must precede `index` also has to follow it.
+    const onlyCycle = (index, kinds) => [...ancestors(index, kinds)]
+      .every((prior) => ancestors(prior, kinds).has(index));
     for (const slot of slots) {
       const left = [...remaining];
       const next = left.find((index) => [...before.supersedes[index], ...before.date[index]]
         .every((prior) => !remaining.has(prior)))
-        // A cycle: dates give way, and only a supersedes cycle breaks a supersedes link.
-        ?? left.find((index) => [...ancestors(index)].every((prior) => ancestors(prior).has(index)));
+        // Only cycles are left: a date gives way inside one, and only a
+        // supersedes cycle breaks a supersedes link.
+        ?? left.find((index) => onlyCycle(index, ['supersedes']) && onlyCycle(index, ['supersedes', 'date']));
       remaining.delete(next);
       ordered[slot] = items[next];
     }

@@ -720,8 +720,8 @@ async function sqliteSearch(inputRoot, query, options = {}) {
     // Recency runs after diversifying, so MMR cannot lift a note back above its
     // replacement, and before promotion, which reads this order.
     const movedIds = new Set();
-    const byRecency = (items) => {
-      const ordered = recencyOrder(db, items);
+    const byRecency = (items, known) => {
+      const ordered = recencyOrder(db, items, known);
       ordered.forEach((item, index) => {
         if (item !== items[index]) movedIds.add(item.row.document_id);
       });
@@ -762,7 +762,7 @@ async function sqliteSearch(inputRoot, query, options = {}) {
       ]
       : diversified.slice(0, limit);
     // Appended sides ignore the order above; a promoted replacement still goes first.
-    if (recencyOrder && promoted.length) results = byRecency(results);
+    if (recencyOrder && promoted.length) results = byRecency(results, reranked.slice(0, RECENCY_POOL));
 
     const lexicalReturned = results.filter((item) => item.lexicalRank !== undefined).length;
     const fullRow = db.prepare('SELECT * FROM documents WHERE rowid = ?');

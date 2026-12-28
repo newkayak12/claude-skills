@@ -205,12 +205,58 @@ test('a supersedes chain ends newest first; a cycle and a self-reference termina
     ['c', 'b', 'a'],
   );
   await reorders([note('a', 9, { supersedes: 'a' })], ['a'], ['a']);
-  // x and y replace each other; z, replaced by x, still stays below it.
+  // x and y replace each other; z, replaced by x and so by y too, stays below both.
   await reorders(
     [note('z', 9), note('x', 6, { supersedes: ['y', 'z'] }), note('y', 3, { supersedes: 'x' })],
     ['z', 'x', 'y'],
-    ['x', 'z', 'y'],
+    ['x', 'y', 'z'],
   );
+});
+
+test('a date gives way only inside a cycle', async () => {
+  await reorders(
+    [
+      note('old', 9, at('2020-01-01')),
+      note('mid', 7, at('2023-01-01', { supersedes: 'other' })),
+      note('newest', 5, at('2025-01-01')),
+      note('other', 3, { ...same, supersedes: 'newest' }),
+    ],
+    ['old', 'mid', 'newest', 'other'],
+    ['mid', 'other', 'newest', 'old'],
+  );
+  // a, b and c form a cycle; old is outside it and stays below all three.
+  await reorders(
+    [
+      note('old', 9, at('2020-01-01')),
+      note('b', 7, at('2026-01-01')),
+      note('c', 5, at('2025-01-01')),
+      note('a', 3, at('2024-01-01', { supersedes: 'b' })),
+    ],
+    ['old', 'b', 'c', 'a'],
+    ['c', 'a', 'b', 'old'],
+  );
+});
+
+test('a chain holds through a middle note that is not returned', async () => {
+  for (const [older, newer] of [[{}, {}], [at('2026-01-01'), at('2020-01-01')]]) {
+    await fixture(async (root) => {
+      await build(root, [
+        note('hub', 20, { type: 'relation', relation_type: 'contrast', participants: ['a', 'c'] }),
+        note('a', 9, older),
+        note('f1', 8),
+        note('f2', 7),
+        note('f3', 6),
+        note('b', 2, { supersedes: 'a' }),
+        note('c', 0, { ...newer, supersedes: 'b' }),
+      ]);
+      const off = await search(root, { limit: 4 });
+      assert.ok(off.ids.indexOf('a') < off.ids.indexOf('f1'), off.ids.join());
+      const on = await search(root, { limit: 4, recency: true });
+      assert.ok(!on.ids.includes('b'), on.ids.join());
+      assert.ok(on.ids.includes('a') && on.ids.includes('c'), on.ids.join());
+      assert.ok(on.ids.indexOf('c') < on.ids.indexOf('a'), on.ids.join());
+    });
+  }
 });
 
 test('a chunk uses its parent note; group none keeps every newer row first', async () => fixture(async (root) => {
