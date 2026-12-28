@@ -74,6 +74,9 @@ test('writes the note with frontmatter and appends its catalog row', async (t) =
   const row = catalogRows(root).at(-1);
   assert.deepEqual([row.id, row.path, row.title], ['card-decline-handling', 'notes/card-decline-handling.md', 'Card Decline Handling']);
   assert.deepEqual(row.related, ['payment-authorization']);
+  // The date filter reads it from the row; it is the frontmatter's own instant.
+  assert.match(row.captured_at, /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/);
+  assert.ok(note.includes(row.captured_at), 'row and frontmatter share captured_at');
 });
 
 test('links only a note the text names; an index hit it does not name is skipped with a reason', async (t) => {

@@ -5,6 +5,7 @@ import { backendFor, registerBackend, sizeAdvice } from './knowledge-backend.mjs
 import { findKnowledgeRoot, hasArtifacts, readStoreConfig } from './knowledge-paths.mjs';
 import { openIndex, openSqlite, readMetadata, resolveDbPath } from './sqlite-db.mjs';
 import { dedupFolded, dedupStale } from './sqlite-dedup.mjs';
+import { activeFilters, hasFilterColumns, requireFilterColumns } from './sqlite-filter.mjs';
 import { collectKnowledge, sqliteBuildIndex } from './sqlite-index.mjs';
 import { FILTERABLE_METADATA, documentFilter } from './sqlite-lexical.mjs';
 import { sqliteSearch } from './sqlite-search.mjs';
@@ -103,10 +104,12 @@ function sqliteNeighbors(inputRoot, query, options = {}) {
 
 function listDocuments(inputRoot, options = {}) {
   const limit = Math.min(500, Math.max(1, Number(options.limit) || 50));
+  const applied = activeFilters(options);
   const filter = documentFilter(options);
-  if (!filter.params.length) throw new Error('list requires at least one filter: --kind, --domain, --doc-type, --section, or --path-prefix');
+  if (!filter.params.length) throw new Error('list requires at least one filter: --kind, --domain, --doc-type, --section, --path-prefix, --tags, --type, --date-from, --date-to, or --source-kind');
   const { root, database, db } = openIndex(inputRoot, options.db);
   try {
+    requireFilterColumns(db, applied);
     const rows = db.prepare(`
       SELECT kind, document_id AS id, note_id, path, title, section, domain, metadata_json
       FROM documents d WHERE 1 = 1${filter.sql}
@@ -116,7 +119,7 @@ function listDocuments(inputRoot, options = {}) {
     return {
       root,
       database,
-      filters: Object.fromEntries(['kind', 'domain', 'docType', 'section', 'pathPrefix'].filter((key) => options[key]).map((key) => [key, options[key]])),
+      filters: applied,
       total: rows.length,
       results: rows.map(({ metadata_json: metadataJson, ...row }) => {
         const metadata = JSON.parse(metadataJson);
@@ -160,7 +163,8 @@ function sqliteStatus(inputRoot, options = {}) {
       ...(dedupGroups ? { dedup_folded: dedupFolded({ dedup_groups: dedupGroups }) } : {}),
       graph,
       filters: {
-        column: ['kind', 'domain', 'path-prefix'],
+        column: ['kind', 'domain', 'path-prefix',
+          ...(hasFilterColumns(db) ? ['tags', 'type', 'date-from', 'date-to', 'source-kind'] : [])],
         metadata: Object.values(FILTERABLE_METADATA),
         metadata_keys_seen: db.prepare(`
           SELECT DISTINCT j.key FROM documents, json_each(documents.metadata_json) j

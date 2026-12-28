@@ -55,6 +55,11 @@ function parseArgs(argv) {
     docType: null,
     section: null,
     pathPrefix: null,
+    tags: null,
+    type: null,
+    dateFrom: null,
+    dateTo: null,
+    sourceKind: null,
     group: 'note',
     split: 'all',
     holdout: DEFAULT_HOLDOUT_RATIO,
@@ -100,6 +105,11 @@ function parseArgs(argv) {
     else if (arg === '--doc-type') options.docType = value();
     else if (arg === '--section') options.section = value();
     else if (arg === '--path-prefix') options.pathPrefix = value();
+    else if (arg === '--tags') options.tags = value();
+    else if (arg === '--type') options.type = value();
+    else if (arg === '--date-from') options.dateFrom = value();
+    else if (arg === '--date-to') options.dateTo = value();
+    else if (arg === '--source-kind') options.sourceKind = value();
     else if (arg === '--group') options.group = value();
     else if (arg === '--split') options.split = value();
     else if (arg === '--holdout') options.holdout = Number(value());

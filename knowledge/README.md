@@ -496,6 +496,12 @@ Retrieval is **rank-fused, lexical-first**:
 4. Results are grouped one-per-note by default (`group: none` to see every chunk), so a heavily
    chunked note cannot crowd sibling notes out of the top *k*. `domain`, `docType`, `section`, and
    `pathPrefix` filters — and a query-less `list` command — cover scoped lookups without SQL.
+   `tags` (all must match), `type` (`source`, `note`, `decision`, `runbook`), `date_from` /
+   `date_to` and `source_kind` (`url`, `mcp`, `file` or an explicit value) scope them further
+   (CLI: `--tags a,b --type --date-from --date-to --source-kind`). Every filter is applied before
+   ranking cuts, so matches outside the scope never crowd it. A date filter drops undated
+   documents, and search results count them in `filter.undated`. An index built before these filters needs one
+   `knowledge_index` run (embeddings are reused).
 5. The default `hash` embedding is a dependency-free lexical feature hash, **not** a semantic
    model. It carries no ranking weight when any lexical match exists and only orders the fallback
    when nothing matches. Results report `embedding_quality: lexical-baseline` so this is never

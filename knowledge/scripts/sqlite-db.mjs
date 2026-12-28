@@ -81,6 +81,11 @@ function createSchemaTables(db) {
       metadata_json TEXT NOT NULL,
       text_hash TEXT NOT NULL DEFAULT '',
       embedding BLOB NOT NULL,
+      -- What the metadata filters read (sqlite-filter.mjs); the last two are JSON arrays.
+      filter_type TEXT,
+      filter_date TEXT,
+      filter_tags TEXT,
+      filter_source_kinds TEXT,
       UNIQUE(kind, document_id)
     );
     CREATE VIRTUAL TABLE documents_fts USING fts5(

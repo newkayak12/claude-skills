@@ -18,6 +18,22 @@ test('parses commands and validates bounded options', () => {
   assert.throws(() => parseArgs(['eval', '--lexical-weight', '1.4']), /--lexical-weight/);
 });
 
+for (const [flag, key, value] of [
+  ['--tags', 'tags', 'a,b'],
+  ['--type', 'type', 'decision'],
+  ['--date-from', 'dateFrom', '2026-01-01'],
+  ['--date-to', 'dateTo', '2026-02-01'],
+  ['--source-kind', 'sourceKind', 'url'],
+]) {
+  test(`parses ${flag} for search, list and eval`, () => {
+    for (const command of ['search', 'list', 'eval']) {
+      assert.equal(parseArgs([command, flag, value])[key], value);
+      assert.equal(parseArgs([command])[key], null);
+    }
+    assert.throws(() => parseArgs(['search', 'x', flag]), /requires a value/);
+  });
+}
+
 // ---- index-time auto-install of sqlite-vector ----
 
 const CLI = fileURLToPath(new URL('./sqlite-knowledge.mjs', import.meta.url));
@@ -59,6 +75,32 @@ function mcpCall(root, env, params) {
   child.stdin.end(`${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params })}\n`);
   return closed.then(() => ({ stdout, stderr }));
 }
+
+test('a bad type or date exits 1 with a message; MCP returns the ids the CLI returns for the same filter', () => fixture(async (root) => {
+  vectorSeed(root);
+  await withLibrary('off', () => buildIndex(root, { provider: 'hash' }));
+  const env = { KNOWLEDGE_SQLITE_VECTOR: 'off' };
+  const search = (...flags) => cli(['search', '결제 승인', '--root', root, ...flags], env);
+  for (const [flags, message] of [
+    [['--type', 'bogus'], /type must be one of/],
+    [['--date-from', '2026-02-30'], /date_from.*real date/],
+    [['--date-to', 'yesterday'], /date_to.*real date/],
+    [['--date-from', '2026-02-01', '--date-to', '2026-01-01'], /later than date_to/],
+  ]) {
+    const failed = await search(...flags);
+    assert.equal(failed.code, 1, flags.join(' '));
+    assert.match(failed.stderr, message);
+    assert.equal(failed.stdout, '');
+  }
+  const found = JSON.parse((await search('--type', 'note')).stdout);
+  assert.ok(found.results.length > 0);
+  const { stdout } = await mcpCall(root, env, {
+    name: 'knowledge_search', arguments: { query: '결제 승인', type: 'note' },
+  });
+  const viaMcp = JSON.parse(stdout.trim()).result.structuredContent;
+  assert.deepEqual(viaMcp.results.map((item) => item.id), found.results.map((item) => item.id));
+  assert.deepEqual(viaMcp.filter, found.filter);
+}));
 
 test('an index with the library missing tries one install, warns once and searches on JS', () => fixture(async (root) => {
   vectorSeed(root);

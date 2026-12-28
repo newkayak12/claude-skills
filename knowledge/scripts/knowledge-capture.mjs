@@ -306,6 +306,7 @@ export async function captureNote(inputRoot, args = {}, deps = {}) {
     }
   }
 
+  const capturedAt = new Date().toISOString();
   let note = `${frontmatter({
     id,
     title,
@@ -313,7 +314,7 @@ export async function captureNote(inputRoot, args = {}, deps = {}) {
     domain: args.domain,
     status: 'draft',
     confidence: 'captured',
-    captured_at: new Date().toISOString(),
+    captured_at: capturedAt,
     tags,
     aliases,
     sources,
@@ -355,6 +356,7 @@ export async function captureNote(inputRoot, args = {}, deps = {}) {
     source_refs: sources,
     status: 'draft',
     confidence: 'captured',
+    captured_at: capturedAt,
   });
 
   const queuedAt = new Date().toISOString();

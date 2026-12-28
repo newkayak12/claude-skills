@@ -6,6 +6,7 @@ import { beginRead, heldIndex } from './sqlite-db.mjs';
 import { readDedupGroups } from './sqlite-dedup.mjs';
 import { embeddingKey, embeddingQuality, queryEmbedding } from './sqlite-embed.mjs';
 import { judgeEvidence } from './sqlite-evidence.mjs';
+import { activeFilters, requireFilterColumns } from './sqlite-filter.mjs';
 import { RELATION_PARTICIPANT_FLOOR, asStrings } from './sqlite-index.mjs';
 import {
   RRF_K,
@@ -500,6 +501,7 @@ async function sqliteSearch(inputRoot, query, options = {}) {
   const limit = Math.min(50, Math.max(1, Number(options.limit) || 8));
   const mmrState = mmrSetting(options);
   const vectorPath = options.vectorPath || 'auto';
+  const applied = activeFilters(options);
   const { root, database, entry: before } = heldIndex(inputRoot, options.db);
   let { metadata } = before;
   let queryVector;
@@ -547,7 +549,15 @@ async function sqliteSearch(inputRoot, query, options = {}) {
       throw new Error(`vector path vec0 needs sqlite-vector: ${vector.reason}`);
     }
     let vectorError = vector?.error;
+    requireFilterColumns(db, applied);
     const filter = documentFilter(options);
+    // How many notes and chunks a date filter left out only for having no date.
+    let undated;
+    if (applied.dateFrom || applied.dateTo) {
+      const rest = documentFilter({ ...options, dateFrom: null, dateTo: null });
+      undated = Number(db.prepare(`SELECT count(*) AS count FROM documents d
+        WHERE d.kind IN ('note', 'chunk') AND d.filter_date IS NULL${rest.sql}`).get(...rest.params).count);
+    }
     // Ranking needs only the ids; a reranker reads the text too, and rows read now
     // cannot change under it.
     const columns = options.rerankerUrl ? '*' : 'rowid, kind, document_id, note_id';
@@ -750,6 +760,9 @@ async function sqliteSearch(inputRoot, query, options = {}) {
       query,
       root,
       database,
+      ...(Object.keys(applied).length
+        ? { filter: { ...applied, documents: rowsById.size, ...(undated === undefined ? {} : { undated }) } }
+        : {}),
       vector_path: usedVector ? 'sqlite-vector' : 'js',
       ...(vectorError ? { vector_error: vectorError } : {}),
       retrieval: retrievalMode(lexicalReturned, results.length),

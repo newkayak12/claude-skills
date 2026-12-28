@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fixture, jsonl, seed, write } from './fixtures/engine-kit.mjs';
-import { handleMcpMessage } from './sqlite-knowledge.mjs';
+import { MCP_TOOLS, handleMcpMessage } from './sqlite-knowledge.mjs';
 
 const callCalibrate = async (root, args) => (await handleMcpMessage({
   jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'knowledge_calibrate', arguments: args },
@@ -74,6 +74,56 @@ test('exposes index and retrieval through MCP tool calls', async () => fixture(a
   }, { root, db: null });
   assert.equal(searched.result.isError, undefined);
   assert.equal(searched.result.structuredContent.results[0].id, 'shipping');
+}));
+
+test('knowledge_search filters by tags, type, date and source_kind, and refuses arguments it does not list', async () => fixture(async (root) => {
+  write(join(root, 'notes', 'a.md'), '# A\n\nledger retry\n');
+  write(join(root, 'notes', 'b.md'), '# B\n\nledger retry\n');
+  write(join(root, '_knowledge', 'catalog.jsonl'), jsonl([
+    { id: 'a', path: 'notes/a.md', title: 'A', type: 'decision', tags: ['x', 'y'], updated: '2026-03-01', source_refs: ['https://example.com/a'] },
+    { id: 'b', path: 'notes/b.md', title: 'B', tags: ['x'], source_refs: ['src/b.ts'] },
+  ]));
+  const call = async (name, args) => (await handleMcpMessage({
+    jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args },
+  }, { root, db: null })).result;
+  await call('knowledge_index', { provider: 'hash' });
+  const search = async (filters) => (await call('knowledge_search', { query: 'ledger', ...filters })).structuredContent;
+  const ids = async (filters) => (await search(filters)).results.map((item) => item.id).sort();
+
+  assert.deepEqual(await ids({}), ['a', 'b']);
+  assert.deepEqual(await ids({ tags: ['x', 'y'] }), ['a']);
+  assert.deepEqual(await ids({ type: 'decision' }), ['a']);
+  assert.deepEqual(await ids({ date_from: '2026-03-01', date_to: '2026-03-01' }), ['a']);
+  assert.deepEqual(await ids({ source_kind: 'file' }), ['b']);
+  assert.equal((await search({ date_to: '2026-12-31' })).filter.undated, 1);
+
+  const empty = { tags: [], type: '', date_from: '', date_to: '', source_kind: '', domain: '' };
+  assert.deepEqual(await search(empty), await search({}));
+
+  for (const [args, key] of [
+    [{ dateFrom: '2026-01-01' }, 'dateFrom'],
+    [{ 'source-kind': 'url' }, 'source-kind'],
+    [{ filter: { type: 'note' } }, 'filter'],
+  ]) {
+    const refused = await call('knowledge_search', { query: 'ledger', ...args });
+    assert.equal(refused.isError, true, key);
+    assert.match(refused.content[0].text, new RegExp(`argument ${key}$`));
+  }
+  for (const [args, message] of [
+    [{ type: 'memo' }, /type must be one of/],
+    [{ tags: [1] }, /tags must be a list of strings/],
+    [{ date_from: '2026-13-01' }, /date_from/],
+  ]) {
+    const refused = await call('knowledge_search', { query: 'ledger', ...args });
+    assert.equal(refused.isError, true);
+    assert.match(refused.content[0].text, message);
+  }
+
+  const { properties } = MCP_TOOLS.find((tool) => tool.name === 'knowledge_search').inputSchema;
+  for (const name of ['date_from', 'date_to']) {
+    assert.match(properties[name].description, /Undated documents are excluded and counted in filter\.undated/);
+    assert.match(properties[name].description, /above 0, search again without dates before concluding/);
+  }
 }));
 
 test('without a fixed root, a tool call uses the Codex workspace from _meta', async () => fixture(async (root) => {

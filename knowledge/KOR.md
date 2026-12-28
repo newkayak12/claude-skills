@@ -477,6 +477,12 @@ vLLM이 해당합니다. `KNOWLEDGE_EMBED_URL` / `embed.url`, `KNOWLEDGE_EMBED_M
 4. 결과는 기본적으로 노트당 1건으로 묶입니다(`group: none`이면 청크 전부). 청크가 많은
    노트 하나가 형제 노트를 top-*k*에서 밀어내지 못합니다. `domain`·`docType`·`section`·
    `pathPrefix` 필터와 질의어 없는 `list` 커맨드로 SQL 없이 범위 조회가 됩니다.
+   `tags`(모두 일치해야 함), `type`(`source`, `note`, `decision`, `runbook`), `date_from` /
+   `date_to`, `source_kind`(`url`, `mcp`, `file` 또는 직접 적은 값)로 범위를 더 좁힐 수 있습니다
+   (CLI: `--tags a,b --type --date-from --date-to --source-kind`). 모든 필터는 순위를 자르기 전에
+   적용되므로 범위 밖의 일치가 범위 안의 결과를 밀어내지 않습니다. 날짜 필터는 날짜가 없는
+   문서를 빼며, 검색 결과의 `filter.undated`에 그 수를 셉니다. 이 필터가 생기기 전에 만든 색인은
+   `knowledge_index`를 한 번 다시 돌려야 합니다(임베딩은 재사용).
 5. 기본 `hash` 임베딩은 의존성 없는 어휘 특징 해시이지 의미 모델이 **아닙니다**. lexical
    매칭이 하나라도 있으면 랭킹에 관여하지 않고, 아무것도 안 걸릴 때 폴백만 정렬합니다.
    결과에 `embedding_quality: lexical-baseline`이 찍혀 의미 검색으로 오해할 일이 없습니다.

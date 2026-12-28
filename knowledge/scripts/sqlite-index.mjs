@@ -21,6 +21,7 @@ import {
   textWindows,
 } from './sqlite-embed.mjs';
 import { calibrateEvidence } from './sqlite-evidence.mjs';
+import { filterValues } from './sqlite-filter.mjs';
 import { readOntology } from './sqlite-ontology.mjs';
 import { INSTALLER, bufferVector, quantizeIndex, vectorBuffer } from './sqlite-vector.mjs';
 
@@ -83,6 +84,7 @@ function normalizeDocument(record) {
     domain: record.domain || null,
     relation: record.relation || null,
     metadata: record.metadata || {},
+    filters: filterValues(record.kind, record.metadata || {}, record.path, record.parent),
   };
 }
 
@@ -184,6 +186,7 @@ function collectKnowledge(root) {
       sourceRef: record.source_ref ?? metadata.source_ref,
       domain: record.domain ?? metadata.domain,
       metadata: record,
+      parent,
     }));
   });
 
@@ -397,8 +400,9 @@ async function sqliteBuildIndex(inputRoot, options = {}) {
     const insertDocument = db.prepare(`
       INSERT INTO documents(
         kind, document_id, note_id, path, title, section, text, terms, body,
-        source_ref, domain, metadata_json, text_hash, embedding
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        source_ref, domain, metadata_json, text_hash, embedding,
+        filter_type, filter_date, filter_tags, filter_source_kinds
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     const insertFts = db.prepare('INSERT INTO documents_fts(rowid, title, terms, body) VALUES (?, ?, ?, ?)');
     const insertTrgm = db.prepare('INSERT INTO documents_trgm(rowid, title, terms, body) VALUES (?, ?, ?, ?)');
@@ -423,6 +427,10 @@ async function sqliteBuildIndex(inputRoot, options = {}) {
         JSON.stringify(document.metadata),
         textHashes[index],
         vectorBuffer(embeddings[index]),
+        document.filters.type,
+        document.filters.date,
+        JSON.stringify(document.filters.tags),
+        JSON.stringify(document.filters.sourceKinds),
       );
       rowids.push(Number(result.lastInsertRowid));
       if (!document.text) bodyless.push(Number(result.lastInsertRowid));

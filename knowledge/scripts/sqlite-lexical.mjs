@@ -1,4 +1,5 @@
 // Text to tokens, lexical ranking over the FTS tables, and document filters.
+import { activeFilters, columnClauses } from './sqlite-filter.mjs';
 
 // The one Korean particle list: capture links across it, the index tokenizer strips it.
 const KOREAN_PARTICLES = ['에서는', '에서', '으로', '에게', '까지', '부터', '와', '과', '을', '를', '이', '가', '은', '는', '의', '에', '로', '도', '만'];
@@ -98,13 +99,21 @@ function documentFilter(options = {}, alias = 'd') {
   const clauses = [];
   const params = [];
   if (options.kind) { clauses.push(`${alias}.kind = ?`); params.push(options.kind); }
-  if (options.domain) { clauses.push(`${alias}.domain = ?`); params.push(options.domain); }
+  if (options.domain) {
+    // A chunk without a domain of its own is in its note's.
+    clauses.push(`(${alias}.domain = ? OR (${alias}.kind = 'chunk' AND ${alias}.domain IS NULL AND EXISTS (
+      SELECT 1 FROM documents p WHERE p.kind = 'note' AND p.document_id = ${alias}.note_id AND p.domain = ?)))`);
+    params.push(options.domain, options.domain);
+  }
   if (options.pathPrefix) { clauses.push(`${alias}.path LIKE ?`); params.push(`${options.pathPrefix}%`); }
   for (const [option, key] of Object.entries(FILTERABLE_METADATA)) {
     if (!options[option]) continue;
     clauses.push(`(json_extract(${alias}.metadata_json, '$.${key}') = ? OR json_extract(${alias}.metadata_json, '$.metadata.${key}') = ?)`);
     params.push(options[option], options[option]);
   }
+  const columns = columnClauses(activeFilters(options), alias);
+  clauses.push(...columns.clauses);
+  params.push(...columns.params);
   return { sql: clauses.length ? ` AND ${clauses.join(' AND ')}` : '', params };
 }
 

@@ -86,6 +86,61 @@ sqlite-knowledge status                                       # lists filterable
 `--doc-type` and `--section` match `doc_type` / `section` at the record's top level or under
 `metadata`. `list` requires at least one filter and orders by path.
 
+Further filters, for `search`, `list` and `eval`:
+
+| CLI flag | MCP argument | Matches |
+|---|---|---|
+| `--tags a,b` | `tags: ["a","b"]` | documents carrying **all** the tags (NFKC, trimmed, lowercased) |
+| `--type decision` | `type` | one class: `source`, `note`, `decision`, `runbook` |
+| `--date-from 2026-01-01` | `date_from` | document day on or after, inclusive |
+| `--date-to 2026-03-31` | `date_to` | document day on or before, inclusive |
+| `--source-kind url` | `source_kind` | `url`, `mcp`, `file`, or an explicit value |
+
+```bash
+sqlite-knowledge search "환불" --type decision --tags billing --date-from 2026-01-01
+sqlite-knowledge list --source-kind url
+```
+
+All filters combine with AND and are applied to vector and full-text candidates before any limit;
+relation promotion and evidence see the same scope. Over MCP an empty value is no filter; a CLI flag
+needs a value, and an empty one is an error. An unknown type, an impossible or malformed date,
+`date_from` later than `date_to`, non-string tags, or an argument `knowledge_search` does not list is
+also an error.
+
+Values are read at index time from the `catalog.jsonl` row or chunk record (top level or under
+`metadata`), not from Markdown frontmatter. A chunk takes each value it does not state from its
+parent note; its own value wins.
+
+| Filter | Stored from |
+|---|---|
+| tags | `tags` (strings) |
+| type | note: `type`, else `doc_type`; chunk: `doc_type`, else `type`, else the parent's. Checked in this order: `decision` → decision; `runbook` or `workflow` → runbook; `source`, `api`, `code`, `ticket`, or a path under `sources/` → source; anything else → note. Graph nodes have no type |
+| date | the first of `updated`, `date`, `last_updated`, `captured_at` that is `YYYY-MM-DD`, optionally with `T` or a space, a time and `Z` or `±hh:mm` (no zone = UTC), taken as the UTC day. Other forms (`2026-1-5`, a number) are skipped |
+| source_kind | `source_kind` if given; else from `source_refs` or `sources`: starts with `mcp:` → mcp, contains `://` → url, other strings → file (any match counts). A chunk with none, and none on its parent, uses its own `source_ref` |
+
+A chunk's own `doc_type` wins over its parent's (a `doc_type: note` chunk under a decision note is
+`note`), but a path under `sources/` still makes it `source`. The path is the chunk's own, else its
+parent's, so under a note that is a source only because of its path, a chunk with its own path outside
+`sources/` and no type is `note`; under a note with `type: source` it inherits `source`.
+`--domain` also returns chunks with no domain whose parent note matches.
+
+With any filter a search result (CLI `search`, MCP `knowledge_search`) carries `filter`: the applied
+values (`dateFrom`, `dateTo`, `sourceKind` by those names), `documents` (how many are in scope) and,
+with a date filter only, `undated`. Without filters the key is absent. `list` echoes the applied
+values under `filters`, with no `documents` or `undated` count. `eval` applies the filters but does
+not report them.
+
+**Undated documents** are excluded by a date filter. In a search result, `filter.undated` counts the
+notes and chunks that match every other filter but have no date. Above 0 it means their dates are
+unknown: search again without the date filter instead of concluding the vault has no evidence. An
+empty `list` or a low `eval` recall under a date filter does not show undated documents: run `search`
+with the same filters and read `filter.undated`, or repeat without the date filter. The documented
+`catalog.jsonl` shape has no date field, so a vault without dates can match nothing.
+
+**Rebuild:** an index built before these filters rejects `tags`, `type`, `date_from`, `date_to` and
+`source_kind` until `knowledge_index` runs again (stored embeddings are reused); other searches keep
+working.
+
 `lexical_candidates` above `lexical_matches_returned`, or `retrieval: vector` on a query using
 vault vocabulary, means the terms exist in the corpus but did not survive ranking. Re-query with the
 exact note title, alias, or source symbol before grading coverage or concluding the vault cannot
