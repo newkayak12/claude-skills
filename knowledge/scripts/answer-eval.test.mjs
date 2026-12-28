@@ -297,6 +297,10 @@ test('known limit: a digit is rejected where the note spells the number as a wor
   assert.deepEqual(english.unsupported.map((item) => item.missing_numbers), [['15']]);
 });
 
+test('known limit: a bracketed 1-3 digit number is read as a citation marker, not checked', () => {
+  assert.deepEqual(rates(judged('The job ends after [99] seconds.', { n: 'The job ends after 15 seconds.\n' })), [1, 1]);
+});
+
 test('invented, uncited-only and frontmatter-only claims are unsupported', () => {
   assert.deepEqual(rates(judged('Dragons guard the northern castle.', { pump: PUMP })), [1, 0]);
   assert.deepEqual(rates(judged('The valve opens at noon.', { a: NOTES.a, b: NOTES.b }, { cited: ['a'] })), [1, 0]);

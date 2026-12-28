@@ -10,7 +10,9 @@
 //   against 'fifteen'), even when every word matches; the reverse (a number word in the answer,
 //   a digit in the note) is not checked;
 // - English folding is crude: irregular forms are not handled, 'used'/'using' do not reach 'use',
-//   and 'note'/'noted' fold to 'not' (harmless against the word 'not', which is never evidence).
+//   and 'note'/'noted' fold to 'not' (harmless against the word 'not', which is never evidence);
+// - a bracketed 1-3 digit number ('[99]') is treated as a citation marker and not number-checked;
+// - a source line with a title ('[^1]: Manual, notes/a.md') is scored as a claim.
 //
 // `answer` is the answer prose only. The knowledge:query output template also has Coverage, Parts,
 // Evidence, Opened, Uncertainty (and more) blocks; saved with it, their lines are scored as claims.
