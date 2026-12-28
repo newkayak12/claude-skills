@@ -1,0 +1,162 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { applyOrder, computeMetrics, rrfFuse } from './query-eval.mjs';
+import { buildIndex, evalQuestions } from './sqlite-knowledge.mjs';
+
+const SCRIPT = fileURLToPath(new URL('./query-eval.mjs', import.meta.url));
+const VAULT = fileURLToPath(new URL('./fixtures/eval-vault', import.meta.url));
+const work = mkdtempSync(join(tmpdir(), 'query-eval-test-'));
+
+// Stub claude: logs one line per call, answers by the schema it was given.
+const STUB = join(work, 'stub-claude.mjs');
+const LOG = join(work, 'calls.log');
+writeFileSync(STUB, `#!/usr/bin/env node
+import { appendFileSync } from 'node:fs';
+const args = process.argv.slice(2);
+appendFileSync(process.env.STUB_LOG, 'call\\n');
+const prompt = args[args.indexOf('-p') + 1];
+const schema = args[args.indexOf('--json-schema') + 1];
+let structured;
+if (schema.includes('paraphrases')) structured = { paraphrases: ['storage notes', 'crew rules'] };
+else {
+  const ids = [...prompt.matchAll(/^### (.+)$/gm)].map((match) => match[1]);
+  structured = { order: ['not-a-note', ...ids.reverse(), ids[0] || 'x'] };
+}
+process.stdout.write(JSON.stringify({ total_cost_usd: Number(process.env.STUB_COST || 0.1), structured_output: structured }));
+`);
+chmodSync(STUB, 0o755);
+
+const PROCEDURES = join(work, 'procedures.md');
+writeFileSync(PROCEDURES, '## Multi-query RRF\n\nwrite paraphrases\n\n## Evidence rerank\n\norder the notes\n');
+const ONLY_RRF = join(work, 'only-rrf.md');
+writeFileSync(ONLY_RRF, '## Multi-query RRF\n\nwrite paraphrases\n');
+
+let counter = 0;
+function runEval(args, env = {}) {
+  counter += 1;
+  const out = join(work, `out-${counter}.json`);
+  const child = spawnSync(process.execPath, [SCRIPT, '--root', VAULT, '--provider', 'hash', '--cache', join(work, 'cache'), '--out', out, ...args], {
+    encoding: 'utf8',
+    env: { ...process.env, QUERY_EVAL_CLAUDE: STUB, STUB_LOG: LOG, ...env },
+  });
+  return { ...child, out, json: existsSync(out) ? JSON.parse(readFileSync(out, 'utf8')) : null };
+}
+const calls = () => (existsSync(LOG) ? readFileSync(LOG, 'utf8').split('\n').filter(Boolean).length : 0);
+
+test('rrfFuse sums 1/(60 + rank) per list and keeps the top', () => {
+  // y: 1/62 + 1/61 + 1/62; x: 1/61 + 1/63; z: 1/62
+  assert.deepEqual(rrfFuse([['x', 'y'], ['y'], ['y', 'x'], ['z', 'z2']], 3).slice(0, 2), ['y', 'x']);
+  assert.deepEqual(rrfFuse([['x', 'y'], ['y'], ['y', 'x']], 1), ['y']);
+  // equal scores keep first-seen order
+  assert.deepEqual(rrfFuse([['a', 'b'], ['b', 'a']]), ['a', 'b']);
+});
+
+test('applyOrder keeps only the given ids once and appends the missing ones in input order', () => {
+  assert.deepEqual(applyOrder(['a', 'b', 'c', 'd'], ['c', 'zzz', 'c', 'a']), ['c', 'a', 'b', 'd']);
+  assert.deepEqual(applyOrder(['a', 'b'], undefined), ['a', 'b']);
+});
+
+test('computeMetrics follows the metric definitions on a hand-built case', () => {
+  const metrics = computeMetrics([
+    { first_rank: 1, ranks: [1, 7], ranks5: [1, null] },
+    { first_rank: 6, ranks: [6], ranks5: [null] },
+    { first_rank: null, ranks: [null], ranks5: [null] },
+    { first_rank: 2, ranks: [2, 3], ranks5: [2, 3] },
+  ]);
+  assert.equal(metrics.found_at_5, 0.5);
+  assert.equal(metrics.found_at_8, 0.75);
+  assert.equal(metrics.all_at_5, 0.25);
+  assert.equal(metrics.all_at_8, 0.75);
+  assert.equal(metrics.recall_at_5, 3 / 6);
+  assert.equal(metrics.recall_at_8, 5 / 6);
+  assert.equal(metrics.mrr_at_8, (1 + 1 / 6 + 0 + 1 / 2) / 4);
+});
+
+test('baseline arm equals evalQuestions at k=5 and k=8 and makes no model call', async () => {
+  const before = calls();
+  const result = runEval(['--arm', 'baseline']);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.json.model_calls, 0);
+  assert.equal(calls(), before);
+  const db = join(work, 'ref.sqlite');
+  await buildIndex(VAULT, { db, backend: 'sqlite', provider: 'hash', embedChars: null });
+  const search = { db, backend: 'sqlite', lexicalWeight: 0.3, vectorPath: 'auto' };
+  const at5 = await evalQuestions(VAULT, { ...search, k: 5 });
+  const at8 = await evalQuestions(VAULT, { ...search, k: 8 });
+  const m = result.json.metrics;
+  assert.equal(result.json.n, at5.evaluated);
+  assert.equal(Number(m.recall_at_5.toFixed(6)), at5.recall_at_k);
+  assert.equal(Number(m.recall_at_8.toFixed(6)), at8.recall_at_k);
+  assert.equal(Number(m.mrr_at_8.toFixed(6)), at8.mrr);
+});
+
+test('baseline runs with no procedures file', () => {
+  const result = runEval(['--arm', 'baseline', '--limit', '5', '--procedures', join(work, 'absent.md')]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.json.n, 5);
+  assert.equal(result.json.questions.length, 5);
+});
+
+test('a missing section exits non-zero and names the heading', () => {
+  const result = runEval(['--arm', 'rerank', '--limit', '5', '--procedures', ONLY_RRF]);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /## Evidence rerank/);
+});
+
+test('a cache hit spawns nothing; a different salt spawns again', () => {
+  const args = ['--arm', 'rrf', '--limit', '2', '--procedures', PROCEDURES];
+  const first = runEval(args);
+  assert.equal(first.status, 0, first.stderr);
+  assert.equal(first.json.model_calls, 2);
+  const afterFirst = calls();
+  const second = runEval(args);
+  assert.equal(second.json.model_calls, 0);
+  assert.equal(second.json.cache_hits, 2);
+  assert.equal(calls(), afterFirst);
+  assert.deepEqual(second.json.metrics, first.json.metrics);
+  const salted = runEval([...args, '--salt', 's2']);
+  assert.equal(salted.json.model_calls, 2);
+  assert.equal(calls(), afterFirst + 2);
+});
+
+test('rerank and rrf-rerank run end to end and return only known notes', () => {
+  for (const arm of ['rerank', 'rrf-rerank']) {
+    const result = runEval(['--arm', arm, '--limit', '3', '--procedures', PROCEDURES]);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.json.n, 3);
+    for (const question of result.json.questions) {
+      assert.ok(question.ranks.every((rank) => rank === null || (rank >= 1 && rank <= 8)));
+    }
+  }
+});
+
+test('--max-total-usd stops with partial:true and exit 3', () => {
+  const result = runEval(['--arm', 'rrf', '--limit', '5', '--procedures', PROCEDURES, '--salt', 'budget', '--max-total-usd', '0.5'], { STUB_COST: '0.4' });
+  assert.equal(result.status, 3, result.stderr);
+  assert.equal(result.json.partial, true);
+  assert.ok(result.json.n < 5);
+  assert.ok(result.json.cost_usd > 0.5);
+});
+
+test('ollama provider fails the run when the embedder is unreachable', () => {
+  const result = runEval(['--arm', 'baseline', '--limit', '1', '--provider', 'ollama'], { OLLAMA_HOST: '127.0.0.1:9' });
+  assert.notEqual(result.status, 0);
+});
+
+test('compare prints deltas and refuses a different provider', () => {
+  const a = runEval(['--arm', 'baseline', '--limit', '5']);
+  const b = runEval(['--arm', 'rrf', '--limit', '5', '--procedures', PROCEDURES]);
+  const ok = spawnSync(process.execPath, [SCRIPT, 'compare', a.out, b.out], { encoding: 'utf8' });
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.match(ok.stdout, /wins \d+, losses \d+, ties \d+/);
+  const other = join(work, 'other.json');
+  writeFileSync(other, JSON.stringify({ ...b.json, provider: 'ollama' }));
+  const refused = spawnSync(process.execPath, [SCRIPT, 'compare', a.out, other], { encoding: 'utf8' });
+  assert.notEqual(refused.status, 0);
+  assert.match(refused.stderr, /provider/);
+});

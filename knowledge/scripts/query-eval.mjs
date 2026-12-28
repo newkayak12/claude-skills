@@ -1,0 +1,355 @@
+#!/usr/bin/env node
+// Skill-path retrieval evaluation: scores the query skill's retrieval procedures
+// against the engine alone on a vault's questions.
+//
+//   node knowledge/scripts/query-eval.mjs --root <vault> --provider hash|ollama [--model <m>]
+//     --arm baseline|rrf|rerank|rrf-rerank [--limit N] [--salt <s>] [--max-total-usd <usd>]
+//     --cache <dir> --out <file.json> [--procedures <file>]
+//   node knowledge/scripts/query-eval.mjs compare <a.json> <b.json>
+//
+// The model makes two decisions only: the paraphrases (rrf) and the order of the
+// candidates (rerank). Search, fusion, id hygiene and scoring are plain code. Every
+// model answer is cached under --cache, so a re-run reproduces its numbers exactly.
+// Exit codes: 0 done, 1 error, 3 stopped at --max-total-usd (partial result written).
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { buildIndex, getDocument, searchIndex } from './sqlite-knowledge.mjs';
+
+const ARMS = ['baseline', 'rrf', 'rerank', 'rrf-rerank'];
+const SECTIONS = { rrf: '## Multi-query RRF', rerank: '## Evidence rerank' };
+const DEFAULT_PROCEDURES = fileURLToPath(new URL('../skills/query/references/retrieval-procedures.md', import.meta.url));
+const FLAGS = {
+  '--root': 'root',
+  '--provider': 'provider',
+  '--model': 'model',
+  '--arm': 'arm',
+  '--limit': 'limit',
+  '--salt': 'salt',
+  '--max-total-usd': 'maxTotalUsd',
+  '--cache': 'cache',
+  '--out': 'out',
+  '--procedures': 'procedures',
+};
+const RRF_K = 60; // score = 1 / (60 + rank)
+const RRF_SEARCH_LIMIT = 20;
+const RRF_TOP = 10;
+const RERANK_DEPTH = 10;
+const RERANK_SEARCH_LIMIT = 20;
+const EVIDENCE_CHARS = 1500;
+const CALL_BUDGET_USD = '0.50';
+const CLAUDE_MODEL = 'sonnet';
+const SCHEMAS = {
+  rrf: { type: 'object', properties: { paraphrases: { type: 'array', items: { type: 'string' }, minItems: 2, maxItems: 2 } }, required: ['paraphrases'] },
+  rerank: { type: 'object', properties: { order: { type: 'array', items: { type: 'string' } } }, required: ['order'] },
+};
+
+class BudgetStop extends Error {}
+
+// ---- pure helpers -----------------------------------------------------------
+
+// First-occurrence order of distinct notes (a chunk counts for its note).
+function distinctNotes(results) {
+  const seen = new Set();
+  const notes = [];
+  for (const result of results) {
+    const noteId = result.note_id || (result.kind === 'note' ? result.id : null);
+    if (noteId && !seen.has(noteId)) {
+      seen.add(noteId);
+      notes.push(noteId);
+    }
+  }
+  return notes;
+}
+
+// lists: arrays of note ids, best first. Returns the top notes by sum of 1/(60 + rank).
+function rrfFuse(lists, top = RRF_TOP) {
+  const scores = new Map();
+  for (const list of lists) {
+    list.forEach((id, index) => scores.set(id, (scores.get(id) || 0) + 1 / (RRF_K + index + 1)));
+  }
+  const order = new Map([...scores.keys()].map((id, index) => [id, index]));
+  return [...scores.keys()]
+    .sort((left, right) => scores.get(right) - scores.get(left) || order.get(left) - order.get(right))
+    .slice(0, top);
+}
+
+// Only given ids, each once; missing ids appended in input order, unknown ids dropped.
+function applyOrder(given, order) {
+  const allowed = new Set(given);
+  const out = [];
+  for (const id of Array.isArray(order) ? order : []) {
+    if (allowed.has(id) && !out.includes(id)) out.push(id);
+  }
+  return [...out, ...given.filter((id) => !out.includes(id))];
+}
+
+const rankOf = (list, id, within) => {
+  const index = list.indexOf(id);
+  return index >= 0 && index < within ? index + 1 : null;
+};
+const rankedRequired = (list, required, within) => required.map((id) => rankOf(list, id, within));
+
+function computeMetrics(questions) {
+  const n = questions.length;
+  const share = (count) => (n ? count / n : 0);
+  const required = questions.reduce((sum, question) => sum + question.ranks.length, 0);
+  const at = (question, k) => (k === 5 ? question.ranks5 : question.ranks);
+  const count = (k) => questions.reduce((sum, question) => sum + at(question, k).filter((rank) => rank !== null).length, 0);
+  const some = (k) => questions.filter((question) => at(question, k).some((rank) => rank !== null)).length;
+  const all = (k) => questions.filter((question) => at(question, k).length && at(question, k).every((rank) => rank !== null)).length;
+  const reciprocal = questions.reduce((sum, question) => sum + (question.first_rank ? 1 / question.first_rank : 0), 0);
+  return {
+    found_at_5: share(some(5)),
+    found_at_8: share(some(8)),
+    all_at_5: share(all(5)),
+    all_at_8: share(all(8)),
+    recall_at_5: required ? count(5) / required : 0,
+    recall_at_8: required ? count(8) / required : 0,
+    mrr_at_8: share(reciprocal),
+  };
+}
+
+const firstRankOf = (ranks) => {
+  const hit = ranks.filter((rank) => rank !== null);
+  return hit.length ? Math.min(...hit) : null;
+};
+
+// ---- model calls ------------------------------------------------------------
+
+function readSection(file, arm) {
+  const heading = SECTIONS[arm];
+  const lines = (existsSync(file) ? readFileSync(file, 'utf8') : '').split(/\r?\n/);
+  const start = lines.findIndex((line) => line.trim() === heading);
+  if (start < 0) throw new Error(`Missing section "${heading}" in ${file}`);
+  let end = lines.findIndex((line, index) => index > start && /^## /.test(line));
+  if (end < 0) end = lines.length;
+  return lines.slice(start, end).join('\n').trim();
+}
+
+function createModel({ cache, salt, maxTotalUsd }) {
+  mkdirSync(cache, { recursive: true });
+  const cwd = mkdtempSync(join(tmpdir(), 'query-eval-cwd-'));
+  const state = { calls: 0, hits: 0, cost: 0, cwd };
+  state.ask = (kind, section, question, ids, prompt) => {
+    const key = createHash('sha256')
+      .update([CLAUDE_MODEL, salt, section, question, ids.join(',')].join('\u0000'))
+      .digest('hex');
+    const file = join(cache, `${key}.json`);
+    if (existsSync(file)) {
+      state.hits += 1;
+      return JSON.parse(readFileSync(file, 'utf8')).answer;
+    }
+    if (maxTotalUsd !== null && state.cost >= maxTotalUsd) throw new BudgetStop();
+    const args = [
+      '-p', prompt,
+      '--model', CLAUDE_MODEL,
+      '--output-format', 'json',
+      '--json-schema', JSON.stringify(SCHEMAS[kind]),
+      '--tools', '',
+      '--no-session-persistence',
+      '--setting-sources', '',
+      '--strict-mcp-config',
+      '--max-budget-usd', CALL_BUDGET_USD,
+    ];
+    const child = spawnSync(process.env.QUERY_EVAL_CLAUDE || 'claude', args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    state.calls += 1;
+    if (child.error || child.status !== 0) {
+      throw new Error(`claude call failed: ${child.error?.message || child.stderr || `exit ${child.status}`}`);
+    }
+    const reply = JSON.parse(child.stdout);
+    const cost = Number(reply.total_cost_usd) || 0;
+    state.cost += cost;
+    let answer = reply.structured_output;
+    if (answer === undefined) answer = typeof reply.result === 'string' ? JSON.parse(reply.result) : reply.result;
+    writeFileSync(file, JSON.stringify({ answer, cost_usd: cost }));
+    if (maxTotalUsd !== null && state.cost > maxTotalUsd) throw new BudgetStop();
+    return answer;
+  };
+  return state;
+}
+
+const paraphrasePrompt = (section, question) => `${section}\n\nQuestion: ${question}\n\nReturn JSON {"paraphrases": [string, string]}.`;
+const rerankPrompt = (section, question, candidates) => `${section}\n\nQuestion: ${question}\n\nCandidates:\n${candidates
+  .map(({ id, text }) => `### ${id}\n${text}`).join('\n\n')}\n\nReturn JSON {"order": [note ids]}.`;
+
+// ---- run --------------------------------------------------------------------
+
+async function run(options) {
+  const root = resolve(options.root);
+  const ollamaUrl = process.env.OLLAMA_HOST || undefined;
+  const work = mkdtempSync(join(tmpdir(), 'query-eval-'));
+  const model = options.arm === 'baseline' ? null : createModel({ cache: resolve(options.cache), salt: options.salt, maxTotalUsd: options.maxTotalUsd });
+  const sections = {};
+  if (options.arm !== 'baseline') {
+    if (options.arm !== 'rerank') sections.rrf = readSection(options.procedures, 'rrf');
+    if (options.arm !== 'rrf') sections.rerank = readSection(options.procedures, 'rerank');
+  }
+  const started = performance.now();
+  const questions = [];
+  let partial = false;
+  try {
+    const db = join(work, 'index.sqlite');
+    await buildIndex(root, { db, backend: 'sqlite', provider: options.provider, model: options.model, embedChars: null, ollamaUrl });
+    const search = async (query, limit) => {
+      const found = await searchIndex(root, query, { db, backend: 'sqlite', lexicalWeight: 0.3, vectorPath: 'auto', ollamaUrl, limit });
+      if (found.query_embedding?.applied === false) {
+        throw new Error(`query embedding failed: ${found.query_embedding.error}`);
+      }
+      return found.results;
+    };
+    const evidence = (id) => {
+      const doc = getDocument(root, id, { db, backend: 'sqlite', kind: 'note' });
+      return String(doc.results?.[0]?.text ?? '').slice(0, EVIDENCE_CHARS);
+    };
+    const records = readFileSync(join(root, '_knowledge/questions.jsonl'), 'utf8').split(/\r?\n/)
+      .filter((line) => line.trim()).map((line) => JSON.parse(line));
+    for (const record of records.slice(0, options.limit ?? records.length)) {
+      const question = String(record.question).trim();
+      const required = record.required_note_ids || [];
+      try {
+        let list;
+        let ranks5 = null;
+        if (options.arm === 'baseline') {
+          ranks5 = rankedRequired(distinctNotes(await search(question, 5)), required, 5);
+          list = distinctNotes(await search(question, 8));
+        } else {
+          if (options.arm === 'rrf' || options.arm === 'rrf-rerank') {
+            const { paraphrases } = model.ask('rrf', sections.rrf, question, [], paraphrasePrompt(sections.rrf, question));
+            const lists = [];
+            for (const query of [question, ...paraphrases.slice(0, 2)]) lists.push(distinctNotes(await search(query, RRF_SEARCH_LIMIT)));
+            list = rrfFuse(lists);
+          } else {
+            list = distinctNotes(await search(question, RERANK_SEARCH_LIMIT)).slice(0, RERANK_DEPTH);
+          }
+          if (options.arm !== 'rrf') {
+            const given = list.slice(0, RERANK_DEPTH);
+            const candidates = given.map((id) => ({ id, text: evidence(id) }));
+            const { order } = model.ask('rerank', sections.rerank, question, given, rerankPrompt(sections.rerank, question, candidates));
+            list = applyOrder(given, order);
+          }
+        }
+        const ranks = rankedRequired(list, required, 8);
+        questions.push({
+          id: record.id,
+          first_rank: firstRankOf(ranks),
+          ranks,
+          ranks5: ranks5 ?? rankedRequired(list, required, 5),
+        });
+      } catch (error) {
+        if (error instanceof BudgetStop) {
+          partial = true;
+          break;
+        }
+        throw error;
+      }
+    }
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+    if (model) rmSync(model.cwd, { recursive: true, force: true });
+  }
+  const metrics = computeMetrics(questions);
+  return {
+    provider: options.provider,
+    model: options.model ?? null,
+    arm: options.arm,
+    salt: options.salt,
+    vault: root,
+    n: questions.length,
+    partial,
+    metrics,
+    questions: questions.map(({ id, first_rank, ranks, ranks5 }) => ({ id, first_rank, ranks, ranks5 })),
+    model_calls: model?.calls ?? 0,
+    cache_hits: model?.hits ?? 0,
+    cost_usd: Number((model?.cost ?? 0).toFixed(6)),
+    latency_ms: Math.round(performance.now() - started),
+  };
+}
+
+// ---- output -----------------------------------------------------------------
+
+const f3 = (value) => Number(value).toFixed(3);
+const label = (result) => (result.provider === 'ollama' ? result.model || 'ollama' : result.provider);
+
+function tableRows(result) {
+  const m = result.metrics;
+  return `| ${label(result)} | ${result.arm} | ${f3(m.found_at_5)} | ${f3(m.found_at_8)} | ${f3(m.mrr_at_8)} | - | - | - | ${result.model_calls} | ${result.latency_ms} |`;
+}
+
+function compare(aFile, bFile) {
+  const a = JSON.parse(readFileSync(aFile, 'utf8'));
+  const b = JSON.parse(readFileSync(bFile, 'utf8'));
+  for (const key of ['provider', 'model', 'vault']) {
+    if (a[key] !== b[key]) throw new Error(`Cannot compare: ${key} differs (${a[key]} vs ${b[key]})`);
+  }
+  const rank = (value) => (value === null || value === undefined ? 9 : value);
+  const second = new Map(b.questions.map((question) => [question.id, question]));
+  let wins = 0;
+  let losses = 0;
+  let ties = 0;
+  for (const question of a.questions) {
+    const other = second.get(question.id);
+    if (!other) continue;
+    const before = rank(question.first_rank);
+    const after = rank(other.first_rank);
+    if (after < before) wins += 1;
+    else if (after > before) losses += 1;
+    else ties += 1;
+  }
+  const lines = ['| metric | a | b | delta |', '|---|---|---|---|'];
+  for (const key of ['found_at_5', 'found_at_8', 'mrr_at_8', 'recall_at_5', 'recall_at_8']) {
+    lines.push(`| ${key} | ${f3(a.metrics[key])} | ${f3(b.metrics[key])} | ${f3(b.metrics[key] - a.metrics[key])} |`);
+  }
+  lines.push('', `${a.arm} -> ${b.arm}: wins ${wins}, losses ${losses}, ties ${ties}`);
+  return lines.join('\n');
+}
+
+function parseArgs(argv) {
+  const options = { salt: '', maxTotalUsd: null, limit: null, procedures: DEFAULT_PROCEDURES };
+  for (let index = 0; index < argv.length; index += 2) {
+    const flag = argv[index];
+    if (!Object.hasOwn(FLAGS, flag)) throw new Error(`Unknown argument: ${flag}`);
+    const value = argv[index + 1];
+    if (value === undefined || value.startsWith('--')) throw new Error(`${flag} requires a value`);
+    options[FLAGS[flag]] = value;
+  }
+  for (const flag of ['--root', '--provider', '--arm', '--cache', '--out']) {
+    if (options[FLAGS[flag]] === undefined) throw new Error(`${flag} is required`);
+  }
+  if (!['hash', 'ollama'].includes(options.provider)) throw new Error('--provider must be one of hash, ollama');
+  if (!ARMS.includes(options.arm)) throw new Error(`--arm must be one of ${ARMS.join(', ')}`);
+  if (options.limit !== null) options.limit = Number(options.limit);
+  if (options.limit !== null && !(Number.isInteger(options.limit) && options.limit > 0)) throw new Error('--limit must be a positive integer');
+  if (options.maxTotalUsd !== null) options.maxTotalUsd = Number(options.maxTotalUsd);
+  if (options.maxTotalUsd !== null && !(options.maxTotalUsd >= 0)) throw new Error('--max-total-usd must be a number');
+  return options;
+}
+
+async function main(argv) {
+  if (argv[0] === 'compare') {
+    if (argv.length !== 3) throw new Error('usage: compare <a.json> <b.json>');
+    console.log(compare(argv[1], argv[2]));
+    return 0;
+  }
+  const options = parseArgs(argv);
+  const result = await run(options);
+  mkdirSync(dirname(resolve(options.out)), { recursive: true });
+  writeFileSync(options.out, `${JSON.stringify(result, null, 2)}\n`);
+  console.log('| provider | arm | found@5 | found@8 | MRR@8 | d_found@5 | d_found@8 | d_MRR@8 | model calls | latency_ms |');
+  console.log('|---|---|---|---|---|---|---|---|---|---|');
+  console.log(tableRows(result));
+  if (result.partial) console.log(`partial: stopped at --max-total-usd after ${result.n} questions`);
+  return result.partial ? 3 : 0;
+}
+
+export { applyOrder, computeMetrics, distinctNotes, readSection, rrfFuse };
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main(process.argv.slice(2)).then((code) => process.exit(code), (error) => {
+    console.error(error.message);
+    process.exit(1);
+  });
+}
