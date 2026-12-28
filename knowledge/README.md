@@ -664,6 +664,19 @@ the note still holds dropped.
 - It needs 40 notes that each have 4 sentences of 8-40 words found in no other note; with fewer, nothing
   is written.
 
+Measured once on the test fixture vault (189 documents, 125 query notes, 192 questions), default →
+calibrated:
+
+| Model | Chosen | found@5 | found@8 | MRR@8 |
+|---|---|---|---|---|
+| `hash` | nothing | 66 → 66 | 93 → 93 | .188 → .188 |
+| `embeddinggemma` | lexical weight 0.1 | 199 → 221 | 225 → 228 | .646 → .827 |
+| `qwen3-embedding:0.6b` | nothing | 157 → 157 | 195 → 195 | .503 → .503 |
+
+The `embeddinggemma` totals hide losses: two questions lost a required note (one at k=5, another at
+k=8). For `hash` (lexical weight 0.3 with window 1800) and `qwen3` (window 1800), hand-set values
+scored higher on the questions than the defaults calibrate kept. One vault says nothing about another.
+
 A setting that wins on these queries can still lose on real questions, so run `eval` after it. To undo,
 delete the model's entry and reindex.
 
