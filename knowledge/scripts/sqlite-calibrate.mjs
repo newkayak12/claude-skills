@@ -1,6 +1,7 @@
 // Picks the search settings for one embedding model from the store's own notes.
-// A sentence is held out of a temporary copy of a note, the copy is indexed, and
-// the sentence is the query whose answer is that note. No evaluation set is read.
+// Up to three sentences are held out of a temporary copy of a note, the copy is
+// indexed, and each sentence is a query whose answer is that note. No evaluation
+// set is read.
 import { createHash } from 'node:crypto';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -27,6 +28,8 @@ const MAX_CORPUS_NOTES = 400;
 const MAX_CORPUS_NODES = 400;
 const MIN_QUERY_NOTES = 40;
 const SENTENCES_PER_NOTE = 4;
+// Fewer than a note needs, so every query note keeps one of them.
+const HELD_PER_NOTE = 3;
 const SENTENCE_WORDS = [8, 40];
 const K = 8;
 const T_CRITICAL = 1.645;
@@ -91,8 +94,8 @@ const nodeId = (record) => String(record.id || record.node_id || record.canonica
 const stringsOf = (value) => (typeof value === 'string' ? [value]
   : value && typeof value === 'object' ? Object.values(value).flatMap(stringsOf) : []);
 
-// Writes the allow-listed files of a store into `target`, one sentence held out
-// of each query note. Returns the queries. Nothing else of the store is opened.
+// Writes the allow-listed files of a store into `target`, sentences held out of
+// each query note. Returns one query per note. Nothing else of the store is opened.
 function buildTempVault(root, target) {
   const read = (kind) => readJsonl(artifactPath(root, kind));
   const artifactDirs = ['_knowledge', '_rag', '_graph', 'rag', 'graph'].map((dir) => join(root, dir));
@@ -125,20 +128,28 @@ function buildTempVault(root, target) {
     note.chunks = chunks.filter((record) => chunkNote(record) === note.id);
     const eligible = note.sentences.filter((sentence) => shared.get(wordLine(sentence)) === 1);
     if (queries.length >= MAX_QUERY_NOTES || eligible.length < SENTENCES_PER_NOTE) continue;
-    const sentence = eligible[parseInt(hashOf(note.id).slice(8, 16), 16) % eligible.length];
-    const body = without(note.body, [sentence]);
-    const record = without(note.record, [sentence]);
-    const noteChunks = without(note.chunks, [sentence]);
+    const first = parseInt(hashOf(note.id).slice(8, 16), 16);
+    const step = Math.floor(eligible.length / HELD_PER_NOTE);
+    // Longest first, so a sentence inside another does not leave its rest behind.
+    const picked = Array.from({ length: HELD_PER_NOTE }, (_, i) => eligible[(first + i * step) % eligible.length])
+      .sort((left, right) => right.length - left.length);
+    const strip = (sentences) => ({
+      body: without(note.body, sentences),
+      record: without(note.record, sentences),
+      chunks: without(note.chunks, sentences),
+    });
     // A copy that survives in another form would answer the query with itself.
-    const left = [body, ...stringsOf(record), ...stringsOf(noteChunks)].map(wordLine);
-    if (left.some((line) => line.includes(wordLine(sentence)))) continue;
-    Object.assign(note, { body, record, chunks: noteChunks });
-    heldOut.push(sentence);
+    const survives = (copy, sentence) => [copy.body, ...stringsOf(copy.record), ...stringsOf(copy.chunks)]
+      .some((text) => wordLine(text).includes(wordLine(sentence)));
+    const all = strip(picked);
+    const sentences = picked.filter((sentence) => !survives(all, sentence));
+    if (!sentences.length) continue;
+    Object.assign(note, sentences.length === picked.length ? all : strip(sentences));
+    heldOut.push(...sentences);
     queries.push({
       id: note.id,
       half: parseInt(hashOf(`half:${note.id}`).slice(0, 2), 16) % 2 ? 'B' : 'A',
-      full: sentence,
-      low: lowOverlap(sentence, body),
+      sentences: sentences.map((full) => ({ full, low: lowOverlap(full, note.body) })),
       title: String(note.record.title || note.id),
     });
   }
@@ -206,25 +217,30 @@ function stagesFor(provider) {
 
 const reciprocal = (rank) => (rank ? 1 / rank : 0);
 const mean = (values) => (values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0);
-const foundAt = (ranks, k, views) => ranks.reduce((sum, rank) => (
-  sum + views.filter((view) => rank[view] && rank[view] <= k).length), 0);
+// The ranks of one note's queries in the given views, one per query.
+const ranksOf = (rank, views) => views.flatMap((view) => rank[view]);
 
 // found@5/@8 and MRR@8 of one candidate's per-note ranks, per view and combined.
 function metrics(ranks) {
-  const of = (views) => ({
-    found5: foundAt(ranks, 5, views),
-    found8: foundAt(ranks, K, views),
-    mrr: Number(mean(ranks.flatMap((rank) => views.map((view) => reciprocal(rank[view])))).toFixed(4)),
-  });
+  const of = (views) => {
+    const all = ranks.flatMap((rank) => ranksOf(rank, views));
+    return {
+      found5: all.filter((rank) => rank && rank <= 5).length,
+      found8: all.filter((rank) => rank && rank <= K).length,
+      mrr: Number(mean(all.map(reciprocal)).toFixed(4)),
+    };
+  };
   return { combined: of(['full', 'low']), full: of(['full']), low: of(['low']), title: of(['title']) };
 }
 
-// Ranks are per note, `{full, low, title}`, a rank from 1 or null. The candidate
+// Ranks are per note, `{full: [], low: [], title}`, a rank from 1 or null, one
+// per held-out sentence. A note's score is the mean over its queries, so the t
+// test counts notes: sentences of one note are not independent. The candidate
 // with the best mean MRR difference replaces the incumbent only when differences
 // picked on one half and scored on the other give t >= 1.645, both halves gain or
 // hold, and no found count drops. There is no second choice.
 function selectCandidate({ halves, incumbent, candidates }) {
-  const score = (rank) => (reciprocal(rank.full) + reciprocal(rank.low)) / 2;
+  const score = (rank) => mean(ranksOf(rank, ['full', 'low']).map(reciprocal));
   const diffs = candidates.map((ranks) => ranks.map((rank, note) => score(rank) - score(incumbent[note])));
   const inHalf = (values, half) => values.filter((_, note) => halves[note] === half);
   // -1 is the incumbent, which keeps a tie; then the earlier candidate.
@@ -357,7 +373,8 @@ async function calibrate(inputRoot, options = {}) {
     const vault = join(temp, 'vault');
     mkdirSync(vault);
     const queries = buildTempVault(root, vault);
-    const result = { root, provider, model, key, queries: queries.length, default: defaults };
+    const sentences = queries.reduce((sum, query) => sum + query.sentences.length, 0);
+    const result = { root, provider, model, key, queries: queries.length, sentences, default: defaults };
     if (queries.length < MIN_QUERY_NOTES) {
       return {
         ...result,
@@ -395,14 +412,18 @@ async function calibrate(inputRoot, options = {}) {
       };
       const ranks = [];
       for (const query of queries) {
-        // A hash search never leaves the microtask queue, where no signal arrives.
-        if (signals.length) await yieldToSignals();
-        const rank = {};
-        for (const view of ['full', 'low', 'title']) {
-          const found = await searchIndex(vault, query[view], pinned);
+        const rankOf = async (text) => {
+          // A hash search never leaves the microtask queue, where no signal arrives.
+          if (signals.length) await yieldToSignals();
+          const found = await searchIndex(vault, text, pinned);
           if (!found.query_embedding.applied) throw new Error(`query embedding failed: ${found.query_embedding.error}`);
           const at = found.results.findIndex((item) => item.note_id === query.id);
-          rank[view] = at < 0 ? null : at + 1;
+          return at < 0 ? null : at + 1;
+        };
+        const rank = { full: [], low: [], title: await rankOf(query.title) };
+        for (const { full, low } of query.sentences) {
+          rank.full.push(await rankOf(full));
+          rank.low.push(await rankOf(low));
         }
         ranks.push(rank);
       }
@@ -458,6 +479,7 @@ async function calibrate(inputRoot, options = {}) {
     const measured = {
       at: new Date().toISOString(),
       queries: queries.length,
+      sentences,
       default: rows[0].combined,
       chosen: metrics(incumbent).combined,
     };
@@ -503,7 +525,7 @@ function formatTable(result) {
   ])];
   const widths = header.map((_, column) => Math.max(...lines.map((line) => line[column].length)));
   return [
-    `${result.key}: ${result.queries} query notes, ${(result.elapsed_ms.total / 1000).toFixed(1)} s`,
+    `${result.key}: ${result.queries} query notes, ${result.sentences} held-out sentences, ${(result.elapsed_ms.total / 1000).toFixed(1)} s`,
     ...(result.rows.length ? lines.map((line) => line.map((text, column) => text.padEnd(widths[column])).join('  ').trimEnd()) : []),
     ...(result.reason ? [result.reason] : [`saved to ${result.config}: ${JSON.stringify(result.chosen)}`]),
     ...(result.reindex_needed ? [`reindex needed (${result.reindex_note}):`, result.reindex_command] : []),

@@ -66,15 +66,19 @@ test('the temporary vault holds the allow-listed files without the held-out sent
     ...Array.from({ length: NOTES }, (_, i) => `notes/note-${i}.md`),
   ].sort());
   const everything = files(vault).map((path) => readFileSync(join(vault, path), 'utf8')).join('\n');
-  for (const query of queries) {
-    assert.ok(!everything.includes(query.full), query.full);
-    assert.ok(query.low.split(' ').length < query.full.split(' ').length);
+  const held = queries.flatMap((query) => query.sentences);
+  for (const query of queries) assert.equal(new Set(query.sentences.map((item) => item.full)).size, 3);
+  for (const { full, low } of held) {
+    assert.ok(!everything.includes(full), full);
+    assert.ok(low.split(' ').length < full.split(' ').length);
   }
+  // Two of the five sentences stay, so the note can still be found.
+  assert.equal(readFileSync(join(vault, 'notes', 'note-0.md'), 'utf8').match(/qaax waaz/g).length, 2);
   await buildIndex(vault, { provider: 'hash', db: join(base, 'temp.sqlite') });
   const db = new DatabaseSync(join(base, 'temp.sqlite'), { readOnly: true });
   try {
-    for (const query of queries) {
-      const phrase = `"${query.full.replace(/\.$/, '')}"`;
+    for (const { full } of held) {
+      const phrase = `"${full.replace(/\.$/, '')}"`;
       assert.equal(db.prepare('SELECT count(*) AS n FROM documents_fts WHERE documents_fts MATCH ?').get(phrase).n, 0, phrase);
     }
   } finally {
@@ -183,8 +187,8 @@ test("a catalog path that climbs out with '../' still writes only into the copy"
   const vault = join(base, 'vault');
   const queries = buildTempVault(realpathSync(root), vault);
   assert.deepEqual(digest(root, files(root)), before);
-  const held = queries.find((query) => query.id === 'note-0').full;
-  assert.ok(!readFileSync(join(vault, 'notes', 'note-0.md'), 'utf8').includes(held));
+  const copy = readFileSync(join(vault, 'notes', 'note-0.md'), 'utf8');
+  for (const { full } of queries.find((query) => query.id === 'note-0').sentences) assert.ok(!copy.includes(full));
 }));
 
 test('the reindex command carries dimensions that are not the default', () => fixture(async (root) => {
@@ -302,7 +306,8 @@ test('window candidates drop near copies and windows that change nothing', () =>
 
 // Sixty notes, alternating halves; a list gives each note's rank in both views.
 const halves = Array.from({ length: 60 }, (_, note) => (note % 2 ? 'B' : 'A'));
-const ranks = (of) => halves.map((_, note) => ({ full: of(note), low: of(note), title: 1 }));
+const ranks = (of, sentences = 1) => halves.map((_, note) => (
+  { full: Array(sentences).fill(of(note)), low: Array(sentences).fill(of(note)), title: 1 }));
 const chosenOf = (incumbent, ...candidates) => selectCandidate({ halves, incumbent, candidates }).chosen;
 
 test('selection: a clear winner replaces the incumbent', () => {
@@ -321,13 +326,26 @@ test('selection: all equal keeps the default', () => {
   assert.equal(chosenOf(ranks(() => 2), ranks(() => 2), ranks(() => 2)), null);
 });
 
-test('the CLI prints a table, or the same rows as JSON', () => fixture(async (root) => {
+test('selection: more sentences of one note do not inflate t', () => {
+  const of = (note) => (note % 5 ? 3 : 5);
+  const run = (sentences) => selectCandidate({ halves, incumbent: ranks(() => 4, sentences), candidates: [ranks(of, sentences)] });
+  assert.ok(Number.isFinite(run(1).t) && run(1).t > 0);
+  assert.ok(Math.abs(run(3).t - run(1).t) < 1e-9, `${run(3).t} ${run(1).t}`);
+});
+
+test('selection: a note is scored by the mean over its sentences', () => {
+  const note = (full) => halves.map(() => ({ full, low: full, title: 1 }));
+  const { means } = selectCandidate({ halves, incumbent: note([null, null, null]), candidates: [note([1, 2, null])] });
+  assert.equal(means[0].all, 0.5);
+});
+
+test('the CLI prints a table, or the same rows as JSON',() => fixture(async (root) => {
   seed(root);
   const cli = fileURLToPath(new URL('./sqlite-knowledge.mjs', import.meta.url));
   const run = (...args) => execFileSync(process.execPath, ['--no-warnings', cli, 'calibrate', '--root', root, '--provider', 'hash', ...args], { encoding: 'utf8' });
   mkdirSync(join(root, '.knowledge'));
   const table = run();
-  assert.match(table, /^hash\/local-hash-v1:384: 44 query notes/);
+  assert.match(table, /^hash\/local-hash-v1:384: 44 query notes, 132 held-out sentences/);
   assert.match(table, /stage +candidate +both @5\/@8\/MRR/);
   const json = JSON.parse(run('--json'));
   assert.equal(table.split('\n').filter((line) => /^(lexical_weight|trigram_share|span) /.test(line)).length, json.rows.length);

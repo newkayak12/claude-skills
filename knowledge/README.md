@@ -618,15 +618,17 @@ copy of the store and writes only `_knowledge/config.json`.
 In stages it tries the embedding window, the lexical weight, the trigram share of the lexical ranking,
 and a span boost (chunk size × neighbors × weight: passages cut at query time raise the document that
 holds the best one). The default is a candidate in every stage and stays unless another gains on it:
-a cross-fitted t of at least 1.645 over all queries, no loss of mean reciprocal rank on either half of
+a cross-fitted t of at least 1.645 over the query notes (a note's queries are averaged first), no loss of mean reciprocal rank on either half of
 them (one half may tie), and no loss of found@5, found@8 or title found@8. The trigram size itself
 is fixed: SQLite's FTS5 `trigram` tokenizer accepts no size, so n = 3 and only its share is tuned.
 
-Winners are saved per model; values equal to the default are left out:
+Winners are saved per model; values equal to the default are left out. The shape, with placeholders
+rather than measured values (calibrate also records `measured`, its own scores):
 
-```json
-"calibration": { "ollama/embeddinggemma": {
-  "embed_chars": 900, "lexical_weight": 0.1, "span": { "chars": 300, "neighbors": 1, "weight": 0.2 } } }
+```text
+"calibration": { "<provider>/<model>": {
+  "embed_chars": <characters>, "lexical_weight": <0..1>, "trigram_share": <0..1>,
+  "span": { "chars": <characters>, "neighbors": <count>, "weight": <number> } } }
 ```
 
 `index` and `search` use the entry for their model (`:latest` ignored). Precedence is option > env >
@@ -646,14 +648,19 @@ An entry was measured under one embedding window, so until the index is rebuilt 
 `search` keeps the defaults. `eval-run.mjs` ignores the entry: what you leave unset there is the engine
 default, although the `KNOWLEDGE_*` variables above still apply to it.
 
-**Limits.** The queries are made from your notes: one sentence of a note is held out of the copy and
-searched for, in full and with every second word that the rest of the note still holds dropped.
+**Limits.** The queries are made from your notes: up to three sentences of a note (at most 200 notes)
+are held out of the copy, and each is searched for, in full and with every second word that the rest of
+the note still holds dropped.
 
+- Power is low. The test counts notes, not sentences, so a vault of a hundred or so notes often keeps
+  every default even where a small real gain exists. Kept defaults do not show that none is better.
+- The queries may not predict real questions: a value they prefer can do worse on questions, and one
+  they refuse can do better.
 - That drop rate is arbitrary, and it directly moves the best lexical weight.
 - Each query has one answer, so relation and multi-note questions are not measured.
 - The sentence shares its author's words, unlike a user's question, so lexical and span gains may be
   overstated.
-- Where a chunk boundary falls inside the held-out sentence, its fragments stay in the chunks.
+- Where a chunk boundary falls inside a held-out sentence, its fragments stay in the chunks.
 - It needs 40 notes that each have 4 sentences of 8-40 words found in no other note; with fewer, nothing
   is written.
 
