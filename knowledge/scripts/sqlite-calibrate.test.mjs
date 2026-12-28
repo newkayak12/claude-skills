@@ -371,4 +371,11 @@ test('index calibrates first only when the store has no entry for its model', ()
   assert.equal(index('').auto_calibration, undefined);
   assert.equal(readFileSync(config, 'utf8'), saved);
   assert.deepEqual(leftovers(), []);
+
+  // A hand-written dedup threshold alone is not a calibration, and survives one.
+  write(config, JSON.stringify({ calibration: { 'hash/local-hash-v1:384': { dedup_cos: 0.98 } } }));
+  assert.deepEqual(index('').auto_calibration, { key: 'hash/local-hash-v1:384', saved: true });
+  const entry = configOf(root).calibration['hash/local-hash-v1:384'];
+  assert.equal(entry.dedup_cos, 0.98);
+  assert.ok(entry.measured);
 }));

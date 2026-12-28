@@ -9,11 +9,21 @@ function requiredNoteRanks(results, requiredNoteIds) {
   // A required note counts as retrieved when its own record ranks, or when one
   // of its chunks does: both carry note_id, and either answers the question.
   const ranksByNoteId = new Map();
+  const aliasRanks = new Map();
   results.forEach((result, index) => {
     const noteId = result.note_id || (result.kind === 'note' ? result.id : null);
     if (noteId && !ranksByNoteId.has(noteId)) ranksByNoteId.set(noteId, index + 1);
+    for (const alias of result.aliases_of ?? []) {
+      if (!aliasRanks.has(alias.note_id)) aliasRanks.set(alias.note_id, index + 1);
+    }
   });
-  return requiredNoteIds.map((noteId) => ({ note_id: noteId, rank: ranksByNoteId.get(noteId) ?? null }));
+  // An alias rank says where a missing note is folded; it never enters a score.
+  return requiredNoteIds.map((noteId) => {
+    const rank = ranksByNoteId.get(noteId) ?? null;
+    return rank === null && aliasRanks.has(noteId)
+      ? { note_id: noteId, rank, alias_rank: aliasRanks.get(noteId) }
+      : { note_id: noteId, rank };
+  });
 }
 
 // A question set that is entirely tuned against is no longer a measurement.
@@ -62,9 +72,11 @@ function bridgeFieldsByNoteId(root) {
 // an extraction gap, not a vocabulary one, and is reported as such.
 function repairTargets(questions, bridges) {
   const targets = new Map();
+  const unfolded = new Set(); // notes missed at least once without even an alias
   for (const question of questions) {
     for (const required of question.required_notes) {
       if (required.rank !== null) continue;
+      if (required.alias_rank === undefined) unfolded.add(required.note_id);
       const existing = targets.get(required.note_id) ?? {
         note_id: required.note_id,
         in_catalog: bridges.has(required.note_id),
@@ -82,6 +94,8 @@ function repairTargets(questions, bridges) {
         ? (target.user_terms + target.source_symbols + target.aliases === 0 ? 'no-lookup-vocabulary' : 'ranking')
         : 'missing-note',
     }))
+    // Hidden behind its duplicate every time: there is nothing to edit in the note.
+    .map((target) => (unfolded.has(target.note_id) ? target : { ...target, gap: 'folded-duplicate' }))
     .sort((a, b) => b.blocked_questions.length - a.blocked_questions.length
       || a.note_id.localeCompare(b.note_id));
 }

@@ -3,6 +3,7 @@
 import { cachedQueryEmbedding } from './knowledge-cache.mjs';
 import { loadEmbedConfig, loadOntologyConfig, searchSettings } from './knowledge-config.mjs';
 import { beginRead, heldIndex } from './sqlite-db.mjs';
+import { readDedupGroups } from './sqlite-dedup.mjs';
 import { embeddingKey, embeddingQuality, queryEmbedding } from './sqlite-embed.mjs';
 import { judgeEvidence } from './sqlite-evidence.mjs';
 import { RELATION_PARTICIPANT_FLOOR, asStrings } from './sqlite-index.mjs';
@@ -151,7 +152,7 @@ function relationRanks(db, lexicalRanks, rowsById) {
 // participants — the notes holding the per-side evidence the answer needs — do
 // not appear at all. Their declared membership in a matched relation is the same
 // evidence that justifies forward promotion, read the other way.
-function relationParticipantRanks(db, provisional, relationPromotions, rowsById, limit) {
+function relationParticipantRanks(db, provisional, relationPromotions, rowsById, limit, standIn) {
   // A zero score means the query never reached the note — in a small vault it
   // sits in the top eight by tie order alone — and it has nothing to vouch with.
   const sourceRowids = provisional
@@ -177,14 +178,20 @@ function relationParticipantRanks(db, provisional, relationPromotions, rowsById,
   `).all(...sourceRowids);
 
   const nominations = new Map();
-  for (const row of rows) {
-    const rowid = rowidByNoteId.get(String(row.note_id));
-    if (rowid === undefined) continue;
+  const nominees = rows
+    .map((row) => ({
+      nominated: rowidByNoteId.get(String(row.note_id)),
+      sourceRank: provisionalRanks.get(Number(row.rowid)),
+    }))
     // A note already promoted forward is the relation, not one of its sides.
-    if (relationPromotions.has(rowid)) continue;
+    .filter(({ nominated }) => nominated !== undefined && !relationPromotions.has(nominated))
+    // Best source first: of two unshown duplicates, the first one stands for both.
+    .sort((left, right) => (left.sourceRank - right.sourceRank) || (left.nominated - right.nominated));
+  for (const { nominated, sourceRank } of nominees) {
+    const rowid = standIn(nominated);
     const existing = nominations.get(rowid) ?? { rowid, matched: 0, bestSourceRank: Infinity };
     existing.matched += 1;
-    existing.bestSourceRank = Math.min(existing.bestSourceRank, provisionalRanks.get(Number(row.rowid)) ?? Infinity);
+    existing.bestSourceRank = Math.min(existing.bestSourceRank, sourceRank);
     nominations.set(rowid, existing);
   }
 
@@ -386,6 +393,82 @@ function byScore(left, right) {
   return (right.score - left.score) || ((right.semantic ?? -1) - (left.semantic ?? -1));
 }
 
+// The duplicate groups of an index, and the note key of every grouped note document.
+function readDuplicates(db, metadata) {
+  const groups = readDedupGroups(metadata);
+  const notes = groups.size ? db.prepare(`
+    SELECT rowid, kind, document_id, note_id FROM documents
+    WHERE kind = 'note' AND rowid IN (SELECT value FROM json_each(?))
+  `).all(JSON.stringify([...groups.keys()])) : [];
+  return {
+    groups,
+    noteKeys: new Map(notes.map((row) => [Number(row.rowid), noteKey(row)])),
+    noteRowids: new Map(notes.map((row) => [noteKey(row), Number(row.rowid)])),
+  };
+}
+
+// Which documents of one ranked list are shown, and what each shown one stands
+// for. Grouped by note, a shown document also hides its note's duplicate notes.
+function createFolding({ groups, noteKeys, noteRowids }, rowsById, byNote) {
+  const shown = new Map(); // shown rowid -> Map(alias key -> { rowid, match })
+  const folded = new Map(); // duplicate document rowid -> shown rowid
+  const seen = new Map(); // note key -> its first shown rowid
+  const covered = new Map(); // duplicate note key -> shown rowid
+
+  function emit(rowid) {
+    const own = noteKey(rowsById.get(rowid));
+    const aliases = new Map();
+    shown.set(rowid, aliases);
+    if (byNote && !seen.has(own)) seen.set(own, rowid);
+    const name = (member, group, self) => {
+      const key = byNote ? noteKey(rowsById.get(member)) : member;
+      if ((byNote && key === own) || aliases.has(key)) return;
+      aliases.set(key, { rowid: member, match: group.get(member) === group.get(self) ? 'exact' : 'near' });
+    };
+    const group = groups.get(rowid);
+    for (const member of group?.keys() ?? []) {
+      if (member === rowid || !rowsById.has(member)) continue;
+      folded.set(member, rowid);
+      name(member, group, rowid);
+    }
+    if (!byNote) return;
+    const noteRowid = noteRowids.get(own);
+    const noteGroup = groups.get(noteRowid);
+    for (const member of noteGroup?.keys() ?? []) {
+      const key = noteKeys.get(member);
+      if (key === own) continue;
+      if (rowsById.has(member)) name(member, noteGroup, noteRowid);
+      // A duplicate note named by neither document stays visible.
+      if (aliases.has(key)) covered.set(key, rowid);
+    }
+  }
+
+  // False when the document takes no slot of its own.
+  function take(rowid) {
+    if (folded.has(rowid)) return false;
+    const key = noteKey(rowsById.get(rowid));
+    if (byNote && (seen.has(key) || covered.has(key))) return false;
+    emit(rowid);
+    return true;
+  }
+
+  // The result that stands for a nominated note document; the document itself,
+  // claimed for its duplicates, when nothing shown does.
+  function standIn(rowid) {
+    if (shown.has(rowid)) return rowid;
+    const key = noteKey(rowsById.get(rowid));
+    const stands = folded.get(rowid) ?? covered.get(key) ?? (groups.has(rowid) ? seen.get(key) : undefined);
+    if (stands !== undefined) return stands;
+    emit(rowid);
+    return rowid;
+  }
+
+  const aliasesOf = (rowid) => [...(shown.get(rowid)?.values() ?? [])]
+    .sort((left, right) => left.rowid - right.rowid);
+
+  return { take, standIn, aliasesOf };
+}
+
 // The hash provider is a lexical feature hash, not a trained embedding: its
 // nearest neighbours are noise on short queries, and a long note's vector is
 // diluted enough that it loses to any short note repeating the term. Giving it
@@ -556,13 +639,10 @@ async function sqliteSearch(inputRoot, query, options = {}) {
 
     // A note split into chunks would otherwise fill the top slots with itself
     // and leave no room for the sibling notes a multi-note question needs.
-    const seen = new Set();
-    const grouped = options.group === 'none' ? ranked : ranked.filter((item) => {
-      const key = noteKey(item.row);
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
+    // Duplicates fold in the same pass, so a dropped chunk hides nothing.
+    index.duplicates ??= readDuplicates(db, index.metadata);
+    const folding = createFolding(index.duplicates, rowsById, options.group !== 'none');
+    const grouped = ranked.filter((item) => folding.take(item.rowid));
 
     // Reranking runs before the window is built, so promotion still decides
     // retrievability on the order a reader would actually see. A shortlist is
@@ -626,7 +706,9 @@ async function sqliteSearch(inputRoot, query, options = {}) {
     // so reading lexical rank here would disqualify exactly the notes that
     // earned their place — and then take the last slots of the window instead of
     // the best ones.
-    const participantPromotions = relationParticipantRanks(db, diversified, relationPromotions, rowsById, limit);
+    const participantPromotions = relationParticipantRanks(
+      db, diversified, relationPromotions, rowsById, limit, folding.standIn,
+    );
     const promotedRowids = new Set(participantPromotions.keys());
     const promoted = [...participantPromotions.entries()]
       .sort(([, left], [, right]) => left.rank - right.rank)
@@ -655,6 +737,15 @@ async function sqliteSearch(inputRoot, query, options = {}) {
     const rows = results.map((item) => (options.rerankerUrl ? item.row : fullRow.get(item.rowid)));
     const documents = spanConfig && rows.map((row) => spanDocument(row, spanConfig.chars));
     if (documents) bestSpan ??= spanScorer(documents, terms);
+    // After a rerank request the index may be another build, with other rowids.
+    const readRow = (rowid) => (options.rerankerUrl ? rowsById.get(rowid) : fullRow.get(rowid));
+    const aliasFields = (rowid) => {
+      const aliases = folding.aliasesOf(rowid).map(({ rowid: member, match }) => {
+        const row = readRow(member);
+        return { id: row.document_id, note_id: row.note_id, title: row.title, path: row.path, match };
+      });
+      return aliases.length ? { aliases_of: aliases } : {};
+    };
     return {
       query,
       root,
@@ -694,7 +785,7 @@ async function sqliteSearch(inputRoot, query, options = {}) {
         db, query, options, filter, metadata: index.metadata,
         topCos: scored[0]?.score ?? null, total: rowsById.size, returned: results.length,
       }),
-      results: results.map(({ semantic, lexicalRank, promotion, score, rerank_score: rerankScore, span }, position) => {
+      results: results.map(({ rowid, semantic, lexicalRank, promotion, score, rerank_score: rerankScore, span }, position) => {
         const row = rows[position];
         // Past the rescored depth the ranking score is int8; report the float one.
         const semanticScore = semantic === null ? null : cosine(queryVector, bufferVector(row.embedding));
@@ -715,6 +806,7 @@ async function sqliteSearch(inputRoot, query, options = {}) {
           relation_promoted: promotion ? promotion.matched : 0,
           relation_promotion: promotion ? promotion.direction : null,
           text: snippet(row.text, query),
+          ...aliasFields(rowid),
         };
       }),
     };

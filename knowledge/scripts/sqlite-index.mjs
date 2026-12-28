@@ -7,6 +7,7 @@ import { calibrationEntry, loadEmbedConfig, resolveSettings } from './knowledge-
 import { ARTIFACT_PATHS, INDEXED_ARTIFACT_KINDS, findKnowledgeRoot, inside } from './knowledge-paths.mjs';
 import { ensureVector } from './knowledge-vector.mjs';
 import { SCHEMA_VERSION, createSchema, openSqlite, resolveDbPath } from './sqlite-db.mjs';
+import { dedupBuild, dedupSetting } from './sqlite-dedup.mjs';
 import {
   DEFAULT_DIMENSIONS,
   DEFAULT_OLLAMA_MODEL,
@@ -304,6 +305,8 @@ async function sqliteBuildIndex(inputRoot, options = {}) {
     embedUrl: embed.url,
     embedApiKey: embed.apiKey,
   };
+  // Read before anything is embedded, so a bad setting fails at once.
+  const dedupConfig = dedupSetting(root, provider, model);
   const data = collectKnowledge(root);
   if (!data.documents.length && !data.edges.length) {
     throw new Error(`No knowledge artifacts found under ${root}`);
@@ -366,6 +369,7 @@ async function sqliteBuildIndex(inputRoot, options = {}) {
   const db = openSqlite(dbPath, { allowExtension: true });
   const bodyless = [];
   let vector;
+  let dedup;
   try {
     createSchema(db);
     const insertMeta = db.prepare('INSERT INTO metadata(key, value) VALUES (?, ?)');
@@ -402,6 +406,7 @@ async function sqliteBuildIndex(inputRoot, options = {}) {
       INSERT INTO document_relations(document_rowid, relation_type, participant_note_id)
       VALUES (?, ?, ?)
     `);
+    const rowids = [];
     data.documents.forEach((document, index) => {
       const result = insertDocument.run(
         document.kind,
@@ -419,6 +424,7 @@ async function sqliteBuildIndex(inputRoot, options = {}) {
         textHashes[index],
         vectorBuffer(embeddings[index]),
       );
+      rowids.push(Number(result.lastInsertRowid));
       if (!document.text) bodyless.push(Number(result.lastInsertRowid));
       insertFts.run(result.lastInsertRowid, document.title || '', document.terms, document.body);
       insertTrgm.run(result.lastInsertRowid, document.title || '', document.terms, document.body);
@@ -426,6 +432,8 @@ async function sqliteBuildIndex(inputRoot, options = {}) {
         insertRelation.run(result.lastInsertRowid, document.relation.relationType, participant);
       }
     });
+    dedup = dedupBuild(dedupConfig, data.documents, embeddings, rowids);
+    for (const [key, value] of Object.entries(dedup.metadata)) insertMeta.run(key, value);
 
     const insertNode = db.prepare(`
       INSERT INTO graph_nodes(node_id, canonical_name, label, aliases_json, properties_json)
@@ -520,6 +528,7 @@ async function sqliteBuildIndex(inputRoot, options = {}) {
         ? { error: ontology.error }
         : { concepts: ontology.concepts, terms: ontology.terms, conflicts: ontology.conflicts },
     } : {}),
+    ...(dedup.folded ? { dedup: dedup.folded } : {}),
   };
 }
 

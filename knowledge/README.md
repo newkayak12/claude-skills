@@ -687,6 +687,59 @@ scored higher on the questions than the defaults calibrate kept. One vault says 
 A setting that wins on these queries can still lose on real questions, so run `eval` after it. To undo,
 delete the model's entry and reindex with `KNOWLEDGE_CALIBRATE=off`.
 
+### Duplicate bodies
+
+Search can give notes with the same body one result slot between them. Turn it on with
+`"dedup": true` in `_knowledge/config.json`, or `KNOWLEDGE_DEDUP=on` (`on` or `off`; the variable
+outranks the file), then run `index` again. The same applies after any change to the switch or to
+`dedup_cos`; until then `status` reports the index as stale.
+
+**It is off by default.** With it on, the note you are looking for by id can sit behind its copy. We
+measured synthetic copies of eval-vault notes with three models (`hash`, `embeddinggemma`,
+`qwen3-embedding:0.6b`). Where a copy tied with the original and ranked first, scoring by note id
+found fewer expected notes in the top 8: 88 → 47, 216 → 113 and 184 → 96. Counting a copy as the
+same answer, found@5, found@8 and MRR@8 did not drop. No real vault with duplicates was measured,
+and neither were near duplicates.
+
+**What counts as a duplicate.** Two notes, or two chunks, with the same body after NFC
+normalization, with runs of whitespace collapsed and leading YAML frontmatter ignored. Case
+differences do count as differences. Relation notes, graph nodes and empty bodies are never grouped.
+
+- Notes that share only a stub or template body are grouped even when their titles or frontmatter
+  differ.
+- Frontmatter is recognized by the shape of its lines, not parsed. A leading `---` block that is
+  empty, or starts with a `key:` line and holds only keys, list items, comments, blank or indented
+  lines and closing brackets, is ignored, so documents that differ only there count as exact
+  duplicates.
+
+**What search returns.** One member of each group, with the others in `aliases_of`: `id`,
+`note_id`, `title`, `path` and `match` (`exact` or `near`). The index stores only who belongs
+together. The shown member is the best-ranked one for the query, not a fixed representative, and the
+other paths are looked up at search time. Chunks are grouped too, so an alias can stand for one
+repeated section and not the whole note. Filters apply first: `aliases_of` lists only members inside
+`pathPrefix`, `domain` and the other filters, and a filter that covers only a hidden member returns
+it. `aliases_of` is not a list of everything that left the window: when relation promotion needs
+more slots than its cap, a note can still drop out unnamed, with dedup on or off.
+
+**Near duplicates** are grouped only when the config holds a threshold for the active model. Nothing
+generates `dedup_cos` yet; you write it by hand:
+
+```json
+{ "dedup": true, "calibration": { "ollama/embeddinggemma": { "dedup_cos": 0.98 } } }
+```
+
+The key is `<provider>/<model>` with `:latest` dropped from the model name, and `0.98` is an example,
+not a measured value. Only documents of the same kind are compared. `near` means the cosine to the group's representative in the index (its
+earliest document) reaches the threshold, so two near members may be less alike than the threshold.
+An entry that holds only `dedup_cos` does not count as calibrated, so `index` still calibrates that
+model first, and `calibrate` keeps the value when it saves.
+
+**In `eval`,** an expected note that only appears in `aliases_of` gets `alias_rank`, the position of
+the result naming it. Recall and MRR still count it as a miss. When every miss of a note is of this
+kind, `repair_targets` reports its gap as `folded-duplicate`: there is nothing to fix in the note.
+
+No note file is touched and no index row is removed, so the index does not shrink, and `get` still
+reads a hidden document by id.
 ### Rebuilds
 
 `index` always rebuilds the whole index, and reuses the embedding of any document whose embedded

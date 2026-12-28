@@ -280,7 +280,8 @@ function readConfig(path) {
   return parsed;
 }
 
-// Read again at the end, so a key added during the run survives. The file may
+// Read again at the end, so a key added during the run survives, the entry's
+// hand-written dedup_cos included. The file may
 // hold an API key: the draft is never wider than it, and a link stays a link.
 function saveEntry(path, key, entry) {
   const config = readConfig(path);
@@ -289,9 +290,11 @@ function saveEntry(path, key, entry) {
   const file = exists ? realpathSync(path) : path;
   const mode = exists ? statSync(file).mode & 0o777 : null;
   const draft = `${file}.${process.pid}.tmp`;
+  const dedupCos = config.calibration?.[key]?.dedup_cos;
+  const saved = dedupCos === undefined ? entry : { ...entry, dedup_cos: dedupCos };
   rmSync(draft, { force: true });
   try {
-    writeFileSync(draft, `${JSON.stringify({ ...config, calibration: { ...config.calibration, [key]: entry } }, null, 2)}\n`,
+    writeFileSync(draft, `${JSON.stringify({ ...config, calibration: { ...config.calibration, [key]: saved } }, null, 2)}\n`,
       { flag: 'wx', mode: mode ?? 0o666 });
     // The umask may have narrowed it.
     if (mode !== null) chmodSync(draft, mode);
@@ -519,14 +522,16 @@ async function calibrate(inputRoot, options = {}) {
 }
 
 // Calibrates a store that has no entry for its model; an entry that kept every
-// default counts. A failure is reported and leaves the index to go ahead.
+// default counts, one holding only dedup_cos does not. A failure is reported and
+// leaves the index to go ahead.
 async function calibrateIfMissing(inputRoot, options) {
   if (process.env.KNOWLEDGE_CALIBRATE === 'off') return null;
   try {
     const root = findKnowledgeRoot(inputRoot);
     if (backendName(root, options) !== 'sqlite') return null;
     const { key } = embeddingModel(root, options);
-    if (readStoreConfig(root).calibration?.[key] !== undefined) return null;
+    const stored = readStoreConfig(root).calibration?.[key];
+    if (stored !== undefined && String(Object.keys(stored ?? {})) !== 'dedup_cos') return null;
     process.stderr.write(`knowledge: no calibration for ${key}, calibrating before indexing (can take minutes; KNOWLEDGE_CALIBRATE=off skips)\n`);
     const { saved, reason } = await calibrate(root, options);
     return { key, saved, ...(reason ? { reason } : {}) };

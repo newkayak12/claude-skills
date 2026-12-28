@@ -4,6 +4,7 @@ import { existsSync, statSync } from 'node:fs';
 import { backendFor, registerBackend, sizeAdvice } from './knowledge-backend.mjs';
 import { findKnowledgeRoot, hasArtifacts, readStoreConfig } from './knowledge-paths.mjs';
 import { openIndex, openSqlite, readMetadata, resolveDbPath } from './sqlite-db.mjs';
+import { dedupFolded, dedupStale } from './sqlite-dedup.mjs';
 import { collectKnowledge, sqliteBuildIndex } from './sqlite-index.mjs';
 import { FILTERABLE_METADATA, documentFilter } from './sqlite-lexical.mjs';
 import { sqliteSearch } from './sqlite-search.mjs';
@@ -136,8 +137,8 @@ function sqliteStatus(inputRoot, options = {}) {
   }
   const db = openSqlite(database, { readOnly: true });
   try {
-    // The bodyless rowids are the engine's own bookkeeping, one number per node.
-    const { vector_bodyless: _bodyless, ...metadata } = readMetadata(db);
+    // The bodyless rowids and duplicate groups are the engine's own bookkeeping.
+    const { vector_bodyless: _bodyless, dedup_groups: dedupGroups, ...metadata } = readMetadata(db);
     const counts = Object.fromEntries(
       db.prepare('SELECT kind, count(*) AS count FROM documents GROUP BY kind').all()
         .map((row) => [row.kind, Number(row.count)]),
@@ -152,9 +153,11 @@ function sqliteStatus(inputRoot, options = {}) {
       root,
       database,
       exists: true,
-      stale: currentFingerprint !== null && currentFingerprint !== metadata.source_fingerprint,
+      stale: (currentFingerprint !== null && currentFingerprint !== metadata.source_fingerprint)
+        || dedupStale(root, metadata),
       metadata,
       counts,
+      ...(dedupGroups ? { dedup_folded: dedupFolded({ dedup_groups: dedupGroups }) } : {}),
       graph,
       filters: {
         column: ['kind', 'domain', 'path-prefix'],

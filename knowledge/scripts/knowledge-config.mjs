@@ -2,6 +2,7 @@
 // every store (a general project, a personal graph); what differs between them
 // lives here, never in engine code. A missing file means the defaults.
 import { ARTIFACT_PATHS, readStoreConfig } from './knowledge-paths.mjs';
+import { DEDUP_DEFAULT } from './sqlite-dedup.mjs';
 import { embeddingContextChars } from './sqlite-embed.mjs';
 
 export const STORE_CONFIG_SCHEMA = {
@@ -34,6 +35,7 @@ export const STORE_CONFIG_SCHEMA = {
         search_candidates: { type: 'integer', minimum: 0, maximum: 50, default: 8, description: 'Index hits read for candidates the text does not name (reported, never linked).' },
       },
     },
+    dedup: { type: 'boolean', default: DEDUP_DEFAULT, description: 'Group duplicate bodies when indexing; env KNOWLEDGE_DEDUP (on|off) overrides it.' },
     calibration: {
       type: 'object',
       description: 'Search settings per embedding model, keyed "<provider>/<model>" (":latest" dropped). An option or env var overrides an entry; a missing value means the default.',
@@ -54,6 +56,7 @@ export const STORE_CONFIG_SCHEMA = {
             },
           },
           measured: { type: 'object', description: 'How the values were chosen.' },
+          dedup_cos: { type: 'number', exclusiveMinimum: 0, maximum: 1, description: 'Cosine at or above which dedup also groups near duplicates; absent: exact only.' },
         },
       },
     },
