@@ -664,8 +664,11 @@ the note still holds dropped.
 - It needs 40 notes that each have 4 sentences of 8-40 words found in no other note; with fewer, nothing
   is written.
 
-Measured once on the test fixture vault (189 documents, 125 query notes, 192 questions), default →
-calibrated:
+The numbers below are from the test fixture vault (189 documents, 125 query notes, 192 questions)
+and are **not an independent confirmation**. A first evaluation there chose nothing for any model;
+the query sampling and the t-test unit were changed after it. By the leakage rule above (reusing a
+holdout while tuning) that is leakage, so the `embeddinggemma` gain does not show that calibrate
+will help elsewhere. Default → calibrated:
 
 | Model | Chosen | found@5 | found@8 | MRR@8 |
 |---|---|---|---|---|
