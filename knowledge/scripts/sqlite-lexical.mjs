@@ -157,6 +157,7 @@ export {
   ftsTokens,
   fuseLexicalRanks,
   koreanForms,
+  queryWords,
   snippet,
   tokenize,
   trigramTokens,

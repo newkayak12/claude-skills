@@ -128,7 +128,7 @@ function parseArgs(argv) {
     else throw new Error(`Unknown argument: ${arg}`);
   }
 
-  if (!['index', 'search', 'neighbors', 'get', 'status', 'serve', 'eval', 'list', 'migrate', 'calibrate'].includes(command)) {
+  if (!['index', 'search', 'neighbors', 'get', 'status', 'serve', 'eval', 'list', 'migrate', 'calibrate', 'suggest-aliases'].includes(command)) {
     throw new Error(`Unknown command: ${command}`);
   }
   if (!['note', 'none'].includes(options.group)) {
@@ -240,6 +240,10 @@ async function main(argv = process.argv.slice(2)) {
       process.stdout.write(`${formatTable(result)}\n`);
       return;
     }
+  }
+  else if (options.command === 'suggest-aliases') {
+    const { suggestAliases } = await import('./knowledge-suggest-aliases.mjs');
+    result = suggestAliases(root, options);
   }
   else if (options.command === 'serve') {
     await serveMcp({ root, db: options.db });

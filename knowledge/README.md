@@ -167,6 +167,9 @@ regression even while it still fails, and a baseline scored at a different `k`, 
 ratio yields `verdict: incomparable` instead of a verdict; provider, fusion, and reranker
 differences are named in `differences`. A corpus or vocabulary edit that causes any regression is
 reverted; an engine, provider, or reranker change is judged on net movement and the holdout.
+`suggest-aliases` writes candidate aliases from missed non-holdout questions to
+`_knowledge/alias-suggestions.jsonl`; nothing is applied automatically, and a person verifies each in
+the source (the material in the note's `source_refs`) before adding it to the catalog.
 Vocabulary must be grounded in the source material; a term copied out of the question set
 guarantees its own retrieval and measures nothing.
 

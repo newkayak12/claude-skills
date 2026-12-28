@@ -42,6 +42,20 @@ for `knowledge:base-builder`; `no-lookup-vocabulary` means the note carries no a
 or source symbols; `ranking` means the vocabulary exists and something else is outranking it. Start
 with the note blocking the most questions, not the note that is easiest to edit.
 
+**Alias leads for a `no-lookup-vocabulary` or `ranking` gap.** Run `suggest-aliases`. It reads
+`_knowledge/question-results.jsonl`, not `eval` output, and writes the words missed non-holdout
+questions used that the required note does not contain to `_knowledge/alias-suggestions.jsonl`.
+Nothing is applied. The candidates are leads: a person keeps one only after finding it in the
+source, meaning the material behind the note (its `source_refs`), not the note itself, and adds what
+is kept for one note to its catalog `aliases` as this round's one change. Phase E still applies: a
+`dev` regression reverts the change. A `dev` gain is not evidence, because the candidates come from
+`dev` question wording; only the holdout, scored once after `dev` is stable, shows the effect. Pass
+the same `--holdout` as `eval`.
+
+```bash
+node --no-warnings "${CLAUDE_PLUGIN_ROOT}/scripts/sqlite-knowledge.mjs" suggest-aliases --root <vault>
+```
+
 When a comparison question retrieves its relation note but none of the sides, check the relation
 record's `participants` before touching vocabulary: search pulls declared participants in on its
 own, so an undeclared side is a catalog defect, not a lookup one.

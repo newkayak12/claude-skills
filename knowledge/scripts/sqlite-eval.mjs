@@ -355,4 +355,4 @@ function signTestPValue(wins, losses) {
   return Math.min(1, Number((2 * probability).toFixed(6)));
 }
 
-export { compareToBaseline, evalQuestions, sweepFusionWeights };
+export { compareToBaseline, evalQuestions, splitBucket, sweepFusionWeights };

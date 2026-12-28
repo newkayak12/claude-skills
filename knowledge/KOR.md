@@ -164,6 +164,9 @@ knowledge-system/
 이름으로 남깁니다. 회귀를 낸 코퍼스·어휘 수정은 되돌리고, 엔진·provider·리랭커 변경은 전체
 증감과 holdout으로 판단합니다. 어휘는 반드시 원본 자료에 실재해야 합니다. 질문 세트에서 복사해
 온 용어는 그 질문의 회수를 보장할 뿐 아무것도 측정하지 않습니다.
+`suggest-aliases`는 holdout이 아닌 놓친 질문에서 별칭 후보를 뽑아
+`_knowledge/alias-suggestions.jsonl`에 씁니다. 자동으로 적용되는 것은 없으며, 사람이 각 후보를 원본
+자료(노트의 `source_refs`가 가리키는 자료)에서 확인한 뒤에 카탈로그에 넣습니다.
 
 ### `base-builder`
 
