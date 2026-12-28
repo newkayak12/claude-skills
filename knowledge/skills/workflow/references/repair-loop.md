@@ -112,9 +112,9 @@ a citation marker and not checked. Citation recall and precision follow
 together with precision, since either alone can be raised by citing more or less. Faithfulness is
 word overlap against the best single cited note, not understanding, so a sentence joining several
 notes may be rejected. Adding `--judge <claude-model>` also has Claude check the sentences, which
-sends answer and note text to Claude.
+sends answer and note text to Claude. A failed `--judge` call still prints the JSON but exits 1.
 
 ```bash
 node --no-warnings "${CLAUDE_PLUGIN_ROOT}/scripts/answer-eval.mjs" \
-  --root <vault> --answers <answers.jsonl>   # optional: --judge <claude-model>
+  --root <vault> --answers <answers.jsonl>
 ```
