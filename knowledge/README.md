@@ -617,8 +617,9 @@ copy of the store and writes only `_knowledge/config.json`.
 
 In stages it tries the embedding window, the lexical weight, the trigram share of the lexical ranking,
 and a span boost (chunk size × neighbors × weight: passages cut at query time raise the document that
-holds the best one). The default is a candidate in every stage and stays unless another beats it on
-both halves of the queries without losing found@5, found@8 or title found@8. The trigram size itself
+holds the best one). The default is a candidate in every stage and stays unless another gains on it:
+a cross-fitted t of at least 1.645 over all queries, no loss of mean reciprocal rank on either half of
+them (one half may tie), and no loss of found@5, found@8 or title found@8. The trigram size itself
 is fixed: SQLite's FTS5 `trigram` tokenizer accepts no size, so n = 3 and only its share is tuned.
 
 Winners are saved per model; values equal to the default are left out:
