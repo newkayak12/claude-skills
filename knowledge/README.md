@@ -41,7 +41,7 @@ all three find the same store. The store is the project root when it holds an ar
 | `<project>/knowledge-system/.knowledge/query-embeddings.sqlite` (+ `-journal`) | `search` / `knowledge_search` | a search that embeds a question | disposable cache of question vectors; cover `query-embeddings.sqlite*` in the vault's gitignore |
 | `<project>/knowledge-system/_knowledge/{checks,reports,jobs}/` | the delta hook, `knowledge_capture` | after a `.md` edit in the store, or a capture | `checks/latest.json`, `reports/delta-checks.jsonl`, `jobs/*-queue.jsonl` |
 | `knowledge-system/notes/<id>.md`, `_knowledge/catalog.jsonl` row, `mocs/captures.md` | `knowledge_capture` | each capture | the captured note, its catalog row, the list of captures that link to nothing |
-| `knowledge-system/_knowledge/config.json` | you | optional | per-store settings: `root`, `notes_dir`, `link`, `graph`, `llm`, `storage` |
+| `knowledge-system/_knowledge/config.json` | you | optional | per-store settings: `root`, `notes_dir`, `link`, `graph`, `llm`, `storage`, `ontology` |
 | `knowledge-system/_graph/{nodes,edges,rejected-edges,question-reachability}.jsonl` | `knowledge-graph.mjs build` | each LLM graph build | graph, refused edges with reasons, competency-question reachability |
 | `knowledge-system/.knowledge/hardware-probe.json`, `.knowledge/graph-previous/` | `knowledge-graph.mjs` | each graph build | the model tier picked and why; the graph the last build replaced |
 | `knowledge-system/.knowledge/postgres.json` | you | optional | `workspace_id`, `schema` for `migrate` and `postgres-sync` |
@@ -546,6 +546,60 @@ Retrieval is **rank-fused, lexical-first**:
 Every search result carries diagnostics — `lexical_candidates`, `lexical_word_matches`,
 `lexical_trigram_matches`, `lexical_matches_returned`, `relation_promotions`, `relation_participant_promotions`, `distinct_notes` — so a ranking miss
 is visible instead of looking like an empty vault.
+
+### Ontology synonyms (off by default)
+
+Search can use the synonyms in `_ontology/ontology.yml`, so a question that says a synonym or alias
+also finds the notes that only use the label. The file's shape is in the `ontology-builder` skill.
+
+**Turn it on** with one of these, then run `index`:
+
+- `"ontology": true` in `_knowledge/config.json` reads `_ontology/ontology.yml`; a string reads that
+  file instead (relative to the store, and inside it). `false` or unset is off.
+- `KNOWLEDGE_ONTOLOGY=<path>` or `KNOWLEDGE_ONTOLOGY=off` overrides the file. It must be the same for
+  the process that indexes and the process that serves (the MCP server, for example), otherwise
+  `status` reports the index as stale. The `config.json` key avoids this.
+
+**What a match does.** The label is added to the keyword query, and a note keeps the better of its
+keyword ranks with and without it. Notes whose title or terms name the concept also get one more
+rank-fusion term, `lexical weight × 0.35 × 1/(60 + rank)`. A note that lists the question's word in
+its `aliases` or `user_terms` is not overtaken by a note that ranked below it without the expansion.
+Results report the match in `concept_matches`. With the feature off, or with an index built without
+the file, no expansion happens. The synonyms are read at index time: with the feature on, after you
+add, edit or delete the file, `status` reports `stale: true`, and search keeps the old synonyms until
+you run `index`, which reuses the stored embeddings. With the feature off, a change to the file does
+not show in `stale`.
+
+**Limits.**
+
+- Whole words only; a Korean particle may follow the last word. `결제승인` does not match `결제 승인`.
+  A one-character term is ignored, and so is a synonym that is another concept's label.
+- Only `label`, `synonyms` and `aliases` on items under `classes`, `relations` or `relationships` are
+  read. Synonyms under `controlled_vocabulary`, or any other key, are ignored without a warning.
+- The file is a YAML subset: block maps and lists, plain and quoted strings, flow collections, `|` and
+  `>` blocks, comments, one document. Anchors, aliases, tags, merge keys, tab indentation and multiple
+  documents are errors.
+- A malformed or unreadable file, a directory, a path outside the store, or a configured path that
+  does not exist does not stop `index`: it writes one stderr line, returns `ontology.error` and builds
+  without synonyms. With `true` and no file at the default location, nothing is reported.
+- `evidence` is still judged on the words of the question, so a synonym question can find the right
+  note and still report `evidence.weak: true`.
+
+**Why it is off.** It was measured on 192 questions against an English, synthetic vault, with two
+ontologies and four provider settings (`hash` at lexical weight 1 and 0.3, `embeddinggemma`,
+`qwen3-embedding:0.6b`): 8 off/on pairs. The default would have been on only if four conditions held;
+two failed.
+
+- One pair lost: with the ontology written by `ontology-builder` and `embeddinggemma`, required notes
+  found in the top 8 went from 225 to 224 (of 237). The other found@5, found@8 and MRR@8 totals were
+  equal or higher.
+- Coverage: that ontology matched a concept in 26 of the 182 questions outside the invented-synonym
+  group, below the required 30.
+
+Some single questions got worse even where totals rose. The other ontology, derived from the graph,
+cannot show harm to ordinary questions, because its aliases occur only in the invented-synonym ones
+(one of those, `syn-01`, still dropped). The skill-written ontology comes from a single run. Measure
+your own store with `eval`, off and on, before relying on it.
 
 ### Rebuilds
 

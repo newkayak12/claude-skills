@@ -108,9 +108,10 @@ function documentFilter(options = {}, alias = 'd') {
   return { sql: clauses.length ? ` AND ${clauses.join(' AND ')}` : '', params };
 }
 
-function ftsRanks(db, table, tokens, filter = { sql: '', params: [] }) {
+function ftsRanks(db, table, tokens, filter = { sql: '', params: [] }, columns = null) {
   const scores = new Map();
   for (const [column, weight] of Object.entries(COLUMN_RRF_WEIGHTS)) {
+    if (columns && !columns.includes(column)) continue;
     const match = columnMatch(column, tokens);
     if (!match) continue;
     const rows = db.prepare(`
@@ -154,6 +155,7 @@ export {
   ftsRanks,
   ftsTokens,
   fuseLexicalRanks,
+  koreanForms,
   snippet,
   tokenize,
   trigramTokens,

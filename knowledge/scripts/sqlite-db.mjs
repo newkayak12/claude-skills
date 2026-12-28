@@ -59,6 +59,7 @@ function createSchemaTables(db) {
     DROP TABLE IF EXISTS document_relations;
     DROP TABLE IF EXISTS vector0_documents_embedding;
     DROP TABLE IF EXISTS _sqliteai_vector;
+    DROP TABLE IF EXISTS vocab;
 
     CREATE TABLE metadata (
       key TEXT PRIMARY KEY,

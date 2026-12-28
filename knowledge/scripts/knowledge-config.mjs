@@ -1,7 +1,7 @@
 // Per-store configuration: <store>/_knowledge/config.json. One engine serves
 // every store (a general project, a personal graph); what differs between them
 // lives here, never in engine code. A missing file means the defaults.
-import { readStoreConfig } from './knowledge-paths.mjs';
+import { ARTIFACT_PATHS, readStoreConfig } from './knowledge-paths.mjs';
 
 export const STORE_CONFIG_SCHEMA = {
   $schema: 'https://json-schema.org/draft/2020-12/schema',
@@ -11,7 +11,7 @@ export const STORE_CONFIG_SCHEMA = {
   properties: {
     root: { type: 'string', description: 'Move the store: a path, relative to this store, read once and never chained.' },
     notes_dir: { type: 'string', default: 'notes', description: 'Where knowledge_capture writes new notes, relative to the store.' },
-    ontology: { type: ['string', 'null'], default: null, description: 'Ontology file the store follows, relative to the store (e.g. _ontology/ontology.yml).' },
+    ontology: { type: ['string', 'boolean', 'null'], default: null, description: 'Search with the ontology synonyms: true reads _ontology/ontology.yml, a path reads that file (inside the store), false or unset is off; env KNOWLEDGE_ONTOLOGY (a path, or off) overrides it.' },
     embed: {
       type: 'object',
       additionalProperties: false,
@@ -64,6 +64,22 @@ export function loadEmbedConfig(root, options = {}, env = process.env) {
     url: options.embedUrl || env.KNOWLEDGE_EMBED_URL || embed.url || null,
     apiKey: options.embedApiKey || env.KNOWLEDGE_EMBED_API_KEY || embed.api_key || null,
   };
+}
+
+// Which ontology file index, status and search use, or null when the feature is
+// off. `explicit` marks a configured path, whose absence is reported; a missing
+// file at the default location is not. An unreadable config file means unset.
+export function loadOntologyConfig(root, env = process.env) {
+  let value = env.KNOWLEDGE_ONTOLOGY;
+  if (!value) {
+    try {
+      value = readStoreConfig(root).ontology;
+    } catch {
+      return null;
+    }
+  }
+  if (value === true) return { path: ARTIFACT_PATHS.ontology[0], explicit: false };
+  return typeof value === 'string' && value && value !== 'off' ? { path: value, explicit: true } : null;
 }
 
 // Env overrides the file: KNOWLEDGE_NOTES_DIR, KNOWLEDGE_LINK_MOC, KNOWLEDGE_LINK_MAX.

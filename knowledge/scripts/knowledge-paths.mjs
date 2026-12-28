@@ -9,6 +9,7 @@ export const ARTIFACT_PATHS = {
   nodes: ['_graph/nodes.jsonl', 'graph/nodes.jsonl'],
   edges: ['_graph/edges.jsonl', 'graph/edges.jsonl'],
   questions: ['_knowledge/questions.jsonl'],
+  ontology: ['_ontology/ontology.yml'],
 };
 // Questions are an evaluation set, not indexed content: they must not decide
 // where the knowledge root is, nor make a built index look stale when edited.
