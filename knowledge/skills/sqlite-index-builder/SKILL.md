@@ -87,6 +87,8 @@ Report `embeddings_reused` and `embeddings_computed`. A rebuild that recomputes 
 
 ### Embedding model changed
 
+`index` calibrates first when `_knowledge/config.json` has no entry for the provider and model (`KNOWLEDGE_CALIBRATE=off` skips it), so say it can take minutes and writes that file. To recalibrate by hand:
+
 Run `knowledge_calibrate` (CLI: `sqlite-knowledge.mjs calibrate --root <vault> --provider <p> --model <m>`), reindex if it reports `reindex_needed`, then `eval`. It takes minutes and writes `_knowledge/config.json`, so say so first.
 
 ### Verify

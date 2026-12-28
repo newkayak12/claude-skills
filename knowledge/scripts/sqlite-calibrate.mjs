@@ -9,7 +9,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { setImmediate as yieldToSignals } from 'node:timers/promises';
 import { backendName } from './knowledge-backend.mjs';
 import { calibrationKey, loadEmbedConfig } from './knowledge-config.mjs';
-import { ARTIFACT_PATHS, CONFIG_PATH, findKnowledgeRoot, inside } from './knowledge-paths.mjs';
+import { ARTIFACT_PATHS, CONFIG_PATH, findKnowledgeRoot, inside, readStoreConfig } from './knowledge-paths.mjs';
 import { buildIndex, searchIndex } from './sqlite-backend.mjs';
 import { openIndex, readMetadata, releaseIndex, resolveDbPath } from './sqlite-db.mjs';
 import {
@@ -322,6 +322,18 @@ function longestDocument(root, provider, model) {
     : [title, section, text].filter(Boolean).join('\n').length), 0);
 }
 
+// The model an index of this store is built with.
+function embeddingModel(root, options) {
+  const embed = loadEmbedConfig(root, options);
+  const { provider } = embed;
+  const dimensions = options.dimensions || DEFAULT_DIMENSIONS;
+  if (provider === 'openai' && !embed.model) {
+    throw new Error('openai embedding provider needs a model (KNOWLEDGE_EMBED_MODEL or embed.model)');
+  }
+  const model = provider === 'hash' ? `local-hash-v1:${dimensions}` : (embed.model || DEFAULT_OLLAMA_MODEL);
+  return { embed, provider, model, dimensions, key: calibrationKey(provider, model) };
+}
+
 async function calibrate(inputRoot, options = {}) {
   const started = Date.now();
   const root = findKnowledgeRoot(inputRoot);
@@ -331,15 +343,8 @@ async function calibrate(inputRoot, options = {}) {
   }
   const configPath = join(root, CONFIG_PATH);
   readConfig(configPath);
-  const embed = loadEmbedConfig(root, options);
-  const { provider } = embed;
-  const dimensions = options.dimensions || DEFAULT_DIMENSIONS;
-  if (provider === 'openai' && !embed.model) {
-    throw new Error('openai embedding provider needs a model (KNOWLEDGE_EMBED_MODEL or embed.model)');
-  }
-  const model = provider === 'hash' ? `local-hash-v1:${dimensions}` : (embed.model || DEFAULT_OLLAMA_MODEL);
+  const { embed, provider, model, dimensions, key } = embeddingModel(root, options);
   const ollamaUrl = options.ollamaUrl || DEFAULT_OLLAMA_URL;
-  const key = calibrationKey(provider, model);
   const connection = {
     backend: 'sqlite',
     calibration: false,
@@ -513,6 +518,31 @@ async function calibrate(inputRoot, options = {}) {
   }
 }
 
+// Calibrates a store that has no entry for its model; an entry that kept every
+// default counts. A failure is reported and leaves the index to go ahead.
+async function calibrateIfMissing(inputRoot, options) {
+  if (process.env.KNOWLEDGE_CALIBRATE === 'off') return null;
+  try {
+    const root = findKnowledgeRoot(inputRoot);
+    if (backendName(root, options) !== 'sqlite') return null;
+    const { key } = embeddingModel(root, options);
+    if (readStoreConfig(root).calibration?.[key] !== undefined) return null;
+    process.stderr.write(`knowledge: no calibration for ${key}, calibrating before indexing (can take minutes; KNOWLEDGE_CALIBRATE=off skips)\n`);
+    const { saved, reason } = await calibrate(root, options);
+    return { key, saved, ...(reason ? { reason } : {}) };
+  } catch (error) {
+    process.stderr.write(`knowledge: calibrate skipped (${error.message.replace(/\s+/g, ' ')})\n`);
+    return { saved: false, error: error.message };
+  }
+}
+
+// What `index` and knowledge_index run.
+async function calibrateAndIndex(root, options = {}) {
+  const calibration = await calibrateIfMissing(root, options);
+  const built = await buildIndex(root, options);
+  return calibration ? { ...built, auto_calibration: calibration } : built;
+}
+
 const label = (value) => (typeof value === 'object' ? `${value.chars || 'off'}${value.chars ? `x${value.neighbors}x${value.weight}` : ''}` : String(value));
 
 function formatTable(result) {
@@ -533,4 +563,4 @@ function formatTable(result) {
   ].join('\n');
 }
 
-export { buildTempVault, calibrate, formatTable, selectCandidate, windowCandidates };
+export { buildTempVault, calibrate, calibrateAndIndex, formatTable, selectCandidate, windowCandidates };

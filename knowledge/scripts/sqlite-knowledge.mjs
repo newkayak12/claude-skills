@@ -220,7 +220,10 @@ async function main(argv = process.argv.slice(2)) {
   const options = parseArgs(argv);
   const root = resolve(options.root);
   let result;
-  if (options.command === 'index') result = await buildIndex(root, options);
+  if (options.command === 'index') {
+    const { calibrateAndIndex } = await import('./sqlite-calibrate.mjs');
+    result = await calibrateAndIndex(root, { ...options, trapSignals: true });
+  }
   else if (options.command === 'search') result = await searchIndex(root, options.query, options);
   else if (options.command === 'neighbors') result = graphNeighbors(root, options.query, options);
   else if (options.command === 'get') result = getDocument(root, options.query, options);

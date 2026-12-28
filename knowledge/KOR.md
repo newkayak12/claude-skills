@@ -575,7 +575,10 @@ vLLM이 해당합니다. `KNOWLEDGE_EMBED_URL` / `embed.url`, `KNOWLEDGE_EMBED_M
 
 ### 임베딩 모델별 검색 보정
 
-임베딩 모델을 바꾼 뒤 실행하고, `reindex_needed`라고 나오면 다시 색인한 다음 `eval`을 돌립니다.
+`index`(와 `knowledge_index`)는 `_knowledge/config.json`에 현재 provider·모델의 보정 항목이 없으면
+먼저 보정합니다. `KNOWLEDGE_CALIBRATE=off`면 건너뜁니다. 이때 출력에 `auto_calibration`이 붙고, 실패해도
+색인은 진행하며 거기에 보고합니다. 보정하기에 너무 작은 저장소는 항목이 생기지 않아 `index`마다 다시
+확인합니다. 직접 실행했다면 `reindex_needed`라고 나올 때 다시 색인한 다음 `eval`을 돌립니다.
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/scripts/sqlite-knowledge.mjs" calibrate --root knowledge-system \
@@ -650,7 +653,7 @@ t 검정 단위를 바꿨습니다. 위의 누출 규칙(튜닝하면서 holdout
 주지 않습니다.
 
 이 질의에서 이긴 설정이 실제 질문에서는 질 수 있으니 뒤에 `eval`을 돌리세요. 되돌리려면 그 모델의
-항목을 지우고 다시 색인합니다.
+항목을 지우고 `KNOWLEDGE_CALIBRATE=off`로 다시 색인합니다.
 
 ### 재빌드
 

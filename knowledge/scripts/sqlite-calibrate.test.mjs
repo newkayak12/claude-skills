@@ -352,3 +352,23 @@ test('the CLI prints a table, or the same rows as JSON',() => fixture(async (roo
   assert.ok(json.elapsed_ms.total > 0 && 'span' in json.elapsed_ms.stages);
   assert.equal(json.reindex_needed, true);
 }));
+
+test('index calibrates first only when the store has no entry for its model', () => fixture(async (root) => {
+  seed(root);
+  const cli = fileURLToPath(new URL('./sqlite-knowledge.mjs', import.meta.url));
+  const index = (value) => JSON.parse(execFileSync(process.execPath, ['--no-warnings', cli, 'index', '--root', root, '--provider', 'hash'],
+    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, KNOWLEDGE_CALIBRATE: value } }));
+  const config = join(root, '_knowledge', 'config.json');
+
+  assert.equal(index('off').auto_calibration, undefined);
+  assert.equal(fs.existsSync(config), false);
+
+  const first = index('');
+  assert.deepEqual(first.auto_calibration, { key: 'hash/local-hash-v1:384', saved: true });
+  const saved = readFileSync(config, 'utf8');
+  assert.ok(configOf(root).calibration['hash/local-hash-v1:384'].measured);
+
+  assert.equal(index('').auto_calibration, undefined);
+  assert.equal(readFileSync(config, 'utf8'), saved);
+  assert.deepEqual(leftovers(), []);
+}));

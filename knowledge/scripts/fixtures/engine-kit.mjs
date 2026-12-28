@@ -6,6 +6,8 @@ import { vectorLibraryPath } from '../knowledge-vector.mjs';
 
 // No test reaches the public registry or the real ~/.cache.
 process.env.npm_config_registry = 'http://127.0.0.1:9';
+// `index` does not calibrate first here; its own test turns that back on.
+process.env.KNOWLEDGE_CALIBRATE = 'off';
 process.env.HOME = mkdtempSync(join(tmpdir(), 'sqlite-knowledge-home-'));
 
 // A stand-in for llama.cpp `/v1/rerank`: same wire shape, deterministic order.

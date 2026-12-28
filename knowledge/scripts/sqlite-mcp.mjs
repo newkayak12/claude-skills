@@ -10,7 +10,7 @@ import { DEFAULT_DIMENSIONS, DEFAULT_OLLAMA_URL } from './sqlite-embed.mjs';
 const MCP_TOOLS = [
   {
     name: 'knowledge_index',
-    description: 'Build or refresh the local SQLite retrieval index from canonical Markdown and JSONL knowledge artifacts.',
+    description: 'Build or refresh the local SQLite retrieval index from canonical Markdown and JSONL knowledge artifacts. If _knowledge/config.json has no calibration entry for the model, it calibrates first, which can take minutes (env KNOWLEDGE_CALIBRATE=off skips that).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -143,7 +143,8 @@ async function reindexLikeExisting(root, dbPath) {
 
 async function callMcpTool(root, dbPath, name, args = {}) {
   if (name === 'knowledge_index') {
-    return buildIndex(root, {
+    const { calibrateAndIndex } = await import('./sqlite-calibrate.mjs');
+    return calibrateAndIndex(root, {
       db: dbPath,
       provider: args.provider,
       model: args.model,

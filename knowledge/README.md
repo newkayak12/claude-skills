@@ -604,7 +604,11 @@ your own store with `eval`, off and on, before relying on it.
 
 ### Calibrate search per embedding model
 
-Run it after changing the embedding model, reindex if it says `reindex_needed`, then run `eval`.
+`index` (and `knowledge_index`) runs it first when `_knowledge/config.json` has no calibration entry for
+the current provider and model; `KNOWLEDGE_CALIBRATE=off` skips that. The output then carries
+`auto_calibration`, and a failure is reported there without stopping the index. A store too small to
+calibrate gets no entry, so each `index` checks again. To run it yourself, reindex if it says
+`reindex_needed`, then run `eval`.
 
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/scripts/sqlite-knowledge.mjs" calibrate --root knowledge-system \
@@ -681,7 +685,7 @@ k=8). For `hash` (lexical weight 0.3 with window 1800) and `qwen3` (window 1800)
 scored higher on the questions than the defaults calibrate kept. One vault says nothing about another.
 
 A setting that wins on these queries can still lose on real questions, so run `eval` after it. To undo,
-delete the model's entry and reindex.
+delete the model's entry and reindex with `KNOWLEDGE_CALIBRATE=off`.
 
 ### Rebuilds
 
