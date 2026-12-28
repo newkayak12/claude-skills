@@ -17,7 +17,7 @@
 // `answer` is the answer prose only. The knowledge:query output template also has Coverage, Parts,
 // Evidence, Opened, Uncertainty (and more) blocks; saved with it, their lines are scored as claims.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -349,7 +349,7 @@ export function evaluateAnswers({ root: inputRoot, answers: answersInput, judge:
   let sentences = 0;
   let supported = 0;
   const judged = { sentences: 0, supported: 0, disagreements: 0, failed: 0 };
-  for(const question of questions.values()) {
+  for (const question of questions.values()) {
     const answer = answers.get(question.id);
     if (!answer) {
       unanswered.push(question.id);
@@ -456,4 +456,5 @@ function main() {
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+// realpath: through a symlinked folder argv[1] is the link, import.meta.url is not.
+if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) main();

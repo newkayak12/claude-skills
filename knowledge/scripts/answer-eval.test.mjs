@@ -578,6 +578,20 @@ test('no judge call for abstentions or empty answers; no resolved note means uns
   assert.deepEqual(stub.calls(), []);
 }));
 
+test('the CLI runs when invoked through a symlinked directory', () => fixture((root) => {
+  vault(root, { questions: [question('q1', ['a'])] });
+  write(join(root, 'answers.jsonl'), jsonl([reply('q1', ['notes/a.md'])]));
+  const link = join(root, 'linked-scripts');
+  symlinkSync(fileURLToPath(new URL('.', import.meta.url)), link, 'dir');
+  const linked = (args) => spawnSync(process.execPath, ['--no-warnings', join(link, 'answer-eval.mjs'), ...args], { encoding: 'utf8' });
+  const run = linked(['--root', root, '--answers', join(root, 'answers.jsonl')]);
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(JSON.parse(run.stdout || 'null')?.scored, 1);
+  const bad = linked([]);
+  assert.equal(bad.status, 1);
+  assert.match(bad.stderr, /--root is required/);
+}));
+
 test('the usage text says --judge sends text to Claude', () => {
   assert.match(cli([]).stderr, /--judge .*sends answer and note text to Claude/s);
   assert.match(cli([]).stderr, /answer prose only/);
