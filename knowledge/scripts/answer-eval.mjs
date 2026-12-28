@@ -11,6 +11,9 @@
 //   a digit in the note) is not checked;
 // - English folding is crude: irregular forms are not handled, 'used'/'using' do not reach 'use',
 //   and 'note'/'noted' fold to 'not' (harmless against the word 'not', which is never evidence).
+//
+// `answer` is the answer prose only. The knowledge:query output template also has Coverage, Parts,
+// Evidence, Opened, Uncertainty (and more) blocks; saved with it, their lines are scored as claims.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -22,6 +25,7 @@ import { KOREAN_PARTICLES, tokenize } from './sqlite-lexical.mjs';
 
 const COVERAGE = ['complete', 'partial', 'unanswerable'];
 const USAGE = 'Usage: node --no-warnings answer-eval.mjs --root <vault> --answers <answers.jsonl> [--judge <claude-model>]\n'
+  + '`answer` is the answer prose only, without the Coverage, Evidence or Opened blocks around it.\n'
   + '--judge sends answer and note text to Claude (one `claude -p` call per answer).';
 const SUPPORT_THRESHOLD = 0.6;
 const JUDGE_TIMEOUT_MS = 120_000;
@@ -87,21 +91,40 @@ function evidenceOf(body) {
 const occurs = (word, evidence) => evidence.words.has(word)
   || (HANGUL.test(word) && evidence.hangul.some((other) => hangulMatch(word, other)));
 
-// Markup and the cited path strings are not claims.
+// '[1]', '[1, 2]', '[^1]', '[^name]', with a link target or a footnote colon.
+const CITATION_MARKER = /[ \t]*\[(?:\^[^\]\s]+|\d{1,3}(?:\s*[,–-]\s*\d{1,3})*)\](?:\([^)]*\)|:)?/g;
+// A footer word with nothing after it once markers and cited paths are gone.
+const BARE_LABEL = /^[\s*_]*(?:sources?|references?|citations?|evidence|출처|근거|참고(?:\s*(?:문헌|자료))?|인용)[\s*_]*(?:[:：][\s*_`,;.·()[\]]*)?$/i;
+
+// Matches a cited path however it is spelled: './' or not, with an '#anchor' or ':line' attached.
+function pathPattern(cited) {
+  const spellings = cited.flatMap((item) => {
+    const path = cleanPath(item);
+    return [path, path.replace(/#.*$/, '')];
+  }).filter((path) => path.includes('/') || path.includes('.md'));
+  if (!spellings.length) return null;
+  const any = [...new Set(spellings)].sort((left, right) => right.length - left.length)
+    .map((path) => path.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')).join('|');
+  // A final '.', '!' or '?' ends the sentence, not the anchor.
+  return new RegExp(`(?:\\./)*(?:${any})(?:#(?:[^\\s)\\]\`'",;.!?]|[.!?](?![\\s)\\]\`'"]|$))*|:\\d+(?:-\\d+)?)?`, 'g');
+}
+
+// Markup, citation markers and the cited path strings are not claims.
 function sentencesOf(answer, cited) {
-  const paths = cited
-    .flatMap((path) => [path.normalize('NFC'), path.normalize('NFC').replace(/#.*$/, '')])
-    .filter((path) => path.includes('/') || path.includes('.md'))
-    .sort((left, right) => right.length - left.length);
+  const paths = pathPattern(cited);
+  const unpath = (text) => (paths ? text.replace(paths, '\0') : text);
   const segmenter = new Intl.Segmenter(undefined, { granularity: 'sentence' });
   return answer.normalize('NFC').split(/\r?\n/).flatMap((raw) => {
-    let line = raw
+    const line = raw
       .replace(/^\s*(```|~~~)[\w-]*/, '')
       .replace(/^\s*(>\s*)*(#{1,6}\s+|([-*+]|\d+[.)])\s+)?/, '')
-      .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-      .replace(/https?:\/\/\S+/g, '');
-    for (const path of paths) line = line.split(path).join('');
-    return [...segmenter.segment(line)].map(({ segment }) => segment.trim()).filter(Boolean);
+      .replace(CITATION_MARKER, '');
+    // In a footer the text of a link to a cited note is a title, not a claim.
+    if (BARE_LABEL.test(unpath(line).replace(/\[[^\]]*\]\(\s*\0\s*\)/g, '').replaceAll('\0', ''))) return [];
+    const prose = unpath(line.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/https?:\/\/\S+/g, ''))
+      .replace(/[ \t]*(?:\(\0\)|`\0`|\0)/g, '');
+    return [...segmenter.segment(prose)].map(({ segment }) => segment.trim())
+      .filter((segment) => segment && !BARE_LABEL.test(segment));
   });
 }
 
@@ -158,7 +181,9 @@ function askClaude({ model, timeoutMs, sentences, evidence }) {
   }
   if (run.error?.code === 'ETIMEDOUT') return { error: `timeout: no reply within ${timeoutMs} ms` };
   if (run.error?.code === 'ENOBUFS') return { error: 'malformed: output too large' };
-  if (run.error) return { error: `spawn: ${run.error.code ?? 'failed'}` };
+  // EPIPE with a status: claude ran and exited before reading stdin, so its status says why.
+  const unread = run.error?.code === 'EPIPE' && typeof run.status === 'number';
+  if (run.error && !unread) return { error: `spawn: ${run.error.code ?? 'failed'}` };
   if (run.status !== 0) return { error: `exit: ${run.signal ?? `status ${run.status}`}` };
   let envelope;
   try {

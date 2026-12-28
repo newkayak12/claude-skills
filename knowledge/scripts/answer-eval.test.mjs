@@ -322,6 +322,61 @@ test('markup and cited paths are not claims, and contentless sentences are skipp
   assert.deepEqual(rates(result), [2, 2]);
 });
 
+// The sentences of an answer about notes/pump.md, cited as `spelled`.
+function pumped(answer, spelled = 'notes/pump.md') {
+  let faithfulness;
+  fixture((root) => {
+    vault(root, { notes: { pump: PUMP }, questions: [question('q1', ['pump'])] });
+    const run = score(root, [reply('q1', [spelled], { answer })]);
+    assert.equal(run.status, 0, run.stderr);
+    faithfulness = run.json.questions[0].faithfulness;
+  });
+  return faithfulness;
+}
+const CLEAN = { sentences: 1, supported: 1, rate: 1, unsupported: [] };
+
+test('citation markers and footnote labels are not claims', () => {
+  const sentence = 'The pump stops when the tank is empty';
+  for (const answer of [
+    `${sentence} [1].`, `${sentence} [1, 2].`, `${sentence}.[^1]`, `${sentence} [^pump].`,
+    `${sentence} [1](notes/pump.md).`, `${sentence}.\n\n[^1]: notes/pump.md`, `${sentence}.\n[1] notes/pump.md`,
+  ]) {
+    assert.deepEqual(pumped(answer), CLEAN, answer);
+  }
+  assert.deepEqual(pumped('The pump stops when 2 tanks are empty [1].').unsupported.map((item) => item.missing_numbers), [['2']]);
+});
+
+test('a cited path is stripped in any spelling, with its anchor or line', () => {
+  const answers = [
+    'Pump stops (notes/pump.md).', 'Pump stops (./notes/pump.md).', 'Pump stops (notes/pump.md#2-readings).',
+    'Pump stops `notes/pump.md:4`.', 'Pump stops (notes/pump.md:4-9).', 'Pump stops, see notes/pump.md#2.',
+  ];
+  for (const spelled of ['notes/pump.md', './notes/pump.md', 'notes/pump.md#2-readings']) {
+    const result = pumped(answers.join('\n'), spelled);
+    // 'see' is a word of the answer, so that sentence has support 2/3 and still passes.
+    assert.deepEqual([result.sentences, result.supported], [6, 6], spelled);
+  }
+  assert.deepEqual(pumped('Pump stops (notes/pump.md#a). Dragons fly.').sentences, 2);
+});
+
+test('a line that is only a label and citations is not scored', () => {
+  const sentence = 'The pump stops.';
+  for (const footer of [
+    'Sources:', 'Source: notes/pump.md', '**Source**: `notes/pump.md`', '**출처:** notes/pump.md', '출처: notes/pump.md',
+    'Sources: [pump](notes/pump.md)', 'Sources: [the valve](./notes/pump.md#x), notes/pump.md', '## References', '근거: [1]',
+  ]) {
+    assert.deepEqual(pumped(`${sentence}\n\n${footer}`), CLEAN, footer);
+  }
+  assert.deepEqual(pumped(`${sentence} Source: notes/pump.md`), CLEAN);
+});
+
+test('a label with real text is kept, and so is link text inside a sentence', () => {
+  assert.deepEqual(pumped('Note: the pump explodes.').sentences, 1);
+  assert.deepEqual(pumped('Source: dragons fly (notes/pump.md).').unsupported.length, 1);
+  assert.deepEqual(pumped('Sources: [dragons](http://example.com/d)').unsupported.length, 1);
+  assert.deepEqual(pumped('The [dragon](notes/pump.md) stops.').unsupported.map((item) => item.text), ['The dragon stops.']);
+});
+
 test('no resolved citation leaves every sentence unsupported', () => {
   const result = judged('The pump stops. There are 2 tanks.', { pump: PUMP }, { cited: [] });
   assert.deepEqual(result.unsupported, [
@@ -459,6 +514,16 @@ test('a failed judge call is reported, counted and exits 1 while the rest is jud
   }
 });
 
+test('a claude that exits before reading stdin is reported by its status, not as EPIPE', () => fixture((root) => {
+  const answers = judgeVault(root, { a: `${NOTES.a}${'filler '.repeat(13000)}`, b: NOTES.b });
+  const bin = join(root, 'bin');
+  write(join(bin, 'claude'), '#!/bin/sh\nexit 3\n');
+  chmodSync(join(bin, 'claude'), 0o755);
+  const run = score(root, answers, { ...JUDGE, env: { PATH: `${bin}${delimiter}${process.env.PATH}` } });
+  assert.equal(run.status, 1);
+  assert.equal(run.json.questions[0].judge.error, 'exit: status 3');
+}));
+
 test('claude missing from PATH is a spawn failure for every call', () => fixture((root) => {
   const run = score(root, judgeVault(root), { ...JUDGE, env: { PATH: join(root, 'nothing') } });
   assert.equal(run.status, 1);
@@ -511,4 +576,5 @@ test('no judge call for abstentions or empty answers; no resolved note means uns
 
 test('the usage text says --judge sends text to Claude', () => {
   assert.match(cli([]).stderr, /--judge .*sends answer and note text to Claude/s);
+  assert.match(cli([]).stderr, /answer prose only/);
 });
