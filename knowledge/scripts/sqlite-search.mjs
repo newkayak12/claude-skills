@@ -1,7 +1,7 @@
 // Hybrid search: semantic and lexical fusion, grouping, reranking, and promotion
 // through declared relation notes, forward and reverse.
 import { cachedQueryEmbedding } from './knowledge-cache.mjs';
-import { loadEmbedConfig } from './knowledge-config.mjs';
+import { loadEmbedConfig, loadOntologyConfig } from './knowledge-config.mjs';
 import { beginRead, heldIndex } from './sqlite-db.mjs';
 import { embeddingKey, embeddingQuality, queryEmbedding } from './sqlite-embed.mjs';
 import { judgeEvidence } from './sqlite-evidence.mjs';
@@ -15,6 +15,7 @@ import {
   snippet,
   trigramTokens,
 } from './sqlite-lexical.mjs';
+import { matchConcepts, phraseTokens } from './sqlite-ontology.mjs';
 import { bufferVector, cosine, jsScores, openVector, vectorScores } from './sqlite-vector.mjs';
 
 // Weighted like the curated-vocabulary column: enough to lift a relation note
@@ -22,6 +23,11 @@ import { bufferVector, cosine, jsScores, openVector, vectorScores } from './sqli
 // out of a note the query barely reached. Promotion only ever adds score, so a
 // relation note that matched the query lexically cannot be demoted by it.
 const RELATION_RRF_WEIGHT = 0.35;
+
+// The same size for a note whose title or curated terms name a concept the
+// question named by another word.
+const CONCEPT_RRF_WEIGHT = 0.35;
+const CONCEPT_COLUMNS = ['title', 'terms'];
 
 // A promoted side is appended to the end of the result window, not inserted
 // behind the relation note that vouched for it. Being retrievable is the whole
@@ -45,6 +51,23 @@ const RELATION_SOURCE_RANK_LIMIT = 8;
 
 function rrfScore(rank) {
   return rank === undefined || rank === null || !Number.isFinite(rank) ? 0 : 1 / (RRF_K + rank + 1);
+}
+
+// Each document at the better of its two ranks, so adding a concept's label to
+// the query never moves a note that matched the original words down.
+function bestRanks(original, expanded) {
+  const ranks = new Map(original);
+  for (const [rowid, rank] of expanded) ranks.set(rowid, Math.min(rank, ranks.get(rowid) ?? Infinity));
+  return ranks;
+}
+
+// Documents already holding the word the question used come before those that
+// hold only the concept's label, so a curated alias keeps its place.
+function conceptRanking(db, concepts, filter) {
+  const rank = (texts) => ftsRanks(db, 'documents_fts', phraseTokens(texts), filter, CONCEPT_COLUMNS);
+  const used = rank(concepts.map((item) => item.term));
+  const labelled = rank(concepts.flatMap((item) => item.labels));
+  return new Map([...new Set([...used.keys(), ...labelled.keys()])].map((rowid, index) => [rowid, index]));
 }
 
 function noteIdOf(row) {
@@ -313,9 +336,24 @@ async function sqliteSearch(inputRoot, query, options = {}) {
 
     // Word matching is exact, so inflected forms ("재시도한" vs "재시도") miss it.
     // The trigram index recovers those substring hits before fusion.
-    const wordRanks = ftsRanks(db, 'documents_fts', ftsTokens(query), filter);
-    const trigramRanks = ftsRanks(db, 'documents_trgm', trigramTokens(query), filter);
-    const lexicalRanks = fuseLexicalRanks(wordRanks, trigramRanks);
+    let wordRanks = ftsRanks(db, 'documents_fts', ftsTokens(query), filter);
+    let trigramRanks = ftsRanks(db, 'documents_trgm', trigramTokens(query), filter);
+    let lexicalRanks = fuseLexicalRanks(wordRanks, trigramRanks);
+    // Only an index built with an ontology carries the key, and the feature can
+    // be switched off after the build.
+    const concepts = index.metadata.ontology && loadOntologyConfig(root)
+      ? matchConcepts(db, index.metadata, query)
+      : [];
+    let conceptRanks = new Map();
+    if (concepts.length) {
+      // The labels follow the question's own tokens, which keep their full budget.
+      const labels = concepts.flatMap((item) => item.labels).join(' ');
+      const expand = (tokens) => [...new Set([...tokens(query), ...tokens(labels)])];
+      wordRanks = ftsRanks(db, 'documents_fts', expand(ftsTokens), filter);
+      trigramRanks = ftsRanks(db, 'documents_trgm', expand(trigramTokens), filter);
+      lexicalRanks = bestRanks(lexicalRanks, fuseLexicalRanks(wordRanks, trigramRanks));
+      conceptRanks = conceptRanking(db, concepts, filter);
+    }
     const relationPromotions = relationRanks(db, lexicalRanks, rowsById);
 
     // Fuse over the union of both candidate sets. Ranking only the semantic list
@@ -324,6 +362,7 @@ async function sqliteSearch(inputRoot, query, options = {}) {
       ...semanticRanks.keys(),
       ...lexicalRanks.keys(),
       ...relationPromotions.keys(),
+      ...conceptRanks.keys(),
     ]);
     const ranked = [...candidates].map((rowid) => {
       const semanticHit = semanticRanks.get(rowid);
@@ -332,6 +371,7 @@ async function sqliteSearch(inputRoot, query, options = {}) {
       const semanticRrf = semanticHit ? 1 / (RRF_K + semanticHit.rank + 1) : 0;
       const lexicalRrf = lexicalRank === undefined ? 0 : 1 / (RRF_K + lexicalRank + 1);
       const relationRrf = promotion ? 1 / (RRF_K + promotion.rank + 1) : 0;
+      const conceptRrf = rrfScore(conceptRanks.get(rowid));
       return {
         rowid,
         row: rowsById.get(rowid),
@@ -342,7 +382,8 @@ async function sqliteSearch(inputRoot, query, options = {}) {
         // scales with the lexical weight. A fixed bonus stays below a top lexical
         // hit only while lexical weight is 1; at 0.7 / 0.3 it outranked one.
         score: (weights.semantic * semanticRrf) + (weights.lexical * lexicalRrf)
-          + (weights.lexical * RELATION_RRF_WEIGHT * relationRrf),
+          + (weights.lexical * RELATION_RRF_WEIGHT * relationRrf)
+          + (weights.lexical * CONCEPT_RRF_WEIGHT * conceptRrf),
       };
     }).sort((left, right) => (right.score - left.score)
       || ((right.semantic ?? -1) - (left.semantic ?? -1)));
@@ -437,6 +478,7 @@ async function sqliteSearch(inputRoot, query, options = {}) {
       relation_participant_evicted_ids: evicted.map((item) => item.row.document_id),
       fusion_weights: weights,
       query_embedding: embeddingError ? { applied: false, error: embeddingError } : { applied: true, error: null },
+      ...(concepts.length ? { concept_matches: concepts } : {}),
       embedding_quality: embeddingQuality(metadata.embedding_provider),
       embedding_provider: metadata.embedding_provider,
       embedding_model: metadata.embedding_model,

@@ -114,6 +114,27 @@ Constraints:
 - Directional; a reverse edge is not required unless a materialized inverse is declared.
 ```
 
+## ontology.yml Shape
+
+Write `_ontology/ontology.yml` in this shape:
+
+```yaml
+classes:
+  - name: PaymentAuthorization   # stable id
+    label: 결제 승인             # the term notes use; a language map is allowed: { ko: 결제 승인, en: Payment Authorization }
+    synonyms: [결재 허가, payment approval]
+    aliases: [PAY-AUTH]
+    definition: Permission to capture a payment.
+relations:
+  - name: DEPENDS_ON
+    label: depends on
+    synonyms: [relies on]
+```
+
+`classes`, `relations` or `relationships` may be a list or a map keyed by name; `synonyms` and `aliases` a string, list or language map; without `label` the name is the label. Anchors, tags, merge keys and tab indentation are not read.
+
+When a question uses a synonym or alias, `knowledge` search also searches for the label and lifts notes whose title or terms name the concept. It is off by default: set `"ontology": true` (or a path inside the store) in `_knowledge/config.json`, then reindex.
+
 ## Quality Bar
 
 - Competency questions are explicit, preserve canonical question IDs, and have been exercised against real examples rather than judged only from schema shape.

@@ -20,6 +20,7 @@ import {
   textWindows,
 } from './sqlite-embed.mjs';
 import { calibrateEvidence } from './sqlite-evidence.mjs';
+import { readOntology } from './sqlite-ontology.mjs';
 import { INSTALLER, bufferVector, quantizeIndex, vectorBuffer } from './sqlite-vector.mjs';
 
 // A relation note is about two or more other notes. One matched participant is
@@ -222,8 +223,11 @@ function collectKnowledge(root) {
   for (const document of documents.filter((item) => item.kind === 'note')) {
     fingerprint.update(document.path || '').update('\0').update(document.text);
   }
+  const ontology = readOntology(root);
+  if (ontology?.bytes) fingerprint.update(ontology.path).update('\0').update(ontology.bytes);
 
   return {
+    ontology,
     documents,
     nodes,
     edges,
@@ -377,6 +381,13 @@ async function sqliteBuildIndex(inputRoot, options = {}) {
       ...(evidenceFloor ? { evidence_floor: JSON.stringify(evidenceFloor) } : {}),
     };
     for (const [key, value] of Object.entries(metadata)) insertMeta.run(key, value);
+    if (data.ontology?.rows?.length) {
+      const { path, concepts, terms, conflicts, longest, rows } = data.ontology;
+      db.exec('CREATE TABLE vocab(term TEXT NOT NULL, concept TEXT NOT NULL, label TEXT NOT NULL, PRIMARY KEY (term, concept, label))');
+      const insertTerm = db.prepare('INSERT INTO vocab(term, concept, label) VALUES (?, ?, ?)');
+      for (const row of rows) insertTerm.run(row.term, row.concept, row.label);
+      insertMeta.run('ontology', JSON.stringify({ path, concepts, terms, conflicts, longest }));
+    }
 
     const insertDocument = db.prepare(`
       INSERT INTO documents(
@@ -475,6 +486,11 @@ async function sqliteBuildIndex(inputRoot, options = {}) {
     db.close();
   }
 
+  const { ontology } = data;
+  if (ontology?.error) {
+    process.stderr.write(`knowledge: ontology not used (${ontology.error.replace(/\s+/g, ' ')})\n`);
+  }
+
   return {
     root,
     database: dbPath,
@@ -498,6 +514,11 @@ async function sqliteBuildIndex(inputRoot, options = {}) {
       : null,
     source_fingerprint: data.fingerprint,
     vector,
+    ...(ontology ? {
+      ontology: ontology.error
+        ? { error: ontology.error }
+        : { concepts: ontology.concepts, terms: ontology.terms, conflicts: ontology.conflicts },
+    } : {}),
   };
 }
 
