@@ -720,8 +720,8 @@ async function sqliteSearch(inputRoot, query, options = {}) {
     // Recency runs after diversifying, so MMR cannot lift a note back above its
     // replacement, and before promotion, which reads this order.
     const movedIds = new Set();
-    const byRecency = (items, known) => {
-      const ordered = recencyOrder(db, items, known);
+    const byRecency = (items) => {
+      const ordered = recencyOrder(db, items);
       ordered.forEach((item, index) => {
         if (item !== items[index]) movedIds.add(item.row.document_id);
       });
@@ -749,20 +749,27 @@ async function sqliteSearch(inputRoot, query, options = {}) {
         promotion,
       }))
       .filter((item) => item.row);
-    // Promotion appends to the window, so somebody leaves it. Naming who turns
-    // "a sibling note dropped out" from a guess into a measurement.
-    const evicted = promoted.length
-      ? diversified.slice(Math.max(0, limit - promoted.length), limit)
-        .filter((item) => !promotedRowids.has(item.rowid))
-      : [];
     let results = promoted.length
       ? [
         ...diversified.filter((item) => !promotedRowids.has(item.rowid)).slice(0, limit - promoted.length),
         ...promoted,
       ]
       : diversified.slice(0, limit);
-    // Appended sides ignore the order above; a promoted replacement still goes first.
-    if (recencyOrder && promoted.length) results = byRecency(results, reranked.slice(0, RECENCY_POOL));
+    // Appended sides ignore the order above. Ordering them with the rest of the
+    // pool fills a linked group's slots best first, so an old note is returned
+    // only if its replacement is too.
+    if (recencyOrder && promoted.length) {
+      const kept = new Set(results.map((item) => item.rowid));
+      const rest = diversified.slice(0, RECENCY_POOL).filter((item) => !kept.has(item.rowid));
+      results = byRecency([...results, ...rest]).slice(0, results.length);
+    }
+    // Promotion appends to the window, so somebody leaves it. Naming who turns
+    // "a sibling note dropped out" from a guess into a measurement.
+    const returned = new Set(results.map((item) => item.rowid));
+    const evicted = promoted.length
+      ? diversified.slice(Math.max(0, limit - promoted.length), limit)
+        .filter((item) => !returned.has(item.rowid))
+      : [];
 
     const lexicalReturned = results.filter((item) => item.lexicalRank !== undefined).length;
     const fullRow = db.prepare('SELECT * FROM documents WHERE rowid = ?');

@@ -237,7 +237,7 @@ test('a date gives way only inside a cycle', async () => {
   );
 });
 
-test('a chain holds through a middle note that is not returned', async () => {
+test('a chain takes the slots of its old note, best first', async () => {
   for (const [older, newer] of [[{}, {}], [at('2026-01-01'), at('2020-01-01')]]) {
     await fixture(async (root) => {
       await build(root, [
@@ -252,9 +252,7 @@ test('a chain holds through a middle note that is not returned', async () => {
       const off = await search(root, { limit: 4 });
       assert.ok(off.ids.indexOf('a') < off.ids.indexOf('f1'), off.ids.join());
       const on = await search(root, { limit: 4, recency: true });
-      assert.ok(!on.ids.includes('b'), on.ids.join());
-      assert.ok(on.ids.includes('a') && on.ids.includes('c'), on.ids.join());
-      assert.ok(on.ids.indexOf('c') < on.ids.indexOf('a'), on.ids.join());
+      assert.deepEqual(on.ids, ['hub', 'f1', 'c', 'b']);
     });
   }
 });
@@ -303,7 +301,60 @@ test('a promoted replacement goes above its old note', async () => fixture(async
   assert.ok(on.ids.includes('old') && on.ids.indexOf('new') < on.ids.indexOf('old'), on.ids.join());
 }));
 
-test('the recency key is present only when on', async () => fixture(async (root) => {
+const relation = (...participants) => note('hub', 20, { type: 'relation', relation_type: 'contrast', participants });
+// old and new as a supersedes pair, then as a dated topic.
+const pairs = [[{}, { supersedes: 'old' }], [at('2025-01-01'), at('2026-01-01')]];
+
+test('both sides nominated: the cap never keeps the old note without its replacement', async () => {
+  for (const [older, newer] of pairs) {
+    const specs = [relation('old', 'new'), note('old', 9, older), note('new', 8, newer), note('f0', 7), note('f1', 6)];
+    await reorders(specs, ['old'], ['new'], { limit: 1 });
+    await reorders(specs, ['hub', 'old'], ['hub', 'new'], { limit: 2 });
+    await reorders(
+      [relation('old', 'new'), note('old', 9, older), note('f0', 8), note('f1', 7), note('new', 0, newer)],
+      ['hub', 'old', 'new'],
+      ['hub', 'f0', 'new'],
+      { limit: 3 },
+    );
+  }
+});
+
+test('only the replacement nominated: the cap does not lose it', async () => {
+  for (const [older, newer] of pairs) {
+    await reorders(
+      [
+        relation('f3', 'f0', 'f1', 'new', 'f2'), note('old', 9, older), note('f3', 2), note('f0', 0),
+        note('f1', 3), note('new', 1, newer), note('f4', 0), note('f2', 13),
+      ],
+      ['hub', 'old', 'f4', 'f3', 'f0'],
+      ['hub', 'new', 'f4', 'f3', 'f0'],
+      { limit: 5 },
+    );
+  }
+});
+
+test('only the old note nominated: its slot goes to the replacement', async () => {
+  for (const [older, newer] of pairs) {
+    await reorders(
+      [
+        relation('old', 'f1'), note('f0', 11), note('f4', 0), note('old', 3, older),
+        note('new', 1, newer), note('f3', 0), note('f2', 3), note('f1', 1),
+      ],
+      ['hub', 'f0', 'old', 'f1'],
+      ['hub', 'f0', 'new', 'f1'],
+      { limit: 4 },
+    );
+  }
+});
+
+test('a note that recency brings back is not reported as evicted', async () => fixture(async (root) => {
+  await build(root, [relation('old', 'new'), note('old', 9), note('new', 8, { supersedes: 'old' }), note('f0', 7)]);
+  const on = await search(root, { limit: 2, recency: true });
+  assert.deepEqual(on.ids, ['hub', 'new']);
+  assert.deepEqual(on.relation_participant_evicted_ids.filter((id) => on.ids.includes(id)), []);
+}));
+
+test('the recency key is present only when on',async () => fixture(async (root) => {
   await build(root, [note('a', 9, at('2025-01-01')), note('b', 5, at('2026-01-01'))]);
   const unset = await searchIndex(root, 'zebra');
   assert.ok(!('recency' in unset));

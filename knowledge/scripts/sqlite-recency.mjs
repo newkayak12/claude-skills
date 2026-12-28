@@ -56,10 +56,9 @@ function replacedBy(note, notes) {
 
 // `items` are ranked candidates ({ row }). Only items joined by a supersedes or
 // date link move, and each linked group is redistributed over its own slots.
-// `known` adds candidates that may link a chain without being in `items`.
-export function recencyOrder(db, items, known = items) {
+export function recencyOrder(db, items) {
   const noteIds = items.map(noteIdOf);
-  const notes = readNotes(db, [...new Set([...known.map(noteIdOf), ...noteIds].filter(Boolean))]);
+  const notes = readNotes(db, [...new Set(noteIds.filter(Boolean))]);
   const replaced = new Map([...notes].map(([id, note]) => [id, replacedBy(note, notes)]));
   const info = noteIds.map((id) => notes.get(id));
 
