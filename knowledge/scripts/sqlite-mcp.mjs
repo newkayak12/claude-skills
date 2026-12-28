@@ -53,6 +53,7 @@ const MCP_TOOLS = [
         source_kind: { type: 'string', description: 'Origin of the document: url, mcp, file, or an explicit source_kind value.' },
         group: { type: 'string', enum: ['note', 'none'], default: 'note', description: 'note keeps one best result per note so chunks do not crowd out sibling notes.' },
         mmr: { type: ['number', 'string'], description: "Diversify the final list: 'off' or a lambda from 0 to 1 (lower spreads results more). Numeric strings such as '0.7' are accepted. Omitted leaves the KNOWLEDGE_MMR env or default in charge." },
+        recency: { type: 'boolean', description: 'Order same-topic results newest first and superseded notes below their replacement, from catalog metadata. Off unless set here, by env or by the store config.' },
       },
       additionalProperties: false,
     },

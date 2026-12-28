@@ -274,6 +274,7 @@ async function run(options) {
         fusion_weights: runs[8].fusion_weights,
         embed_chars: built.embedding_context_chars,
         vector_path: direct?.vector_path ?? 'js',
+        ...(direct?.recency ? { recency: true } : {}),
         split: options.split,
         vault: existsSync(join(root, MARKER)) ? 'generated' : 'fixture',
         node: process.version,

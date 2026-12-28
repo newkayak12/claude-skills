@@ -1,7 +1,7 @@
 // Hybrid search: semantic and lexical fusion, grouping, reranking, and promotion
 // through declared relation notes, forward and reverse.
 import { cachedQueryEmbedding } from './knowledge-cache.mjs';
-import { loadEmbedConfig, loadOntologyConfig, searchSettings } from './knowledge-config.mjs';
+import { loadEmbedConfig, loadOntologyConfig, recencyEnabled, searchSettings } from './knowledge-config.mjs';
 import { beginRead, heldIndex } from './sqlite-db.mjs';
 import { readDedupGroups } from './sqlite-dedup.mjs';
 import { embeddingKey, embeddingQuality, queryEmbedding } from './sqlite-embed.mjs';
@@ -233,6 +233,9 @@ function relationParticipantRanks(db, provisional, relationPromotions, rowsById,
     direction: 'relation-matched',
   }]));
 }
+
+// The same pool at every limit, so a newer note just past the window can enter it.
+const RECENCY_POOL = 50;
 
 const DEFAULT_RERANK_DEPTH = 50;
 const RERANK_DOCUMENT_CHARS = 1200;
@@ -507,6 +510,9 @@ async function sqliteSearch(inputRoot, query, options = {}) {
   let queryVector;
   let embeddingError;
   let index;
+  const recencyOrder = recencyEnabled(root, options)
+    ? (await import('./sqlite-recency.mjs')).recencyOrder
+    : null;
   // The index may be rebuilt while the query is embedded; a new model embeds again.
   for (;;) {
     // A weight sweep re-scores the same questions several times over. The query
@@ -711,6 +717,20 @@ async function sqliteSearch(inputRoot, query, options = {}) {
       };
     }
 
+    // Recency runs after diversifying, so MMR cannot lift a note back above its
+    // replacement, and before promotion, which reads this order.
+    const movedIds = new Set();
+    const byRecency = (items) => {
+      const ordered = recencyOrder(db, items);
+      ordered.forEach((item, index) => {
+        if (item !== items[index]) movedIds.add(item.row.document_id);
+      });
+      return ordered;
+    };
+    if (recencyOrder) {
+      diversified = [...byRecency(diversified.slice(0, RECENCY_POOL)), ...diversified.slice(RECENCY_POOL)];
+    }
+
     // Participants are nominated off the fused order — a contrast note usually
     // arrives at the top through forward promotion rather than its own keywords,
     // so reading lexical rank here would disqualify exactly the notes that
@@ -735,12 +755,14 @@ async function sqliteSearch(inputRoot, query, options = {}) {
       ? diversified.slice(Math.max(0, limit - promoted.length), limit)
         .filter((item) => !promotedRowids.has(item.rowid))
       : [];
-    const results = promoted.length
+    let results = promoted.length
       ? [
         ...diversified.filter((item) => !promotedRowids.has(item.rowid)).slice(0, limit - promoted.length),
         ...promoted,
       ]
       : diversified.slice(0, limit);
+    // Appended sides ignore the order above; a promoted replacement still goes first.
+    if (recencyOrder && promoted.length) results = byRecency(results);
 
     const lexicalReturned = results.filter((item) => item.lexicalRank !== undefined).length;
     const fullRow = db.prepare('SELECT * FROM documents WHERE rowid = ?');
@@ -794,6 +816,7 @@ async function sqliteSearch(inputRoot, query, options = {}) {
       rerank_depth: rerankState.depth || null,
       rerank_error: rerankState.error,
       ...(mmrOutput ? { mmr: mmrOutput } : {}),
+      ...(recencyOrder ? { recency: { applied: true, moved_ids: [...movedIds] } } : {}),
       evidence: judgeEvidence({
         db, query, options, filter, metadata: index.metadata,
         topCos: scored[0]?.score ?? null, total: rowsById.size, returned: results.length,

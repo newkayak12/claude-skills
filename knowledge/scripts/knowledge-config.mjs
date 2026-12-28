@@ -24,6 +24,13 @@ export const STORE_CONFIG_SCHEMA = {
         model: { type: 'string', description: 'Embedding model name; env KNOWLEDGE_EMBED_MODEL overrides it.' },
       },
     },
+    search: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        recency: { type: 'boolean', default: false, description: 'Order same-topic results newest first and superseded notes below their replacement; env KNOWLEDGE_RECENCY overrides it.' },
+      },
+    },
     link: {
       type: 'object',
       additionalProperties: false,
@@ -177,6 +184,15 @@ export function searchSettings(root, metadata, options = {}, env = process.env) 
     ...resolveSettings(options, env, applied ? entry : null),
     calibration: { key: calibrationKey(provider, model), applied },
   };
+}
+
+// Highest first: a boolean option, KNOWLEDGE_RECENCY=on|off, the store file's
+// `search.recency`, then off.
+export function recencyEnabled(root, options = {}, env = process.env) {
+  if (typeof options.recency === 'boolean') return options.recency;
+  if (env.KNOWLEDGE_RECENCY === 'on') return true;
+  if (env.KNOWLEDGE_RECENCY === 'off') return false;
+  return readStoreConfig(root).search?.recency === true;
 }
 
 // Env overrides the file: KNOWLEDGE_NOTES_DIR, KNOWLEDGE_LINK_MOC, KNOWLEDGE_LINK_MAX.

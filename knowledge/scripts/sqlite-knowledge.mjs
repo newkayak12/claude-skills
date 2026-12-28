@@ -79,6 +79,7 @@ function parseArgs(argv) {
     rerankDepth: DEFAULT_RERANK_DEPTH,
     reuseEmbeddings: true,
     json: false,
+    recency: null,
   };
 
   while (args.length) {
@@ -127,6 +128,11 @@ function parseArgs(argv) {
     else if (arg === '--reranker-url') options.rerankerUrl = value();
     else if (arg === '--reranker-model') options.rerankerModel = value();
     else if (arg === '--rerank-depth') options.rerankDepth = Number(value());
+    else if (arg === '--recency') {
+      const setting = value();
+      if (!['on', 'off'].includes(setting)) throw new Error('--recency must be on or off');
+      options.recency = setting === 'on';
+    }
     else if (arg === '--sweep') {
       options.sweep = value().split(',').map((part) => Number(part.trim()));
     }
