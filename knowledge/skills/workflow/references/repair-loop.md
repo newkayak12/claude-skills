@@ -100,3 +100,21 @@ reverting on their existence.
 Only after `dev` is stable, score `--split holdout` once and report both numbers. A holdout that did
 not move means the repair generalized to nothing — report that plainly instead of citing the dev
 gain.
+
+Retrieval scores say nothing about the answers written from those notes, so once retrieval is
+settled, or when answers cite wrong notes or claim more than their notes say, save one JSON line per
+answered question and run `answer-eval`. Fields: `question_id` (from `_knowledge/questions.jsonl`),
+`answer`, `cited_paths` (array), and optional `coverage` (`complete`, `partial`, `unanswerable`;
+reported as `unstated` when missing). `answer` is the answer prose only, without a source list: a
+titled source line is scored as a claim, and a bracketed 1-3 digit number such as `[99]` is read as
+a citation marker and not checked. Citation recall and precision follow
+[answerability-contract.md](../../base-builder/references/answerability-contract.md); read recall
+together with precision, since either alone can be raised by citing more or less. Faithfulness is
+word overlap against the best single cited note, not understanding, so a sentence joining several
+notes may be rejected. Adding `--judge <claude-model>` also has Claude check the sentences, which
+sends answer and note text to Claude.
+
+```bash
+node --no-warnings "${CLAUDE_PLUGIN_ROOT}/scripts/answer-eval.mjs" \
+  --root <vault> --answers <answers.jsonl>   # optional: --judge <claude-model>
+```
