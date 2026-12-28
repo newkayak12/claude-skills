@@ -60,6 +60,7 @@ function parseArgs(argv) {
     holdout: DEFAULT_HOLDOUT_RATIO,
     baseline: null,
     lexicalWeight: null,
+    mmr: null,
     embedChars: null,
     sweep: null,
     rerankerUrl: null,
@@ -97,6 +98,7 @@ function parseArgs(argv) {
     else if (arg === '--holdout') options.holdout = Number(value());
     else if (arg === '--baseline') options.baseline = value();
     else if (arg === '--lexical-weight') options.lexicalWeight = Number(value());
+    else if (arg === '--mmr') options.mmr = value();
     else if (arg === '--embed-chars') options.embedChars = Number(value());
     else if (arg === '--no-reuse-embeddings') options.reuseEmbeddings = false;
     else if (arg === '--reranker-url') options.rerankerUrl = value();
@@ -140,6 +142,16 @@ function parseArgs(argv) {
   if (options.lexicalWeight !== null
     && (!Number.isFinite(options.lexicalWeight) || options.lexicalWeight < 0 || options.lexicalWeight > 1)) {
     throw new Error('--lexical-weight must be a ratio from 0 to 1');
+  }
+  if (options.mmr !== null) {
+    const ratio = Number(options.mmr);
+    if (options.mmr === 'off') {
+      // kept as 'off'
+    } else if (options.mmr.trim() !== '' && Number.isFinite(ratio) && ratio >= 0 && ratio <= 1) {
+      options.mmr = ratio;
+    } else {
+      throw new Error('--mmr must be off or a ratio from 0 to 1');
+    }
   }
   if (options.embedChars !== null
     && (!Number.isInteger(options.embedChars) || options.embedChars < 128 || options.embedChars > 32768)) {

@@ -35,6 +35,7 @@ const MCP_TOOLS = [
         section: { type: 'string', description: 'Matches metadata section.' },
         pathPrefix: { type: 'string' },
         group: { type: 'string', enum: ['note', 'none'], default: 'note', description: 'note keeps one best result per note so chunks do not crowd out sibling notes.' },
+        mmr: { type: ['number', 'string'], description: "Diversify the final list: 'off' or a lambda from 0 to 1 (lower spreads results more). Numeric strings such as '0.7' are accepted. Omitted leaves the KNOWLEDGE_MMR env or default in charge." },
       },
       additionalProperties: false,
     },

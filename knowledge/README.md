@@ -507,6 +507,17 @@ Retrieval is **rank-fused, lexical-first**:
    per-question improvements and regressions against the first one, plus a `decisive` flag that
    is true only when the winner's per-question moves pass a paired sign test (`p_value` < 0.05).
    The winner is still chosen on the questions it is tested on, so confirm it on the holdout.
+
+   MMR diversification of near-duplicate results is opt-in and **off by default**: `--mmr <0..1|off>`
+   on `search`, the MCP `mmr` argument (`off`, or a number or numeric string in 0..1), or
+   `KNOWLEDGE_MMR` (`off` or 0..1); the option beats the env var, which beats the default. Lower
+   values diversify more. It stays off because, at 0.9 on the 192-question eval vault, MRR@8 fell
+   on all three arms (hash 0.272 to 0.269, embeddinggemma 0.646 to 0.644, qwen3 0.503 to 0.502) and
+   found@8 fell on hash (0.405 to 0.397): the questions need several near-identical notes. Group
+   `note` (the default) already folds windows of the same note, so MMR mainly matters for
+   near-duplicate vectors across different notes, or with group `none`. It reorders a pool of
+   `min(results, 2 x limit, 50)`; on the reranked path the pool is also capped at the rerank
+   shortlist depth, so it cannot pull a result from below that window.
 7. Embedding models trained for asymmetric retrieval encode a question and a stored passage
    differently, and Ollama's `/api/embed` does not add the instruction for you. `embeddinggemma`
    documents are embedded as `title: … | text: …` and queries as
