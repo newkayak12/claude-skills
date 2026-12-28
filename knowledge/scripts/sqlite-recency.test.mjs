@@ -354,6 +354,18 @@ test('a note that recency brings back is not reported as evicted', async () => f
   assert.deepEqual(on.relation_participant_evicted_ids.filter((id) => on.ids.includes(id)), []);
 }));
 
+// As at 54a046ce: a side nominated but cut by the cap is not reported as evicted.
+test('signal off: evicted ids do not name a nominated side the cap cut', async () => fixture(async (root) => {
+  const hub = (id, ...participants) => note(id, 29, { type: 'relation', relation_type: 'contrast', participants });
+  await build(root, [
+    note('n0', 19), note('n1', 12), note('n2', 16), note('n3', 13), note('n4', 1),
+    hub('hub0', 'n4', 'n0', 'n2'), hub('hub1', 'n3', 'n4', 'n1', 'n0'),
+  ]);
+  const off = await search(root, { limit: 4 });
+  assert.deepEqual(off.ids, ['hub0', 'hub1', 'n0', 'n4']);
+  assert.deepEqual(off.relation_participant_evicted_ids, []);
+}));
+
 test('the recency key is present only when on',async () => fixture(async (root) => {
   await build(root, [note('a', 9, at('2025-01-01')), note('b', 5, at('2026-01-01'))]);
   const unset = await searchIndex(root, 'zebra');

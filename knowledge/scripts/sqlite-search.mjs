@@ -765,7 +765,8 @@ async function sqliteSearch(inputRoot, query, options = {}) {
     }
     // Promotion appends to the window, so somebody leaves it. Naming who turns
     // "a sibling note dropped out" from a guess into a measurement.
-    const returned = new Set(results.map((item) => item.rowid));
+    // Signal off keeps the earlier rule: a nominated side is never listed.
+    const returned = recencyOrder ? new Set(results.map((item) => item.rowid)) : promotedRowids;
     const evicted = promoted.length
       ? diversified.slice(Math.max(0, limit - promoted.length), limit)
         .filter((item) => !returned.has(item.rowid))
