@@ -58,6 +58,35 @@ function embeddingContextChars(provider, model, override = null) {
   return EMBEDDING_CONTEXT_CHARS[family] ?? null;
 }
 
+// Token windows of families whose endpoint does not report one.
+const CONTEXT_TOKENS = { e5: 512 };
+
+// The model's context window in tokens, or null when it cannot be known. ollama
+// reports the trained length and may load the model with less (`num_ctx`).
+async function modelContextTokens(provider, model, options = {}) {
+  if (provider === 'openai') {
+    return /e5/i.test(String(model || '').split('/').pop()) ? CONTEXT_TOKENS.e5 : null;
+  }
+  if (provider !== 'ollama') return null;
+  try {
+    const response = await fetch(new URL('/api/show', options.ollamaUrl || DEFAULT_OLLAMA_URL), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ model }),
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!response.ok) return null;
+    const payload = await response.json();
+    const loaded = Number(/^num_ctx\s+(\d+)/m.exec(payload.parameters || '')?.[1]);
+    const trained = Number(Object.entries(payload.model_info || {})
+      .find(([key]) => key.endsWith('.context_length'))?.[1]);
+    const known = [loaded, trained].filter((value) => value > 0);
+    return known.length ? Math.min(...known) : null;
+  } catch {
+    return null;
+  }
+}
+
 // Windows overlap so a passage straddling a boundary is whole in one of them.
 function textWindows(text, budget) {
   const value = String(text ?? '');
@@ -222,6 +251,7 @@ export {
   embeddingPrompt,
   embeddingQuality,
   hashEmbedding,
+  modelContextTokens,
   poolVectors,
   promptById,
   queryEmbedding,

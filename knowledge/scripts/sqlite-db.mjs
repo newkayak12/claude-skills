@@ -175,6 +175,12 @@ function heldIndex(inputRoot, dbPath = null) {
   return { root, database, entry };
 }
 
+// Closes the held connection of a database that is about to be removed.
+function releaseIndex(database) {
+  heldIndexes.get(database)?.db.close();
+  heldIndexes.delete(database);
+}
+
 // A read transaction whose snapshot is the one the held connection was set up on.
 function beginRead(inputRoot, dbPath) {
   for (;;) {
@@ -193,5 +199,6 @@ export {
   openIndex,
   openSqlite,
   readMetadata,
+  releaseIndex,
   resolveDbPath,
 };

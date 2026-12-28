@@ -73,6 +73,7 @@ function parseArgs(argv) {
     rerankerModel: null,
     rerankDepth: DEFAULT_RERANK_DEPTH,
     reuseEmbeddings: true,
+    json: false,
   };
 
   while (args.length) {
@@ -112,6 +113,7 @@ function parseArgs(argv) {
     else if (arg === '--span-weight') options.spanWeight = Number(value());
     else if (arg === '--span-candidates') options.spanCandidates = Number(value());
     else if (arg === '--no-reuse-embeddings') options.reuseEmbeddings = false;
+    else if (arg === '--json') options.json = true;
     else if (arg === '--reranker-url') options.rerankerUrl = value();
     else if (arg === '--reranker-model') options.rerankerModel = value();
     else if (arg === '--rerank-depth') options.rerankDepth = Number(value());
@@ -126,7 +128,7 @@ function parseArgs(argv) {
     else throw new Error(`Unknown argument: ${arg}`);
   }
 
-  if (!['index', 'search', 'neighbors', 'get', 'status', 'serve', 'eval', 'list', 'migrate'].includes(command)) {
+  if (!['index', 'search', 'neighbors', 'get', 'status', 'serve', 'eval', 'list', 'migrate', 'calibrate'].includes(command)) {
     throw new Error(`Unknown command: ${command}`);
   }
   if (!['note', 'none'].includes(options.group)) {
@@ -228,6 +230,14 @@ async function main(argv = process.argv.slice(2)) {
   }
   else if (options.command === 'list') result = listDocuments(root, options);
   else if (options.command === 'migrate') result = migrateToPgvector(root, options);
+  else if (options.command === 'calibrate') {
+    const { calibrate, formatTable } = await import('./sqlite-calibrate.mjs');
+    result = await calibrate(root, { ...options, trapSignals: true });
+    if (!options.json) {
+      process.stdout.write(`${formatTable(result)}\n`);
+      return;
+    }
+  }
   else if (options.command === 'serve') {
     await serveMcp({ root, db: options.db });
     return;
