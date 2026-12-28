@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
-import { loadEmbedConfig } from './knowledge-config.mjs';
+import { calibrationEntry, loadEmbedConfig, resolveSettings } from './knowledge-config.mjs';
 import { ARTIFACT_PATHS, INDEXED_ARTIFACT_KINDS, findKnowledgeRoot, inside } from './knowledge-paths.mjs';
 import { ensureVector } from './knowledge-vector.mjs';
 import { SCHEMA_VERSION, createSchema, openSqlite, resolveDbPath } from './sqlite-db.mjs';
@@ -309,7 +309,8 @@ async function sqliteBuildIndex(inputRoot, options = {}) {
     throw new Error(`No knowledge artifacts found under ${root}`);
   }
   const prompt = embeddingPrompt(provider, model);
-  const contextChars = embeddingContextChars(provider, model, options.embedChars ?? null);
+  const entry = options.calibration === false ? null : calibrationEntry(root, provider, model);
+  const contextChars = embeddingContextChars(provider, model, resolveSettings(options, process.env, entry).embed_chars);
   // With a prompt, the body is windowed first and every window is wrapped:
   // the model expects `title: … | text: …` on each input, and a window sent as
   // bare text would be encoded as something else and pooled with the rest.

@@ -1,7 +1,7 @@
 // Hybrid search: semantic and lexical fusion, grouping, reranking, and promotion
 // through declared relation notes, forward and reverse.
 import { cachedQueryEmbedding } from './knowledge-cache.mjs';
-import { loadEmbedConfig, loadOntologyConfig } from './knowledge-config.mjs';
+import { loadEmbedConfig, loadOntologyConfig, searchSettings } from './knowledge-config.mjs';
 import { beginRead, heldIndex } from './sqlite-db.mjs';
 import { embeddingKey, embeddingQuality, queryEmbedding } from './sqlite-embed.mjs';
 import { judgeEvidence } from './sqlite-evidence.mjs';
@@ -16,6 +16,7 @@ import {
   trigramTokens,
 } from './sqlite-lexical.mjs';
 import { matchConcepts, occursIn, phraseTokens, words } from './sqlite-ontology.mjs';
+import { chunkSpans, spanScorer } from './sqlite-span.mjs';
 import { bufferVector, cosine, jsScores, openVector, vectorScores } from './sqlite-vector.mjs';
 
 // Weighted like the curated-vocabulary column: enough to lift a relation note
@@ -350,6 +351,41 @@ function noteKey(row) {
   return row.note_id || `${row.kind}:${row.document_id}`;
 }
 
+// A document and its chunks of about `chars`; a graph node has none.
+function spanDocument(row, chars) {
+  return { text: row.text, spans: row.kind === 'node' ? [] : chunkSpans(row.text, row.body, chars) };
+}
+
+// Adds `weight` x span score, on the RRF scale, to every row of the first
+// `candidates` distinct notes, re-sorts, and returns the scorer those rows set.
+function boostBySpan(db, ranked, rowsById, config, terms) {
+  const notes = new Set();
+  for (const item of ranked) {
+    if (notes.size >= config.candidates) break;
+    if (item.row.kind !== 'node') notes.add(noteKey(item.row));
+  }
+  const examined = ranked.filter((item) => notes.has(noteKey(item.row)));
+  const rowids = examined.map((item) => item.rowid);
+  // A reranker has already read every row in full.
+  const rows = rowsById.get(rowids[0])?.text === undefined
+    ? db.prepare(`SELECT rowid, kind, text, body FROM documents WHERE rowid IN (${rowids.map(() => '?').join(', ')})`).all(...rowids)
+    : rowids.map((rowid) => rowsById.get(rowid));
+  const documents = new Map(rows.map((row) => [Number(row.rowid), spanDocument(row, config.chars)]));
+  const best = spanScorer([...documents.values()], terms);
+  for (const item of examined) {
+    item.span = best(documents.get(item.rowid));
+    const boost = config.weight * (item.span?.score ?? 0) / (RRF_K + 1);
+    item.score += boost;
+    if (item.base !== undefined) item.base += boost;
+  }
+  ranked.sort(byScore);
+  return best;
+}
+
+function byScore(left, right) {
+  return (right.score - left.score) || ((right.semantic ?? -1) - (left.semantic ?? -1));
+}
+
 // The hash provider is a lexical feature hash, not a trained embedding: its
 // nearest neighbours are noise on short queries, and a long note's vector is
 // diluted enough that it loses to any short note repeating the term. Giving it
@@ -383,13 +419,11 @@ async function sqliteSearch(inputRoot, query, options = {}) {
   const vectorPath = options.vectorPath || 'auto';
   const { root, database, entry: before } = heldIndex(inputRoot, options.db);
   let { metadata } = before;
-  let weights;
   let queryVector;
   let embeddingError;
   let index;
   // The index may be rebuilt while the query is embedded; a new model embeds again.
   for (;;) {
-    weights = fusionWeights(metadata.embedding_provider, options.lexicalWeight ?? null);
     // A weight sweep re-scores the same questions several times over. The query
     // vector does not depend on the fusion weights, and with a real provider it
     // is the one part of a search that costs an HTTP round trip, so the caller
@@ -410,7 +444,6 @@ async function sqliteSearch(inputRoot, query, options = {}) {
         // ollama) leaves search lexical, not broken; the reply says so.
         embeddingError = error.message;
         queryVector = null;
-        weights = { semantic: 0, lexical: 1 };
       }
     }
     index = beginRead(inputRoot, options.db);
@@ -421,6 +454,11 @@ async function sqliteSearch(inputRoot, query, options = {}) {
   let { db } = index;
   let reading = true;
   try {
+    const settings = searchSettings(root, index.metadata, options);
+    const weights = embeddingError
+      ? { semantic: 0, lexical: 1 }
+      : fusionWeights(index.metadata.embedding_provider, settings.lexical_weight);
+    const spanConfig = settings.span;
     const vector = vectorPath === 'js' ? null : (index.vector ??= openVector(db, index.metadata));
     if (vectorPath === 'vec0' && !vector.ready) {
       throw new Error(`vector path vec0 needs sqlite-vector: ${vector.reason}`);
@@ -451,9 +489,11 @@ async function sqliteSearch(inputRoot, query, options = {}) {
 
     // Word matching is exact, so inflected forms ("재시도한" vs "재시도") miss it.
     // The trigram index recovers those substring hits before fusion.
-    let wordRanks = ftsRanks(db, 'documents_fts', ftsTokens(query), filter);
-    let trigramRanks = ftsRanks(db, 'documents_trgm', trigramTokens(query), filter);
-    let lexicalRanks = fuseLexicalRanks(wordRanks, trigramRanks);
+    const terms = { words: ftsTokens(query), trigrams: trigramTokens(query), neighbors: spanConfig?.neighbors };
+    let wordRanks = ftsRanks(db, 'documents_fts', terms.words, filter);
+    let trigramRanks = ftsRanks(db, 'documents_trgm', terms.trigrams, filter);
+    const fuse = () => fuseLexicalRanks(wordRanks, trigramRanks, settings.trigram_share ?? undefined);
+    let lexicalRanks = fuse();
     // Only an index built with an ontology carries the key, and the feature can
     // be switched off after the build.
     const concepts = index.metadata.ontology && loadOntologyConfig(root)
@@ -468,7 +508,7 @@ async function sqliteSearch(inputRoot, query, options = {}) {
       const expand = (tokens) => [...new Set([...tokens(query), ...tokens(labels)])];
       wordRanks = ftsRanks(db, 'documents_fts', expand(ftsTokens), filter);
       trigramRanks = ftsRanks(db, 'documents_trgm', expand(trigramTokens), filter);
-      lexicalRanks = bestRanks(lexicalRanks, fuseLexicalRanks(wordRanks, trigramRanks));
+      lexicalRanks = bestRanks(lexicalRanks, fuse());
       ({ ranks: conceptRanks, owners } = conceptRanking(db, concepts, filter));
     }
     const relationPromotions = relationRanks(db, lexicalRanks, rowsById);
@@ -508,8 +548,10 @@ async function sqliteSearch(inputRoot, query, options = {}) {
             + (weights.lexical * RELATION_RRF_WEIGHT * rrfScore(originalPromotions.get(rowid)?.rank)),
         } : {}),
       };
-    }).sort((left, right) => (right.score - left.score)
-      || ((right.semantic ?? -1) - (left.semantic ?? -1)));
+    }).sort(byScore);
+
+    let bestSpan = spanConfig?.weight > 0 ? boostBySpan(db, ranked, rowsById, spanConfig, terms) : null;
+    // After the span boost, which the owners' ceiling has to include.
     if (owners.size) holdOwners(ranked, owners);
 
     // A note split into chunks would otherwise fill the top slots with itself
@@ -610,6 +652,9 @@ async function sqliteSearch(inputRoot, query, options = {}) {
 
     const lexicalReturned = results.filter((item) => item.lexicalRank !== undefined).length;
     const fullRow = db.prepare('SELECT * FROM documents WHERE rowid = ?');
+    const rows = results.map((item) => (options.rerankerUrl ? item.row : fullRow.get(item.rowid)));
+    const documents = spanConfig && rows.map((row) => spanDocument(row, spanConfig.chars));
+    if (documents) bestSpan ??= spanScorer(documents, terms);
     return {
       query,
       root,
@@ -622,6 +667,9 @@ async function sqliteSearch(inputRoot, query, options = {}) {
       lexical_trigram_matches: trigramRanks.size,
       lexical_matches_returned: lexicalReturned,
       group: options.group === 'none' ? 'none' : 'note',
+      ...(spanConfig ? { span_options: spanConfig } : {}),
+      ...(settings.trigram_share === null ? {} : { trigram_share: settings.trigram_share }),
+      ...(settings.calibration ? { calibration: settings.calibration } : {}),
       distinct_notes: new Set(results.map((item) => noteKey(item.row))).size,
       candidates_before_grouping: ranked.length,
       relation_promotions: relationPromotions.size,
@@ -646,8 +694,8 @@ async function sqliteSearch(inputRoot, query, options = {}) {
         db, query, options, filter, metadata: index.metadata,
         topCos: scored[0]?.score ?? null, total: rowsById.size, returned: results.length,
       }),
-      results: results.map(({ rowid, row: ranking, semantic, lexicalRank, promotion, score, rerank_score: rerankScore }) => {
-        const row = options.rerankerUrl ? ranking : fullRow.get(rowid);
+      results: results.map(({ semantic, lexicalRank, promotion, score, rerank_score: rerankScore, span }, position) => {
+        const row = rows[position];
         // Past the rescored depth the ranking score is int8; report the float one.
         const semanticScore = semantic === null ? null : cosine(queryVector, bufferVector(row.embedding));
         return {
@@ -662,6 +710,7 @@ async function sqliteSearch(inputRoot, query, options = {}) {
           score: Number(score.toFixed(8)),
           semantic_score: semanticScore === null ? null : Number(semanticScore.toFixed(6)),
           rerank_score: rerankScore === undefined ? null : Number(rerankScore.toFixed(6)),
+          ...(spanConfig ? { span: span !== undefined ? span : bestSpan(documents[position]) } : {}),
           lexical_match: lexicalRank !== undefined,
           relation_promoted: promotion ? promotion.matched : 0,
           relation_promotion: promotion ? promotion.direction : null,

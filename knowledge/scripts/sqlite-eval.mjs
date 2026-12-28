@@ -146,10 +146,12 @@ function compareQuestionSets(questions, priorQuestions) {
 // they are named rather than refused. A field the baseline predates is skipped.
 const BASELINE_MUST_MATCH = ['k', 'split', 'holdout_ratio'];
 const BASELINE_NAMED = ['fusion_weights', 'reranker', 'embedding'];
+// Present only when set, so a side without one ran the default.
+const BASELINE_NAMED_WHEN_SET = ['span', 'trigram_share', 'calibration'];
 
 function baselineFieldDiffs(fields, current, prior) {
   return fields
-    .filter((field) => field in prior && JSON.stringify(prior[field] ?? null) !== JSON.stringify(current[field] ?? null))
+    .filter((field) => (field in prior || BASELINE_NAMED_WHEN_SET.includes(field)) && JSON.stringify(prior[field] ?? null) !== JSON.stringify(current[field] ?? null))
     .map((field) => ({ field, baseline: prior[field] ?? null, current: current[field] ?? null }));
 }
 
@@ -162,7 +164,7 @@ function compareToBaseline(questions, baselinePath, conditions = {}) {
     ...compared,
     verdict: mismatches.length ? 'incomparable' : compared.verdict,
     mismatches,
-    differences: baselineFieldDiffs(BASELINE_NAMED, conditions, raw),
+    differences: baselineFieldDiffs([...BASELINE_NAMED, ...BASELINE_NAMED_WHEN_SET], conditions, raw),
   };
 }
 
@@ -185,6 +187,7 @@ async function evalQuestions(inputRoot, options = {}) {
   let skipped = 0;
   let fusionUsed = null;
   let embeddingUsed = null;
+  let setUsed = {};
   let rerankApplied = 0;
   let rerankError = null;
   for (const [index, record] of records.entries()) {
@@ -200,6 +203,11 @@ async function evalQuestions(inputRoot, options = {}) {
     const requiredNoteIds = asStrings(record.required_note_ids);
     const found = await searchIndex(root, question, { ...options, limit: k });
     fusionUsed = found.fusion_weights;
+    setUsed = {
+      ...(found.span_options ? { span: found.span_options } : {}),
+      ...(found.trigram_share === undefined ? {} : { trigram_share: found.trigram_share }),
+      ...(found.calibration ? { calibration: found.calibration } : {}),
+    };
     embeddingUsed = { provider: found.embedding_provider, model: found.embedding_model, prompt: found.embedding_prompt };
     if (found.reranked) rerankApplied += 1;
     if (found.rerank_error && !rerankError) rerankError = found.rerank_error;
@@ -229,6 +237,7 @@ async function evalQuestions(inputRoot, options = {}) {
     split,
     holdout_ratio: holdoutRatio,
     fusion_weights: fusionUsed,
+    ...setUsed,
     // A run scored with a reranker attached is not comparable to one without,
     // so the baseline comparison has to be able to see which it was.
     reranker: options.rerankerUrl

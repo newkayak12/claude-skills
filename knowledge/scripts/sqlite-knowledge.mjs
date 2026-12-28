@@ -62,6 +62,12 @@ function parseArgs(argv) {
     lexicalWeight: null,
     mmr: null,
     embedChars: null,
+    // Unset here: resolveSettings applies env, calibration and default, and validates.
+    trigramShare: null,
+    spanChars: null,
+    spanNeighbors: null,
+    spanWeight: null,
+    spanCandidates: null,
     sweep: null,
     rerankerUrl: null,
     rerankerModel: null,
@@ -100,6 +106,11 @@ function parseArgs(argv) {
     else if (arg === '--lexical-weight') options.lexicalWeight = Number(value());
     else if (arg === '--mmr') options.mmr = value();
     else if (arg === '--embed-chars') options.embedChars = Number(value());
+    else if (arg === '--trigram-share') options.trigramShare = Number(value());
+    else if (arg === '--span-chars') options.spanChars = Number(value());
+    else if (arg === '--span-neighbors') options.spanNeighbors = Number(value());
+    else if (arg === '--span-weight') options.spanWeight = Number(value());
+    else if (arg === '--span-candidates') options.spanCandidates = Number(value());
     else if (arg === '--no-reuse-embeddings') options.reuseEmbeddings = false;
     else if (arg === '--reranker-url') options.rerankerUrl = value();
     else if (arg === '--reranker-model') options.rerankerModel = value();

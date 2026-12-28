@@ -394,7 +394,19 @@ test('a hash run judges no question weak', () => scratch(async (directory) => {
   assert.ok(stdout.includes(`weak evidence: business 0/${questions.length}, negatives 0/${negatives.length}\n`));
 }));
 
-test('--vector-path vec0 without the library fails with the reason and writes no file', () => scratch(async (directory) => {
+test('a calibrated store is measured as if it had no entry', () => scratch(async (directory) => {
+  const copy = join(directory, 'vault');
+  cpSync(VAULT, copy, { recursive: true });
+  writeFileSync(join(copy, '_knowledge', 'config.json'), JSON.stringify({
+    calibration: { 'hash/local-hash-v1:384': { embed_chars: 900, trigram_share: 0.7, span: { weight: 0.8 } } },
+  }));
+  const args = ['--root', copy, '--provider', 'hash', '--lexical-weight', '0.3', '--out', join(directory, 'run.json')];
+  const { conditions, runs } = await outputOf(args);
+  assert.equal(conditions.embed_chars, null);
+  for (const key of ['span', 'trigram_share', 'calibration']) assert.ok(!(key in runs['8']), key);
+}));
+
+test('--vector-path vec0 without the library fails with the reason and writes no file', () =>scratch(async (directory) => {
   const out = join(directory, 'run.json');
   const { code, stderr } = await start([...hashArgs(out), '--vector-path', 'vec0'], { KNOWLEDGE_SQLITE_VECTOR: 'off' });
   assert.notEqual(code, 0);

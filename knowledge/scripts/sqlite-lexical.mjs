@@ -134,14 +134,15 @@ function ftsRanks(db, table, tokens, filter = { sql: '', params: [] }, columns =
 
 // Collapse the word and substring rankings into one lexical ordering so the
 // provider weights below still compare exactly two signals.
-function fuseLexicalRanks(wordRanks, trigramRanks) {
+function fuseLexicalRanks(wordRanks, trigramRanks, trigramShare = 0.3) {
+  const wordShare = 1 - trigramShare;
   const scored = [...new Set([...wordRanks.keys(), ...trigramRanks.keys()])].map((rowid) => {
     const word = wordRanks.get(rowid);
     const trigram = trigramRanks.get(rowid);
     return {
       rowid,
-      score: (word === undefined ? 0 : 0.7 / (RRF_K + word + 1))
-        + (trigram === undefined ? 0 : 0.3 / (RRF_K + trigram + 1)),
+      score: (word === undefined ? 0 : wordShare / (RRF_K + word + 1))
+        + (trigram === undefined ? 0 : trigramShare / (RRF_K + trigram + 1)),
     };
   }).sort((left, right) => right.score - left.score);
   return new Map(scored.map((item, index) => [item.rowid, index]));

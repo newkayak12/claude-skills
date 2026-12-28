@@ -175,6 +175,8 @@ async function run(options) {
       provider: options.provider,
       model: options.model,
       embedChars: options.embedChars ?? null,
+      // Unset means the engine default here, whatever the store was calibrated to.
+      calibration: false,
       ollamaUrl,
     });
     const index = {
@@ -186,6 +188,7 @@ async function run(options) {
       backend: 'sqlite',
       lexicalWeight: options.lexicalWeight,
       vectorPath: options.vectorPath,
+      calibration: false,
       ollamaUrl,
     };
     const questions = readLines(join(root, '_knowledge/questions.jsonl'));
