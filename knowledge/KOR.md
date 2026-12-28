@@ -41,7 +41,7 @@
 | `<project>/knowledge-system/.knowledge/query-embeddings.sqlite` (+ `-journal`) | `search` / `knowledge_search` | 검색이 질문을 임베딩할 때 | 버려도 되는 질문 벡터 캐시. 볼트의 gitignore가 `query-embeddings.sqlite*`를 덮게 하세요 |
 | `<project>/knowledge-system/_knowledge/{checks,reports,jobs}/` | delta 훅, `knowledge_capture` | 저장소 안 `.md` 수정 후, 또는 capture | `checks/latest.json`, `reports/delta-checks.jsonl`, `jobs/*-queue.jsonl` |
 | `knowledge-system/notes/<id>.md`, `_knowledge/catalog.jsonl` 행, `mocs/captures.md` | `knowledge_capture` | capture마다 | 저장된 노트, 그 카탈로그 행, 아무것도 링크하지 않은 capture 목록 |
-| `knowledge-system/_knowledge/config.json` | 사용자 | 선택 | 저장소별 설정: `root`, `notes_dir`, `link`, `graph`, `llm`, `storage` |
+| `knowledge-system/_knowledge/config.json` | 사용자 | 선택 | 저장소별 설정: `root`, `notes_dir`, `link`, `graph`, `llm`, `storage`, `ontology` |
 | `knowledge-system/_graph/{nodes,edges,rejected-edges,question-reachability}.jsonl` | `knowledge-graph.mjs build` | LLM 그래프 빌드마다 | 그래프, 사유가 붙은 거부 엣지, 컴피턴시 질문 도달성 |
 | `knowledge-system/.knowledge/hardware-probe.json`, `.knowledge/graph-previous/` | `knowledge-graph.mjs` | 그래프 빌드마다 | 고른 모델 등급과 근거, 직전 빌드가 대체한 그래프 |
 | `knowledge-system/.knowledge/postgres.json` | 사용자 | 선택 | `migrate`와 `postgres-sync`용 `workspace_id`, `schema` |
@@ -511,6 +511,54 @@ vLLM이 해당합니다. `KNOWLEDGE_EMBED_URL` / `embed.url`, `KNOWLEDGE_EMBED_M
 모든 검색 결과에 진단 필드가 붙습니다 — `lexical_candidates`, `lexical_word_matches`,
 `lexical_trigram_matches`, `lexical_matches_returned`, `relation_promotions`, `relation_participant_promotions`, `distinct_notes` — 그래서 랭킹
 실패가 빈 볼트처럼 보이지 않고 눈에 띕니다.
+
+### 온톨로지 동의어 (기본 꺼짐)
+
+검색이 `_ontology/ontology.yml`의 동의어를 쓸 수 있습니다. 질문이 동의어나 별칭으로 물어도 라벨만
+쓰는 노트를 함께 찾습니다. 파일 형식은 `ontology-builder` 스킬에 있습니다.
+
+**켜는 법.** 아래 중 하나를 설정한 뒤 `index`를 돌립니다.
+
+- `_knowledge/config.json`의 `"ontology": true`는 `_ontology/ontology.yml`을 읽고, 문자열이면 그
+  파일을 읽습니다(저장소 기준 상대 경로, 저장소 안). `false`이거나 없으면 꺼짐입니다.
+- `KNOWLEDGE_ONTOLOGY=<경로>` 또는 `KNOWLEDGE_ONTOLOGY=off`는 설정 파일보다 우선합니다. 색인하는
+  프로세스와 서비스하는 프로세스(예: MCP 서버)에서 값이 같아야 하며, 다르면 `status`가 색인을
+  stale로 보고합니다. `config.json` 키를 쓰면 이 문제가 없습니다.
+
+**매칭되면 하는 일.** 라벨을 키워드 질의에 더하고, 노트는 더하기 전과 후의 키워드 순위 중 나은 쪽을
+가집니다. 제목이나 용어에 그 개념이 있는 노트에는 순위 융합 항이 하나 더 붙습니다:
+`lexical weight × 0.35 × 1/(60 + 순위)`. 질문의 단어를 `aliases`나 `user_terms`에 올려 둔 노트는,
+확장 전에 그 아래였던 노트에게 추월당하지 않습니다. 결과의 `concept_matches`에 매칭이 보고됩니다.
+기능이 꺼져 있거나 파일이 없으면 확장하지 않습니다. 파일을 추가·수정·삭제하면 `status`가
+`stale: true`를 보고하고, `index`를 돌리면 저장된 임베딩을 재사용해 해소됩니다.
+
+**한계.**
+
+- 온전한 단어만 매칭합니다. 마지막 단어 뒤의 한국어 조사는 허용합니다. `결제승인`은 `결제 승인`에
+  매칭되지 않습니다. 한 글자 용어와, 다른 개념의 라벨인 동의어는 무시합니다.
+- `classes`, `relations`, `relationships` 항목의 `label`, `synonyms`, `aliases`만 읽습니다.
+  `controlled_vocabulary` 등 다른 키 아래의 동의어는 경고 없이 무시됩니다.
+- 파일은 YAML 부분집합입니다: 블록 맵·리스트, 일반·따옴표 문자열, 플로우 컬렉션, `|`·`>` 블록, 주석,
+  문서 하나. 앵커, 별칭, 태그, 병합 키, 탭 들여쓰기, 다중 문서는 오류입니다.
+- 형식이 깨졌거나 읽을 수 없는 파일, 디렉터리, 저장소 밖 경로, 설정한 경로에 파일이 없는 경우에도
+  `index`는 멈추지 않습니다. stderr 한 줄을 쓰고 `ontology.error`를 돌려주며 동의어 없이 빌드합니다.
+  `true`인데 기본 위치에 파일이 없으면 아무것도 보고하지 않습니다.
+- `evidence`는 여전히 질문의 단어로 판정합니다. 그래서 동의어 질문은 맞는 노트를 찾고도
+  `evidence.weak: true`를 보고할 수 있습니다.
+
+**꺼 둔 이유.** 영어 합성 볼트의 192문항으로, 온톨로지 2개와 provider 설정 4개(`hash` 어휘 가중 1과
+0.3, `embeddinggemma`, `qwen3-embedding:0.6b`), 즉 off/on 8쌍을 측정했습니다. 네 조건이 모두 성립할
+때만 기본으로 켜기로 했고, 두 조건이 실패했습니다.
+
+- 한 쌍이 졌습니다: `ontology-builder`가 쓴 온톨로지와 `embeddinggemma`에서, 상위 8위 안의 필수 노트가
+  225건에서 224건(총 237)으로 줄었습니다. 나머지 found@5, found@8, MRR@8 합계는 같거나 높았습니다.
+- 커버리지: 그 온톨로지는 만들어 낸 동의어 그룹을 뺀 182문항 중 26문항에서만 개념을 매칭해, 필요한
+  30에 못 미쳤습니다.
+
+합계가 오른 경우에도 일부 개별 질문은 나빠졌습니다. 그래프에서 뽑은 다른 온톨로지는 별칭이 만들어 낸
+동의어 질문에만 나오므로 일반 질문에 대한 해는 드러낼 수 없습니다(그 동의어 질문 중 `syn-01`은
+그래도 떨어졌습니다). 스킬이 쓴 온톨로지는 한 번 실행한 결과입니다. 의존하기 전에 자기 저장소에서
+`eval`을 off와 on으로 재 보세요.
 
 ### 재빌드
 
