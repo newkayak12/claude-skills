@@ -406,7 +406,7 @@ test('a calibrated store is measured as if it had no entry', () => scratch(async
   for (const key of ['span', 'trigram_share', 'calibration']) assert.ok(!(key in runs['8']), key);
 }));
 
-test('--vector-path vec0 without the library fails with the reason and writes no file', () =>scratch(async (directory) => {
+test('--vector-path vec0 without the library fails with the reason and writes no file', () => scratch(async (directory) => {
   const out = join(directory, 'run.json');
   const { code, stderr } = await start([...hashArgs(out), '--vector-path', 'vec0'], { KNOWLEDGE_SQLITE_VECTOR: 'off' });
   assert.notEqual(code, 0);

@@ -120,7 +120,7 @@ test('index and search read the entry window through the same resolver', () => f
   await assert.rejects(searchIndex(root, QUERY), /calibration embed_chars/);
 }));
 
-test('index takes the window from option, env, entry, default; a replaced note keeps it',() => fixture(async (root) => {
+test('index takes the window from option, env, entry, default; a replaced note keeps it', () => fixture(async (root) => {
   seed(root);
   calibrate(root, { [KEY]: { embed_chars: 200 } });
   assert.equal(await indexedWindow(root), 200);

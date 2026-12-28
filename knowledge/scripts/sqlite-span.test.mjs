@@ -133,7 +133,7 @@ test('the span boost leaves evidence as it was', () => fixture(async (root) => {
   assert.deepEqual(on.evidence, off.evidence);
 }));
 
-test('weight 0 leaves order and scores alone; a query without a hit gets no boost',() => fixture(async (root) => {
+test('weight 0 leaves order and scores alone; a query without a hit gets no boost', () => fixture(async (root) => {
   seed(root);
   await buildIndex(root, { provider: 'hash' });
   const plain = await searchIndex(root, QUERY);

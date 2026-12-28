@@ -21,6 +21,18 @@ const MCP_TOOLS = [
     },
   },
   {
+    name: 'knowledge_calibrate',
+    description: "Pick search settings for one embedding model from the store's own notes (never the question set) and save those that beat the defaults in _knowledge/config.json. It writes config.json, can take minutes, and blocks other calls on this server until it ends. If the result says reindex_needed, rebuild the index.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        provider: { type: 'string', enum: ['hash', 'ollama', 'openai'], description: 'Unset: env, then _knowledge/config.json embed.provider, then hash.' },
+        model: { type: 'string', description: 'Embedding model when provider is ollama or openai.' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
     name: 'knowledge_search',
     description: 'Search the SQLite knowledge index with hybrid full-text and vector retrieval, returning source references for grounded answers.',
     inputSchema: {
@@ -138,6 +150,15 @@ async function callMcpTool(root, dbPath, name, args = {}) {
       ollamaUrl: process.env.OLLAMA_HOST || DEFAULT_OLLAMA_URL,
       dimensions: DEFAULT_DIMENSIONS,
     });
+  }
+  if (name === 'knowledge_calibrate') {
+    const { provider, model } = args;
+    // A small store returns before any embedding, so a wrong name has to fail here.
+    if (provider !== undefined && !['hash', 'ollama', 'openai'].includes(provider)) {
+      throw new Error(`provider must be hash, ollama or openai, not "${provider}"`);
+    }
+    const { calibrate } = await import('./sqlite-calibrate.mjs');
+    return calibrate(root, { db: dbPath, provider, model, ollamaUrl: process.env.OLLAMA_HOST || DEFAULT_OLLAMA_URL });
   }
   if (name === 'knowledge_search') return searchIndex(root, args.query, { ...args, db: dbPath });
   if (name === 'knowledge_get') {

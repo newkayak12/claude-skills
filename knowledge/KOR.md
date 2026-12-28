@@ -367,6 +367,7 @@ Missing knowledge:
 |---|---|
 | `knowledge_status` | 인덱스 존재·신선도·건수·임베딩 설정 |
 | `knowledge_index` | Markdown·JSONL에서 인덱스 재빌드 |
+| `knowledge_calibrate` | 저장소의 노트로 임베딩 모델별 검색 설정을 골라 저장 ([아래](#임베딩-모델별-검색-보정)) |
 | `knowledge_search` | 소스 참조·진단 필드가 붙은 하이브리드 검색 |
 | `knowledge_get` | 안정 id(`id`)로 전체 레코드 조회, 또는 저장소의 index·rules 파일(`file`: `index` 또는 `rules`) 조회. `offset`·`max_chars`로 긴 텍스트를 나눠 읽음 |
 | `knowledge_neighbors` | 노드의 직접 관계 조회 |
@@ -571,6 +572,62 @@ vLLM이 해당합니다. `KNOWLEDGE_EMBED_URL` / `embed.url`, `KNOWLEDGE_EMBED_M
 동의어 질문에만 나오므로 일반 질문에 대한 해는 드러낼 수 없습니다(그 동의어 질문 중 `syn-01`은
 그래도 떨어졌습니다). 스킬이 쓴 온톨로지는 한 번 실행한 결과입니다. 의존하기 전에 자기 저장소에서
 `eval`을 off와 on으로 재 보세요.
+
+### 임베딩 모델별 검색 보정
+
+임베딩 모델을 바꾼 뒤 실행하고, `reindex_needed`라고 나오면 다시 색인한 다음 `eval`을 돌립니다.
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/scripts/sqlite-knowledge.mjs" calibrate --root knowledge-system \
+  --provider ollama --model embeddinggemma        # 표로 출력, --json이면 같은 행을 JSON으로
+```
+
+MCP 도구는 `knowledge_calibrate {provider?, model?}`입니다. 몇 분이 걸릴 수 있고 그동안 그 서버의
+다른 호출은 대기합니다. Codex에서는 서버의 `tool_timeout_sec`을 늘리거나 CLI를 쓰세요. 저장소의
+임시 복사본에서 측정하며, 쓰는 파일은 `_knowledge/config.json` 하나입니다.
+
+임베딩 창, lexical 가중치, lexical 순위 안의 trigram 비중, span 가산(조각 크기 × 이웃 × 가중치:
+질의 시점에 자른 구절 중 가장 잘 맞는 것을 가진 문서를 올림)을 단계별로 시험합니다. 모든 단계에
+기본값이 후보로 들어가며, 다른 후보가 질의를 나눈 두 절반 모두에서 앞서고 found@5, found@8,
+제목 found@8을 잃지 않을 때만 바뀝니다. trigram 크기 자체는 고정입니다. SQLite FTS5의 `trigram`
+토크나이저는 크기를 받지 않으므로 n = 3이고 비중만 조정합니다.
+
+이긴 값은 모델별로 저장하며, 기본값과 같은 것은 적지 않습니다.
+
+```json
+"calibration": { "ollama/embeddinggemma": {
+  "embed_chars": 900, "lexical_weight": 0.1, "span": { "chars": 300, "neighbors": 1, "weight": 0.2 } } }
+```
+
+`index`와 `search`는 해당 모델의 항목을 씁니다(`:latest`는 무시). 우선순위는 옵션 > 환경변수 >
+보정 항목 > 기본값입니다.
+
+| 옵션 | 환경변수 |
+|---|---|
+| `--embed-chars` | `KNOWLEDGE_EMBED_CHARS` |
+| `--lexical-weight` | `KNOWLEDGE_LEXICAL_WEIGHT` |
+| `--trigram-share` | `KNOWLEDGE_TRIGRAM_SHARE` |
+| `--span-chars` (0: 끔) | `KNOWLEDGE_SPAN_CHARS` |
+| `--span-neighbors` | `KNOWLEDGE_SPAN_NEIGHBORS` |
+| `--span-weight` | `KNOWLEDGE_SPAN_WEIGHT` |
+| `--span-candidates` | `KNOWLEDGE_SPAN_CANDIDATES` |
+
+항목은 특정 임베딩 창에서 측정한 것이라, 그 창으로 다시 색인하기 전까지 `search`는 기본값을
+씁니다. `eval-run.mjs`는 항목을 무시합니다. 거기서 지정하지 않은 값은 엔진 기본값이지만, 위의
+`KNOWLEDGE_*` 환경변수는 그 값에도 여전히 적용됩니다.
+
+**한계.** 질의는 노트에서 만듭니다. 노트의 한 문장을 복사본에서 빼고 그 문장으로 검색하며, 문장
+전체와, 노트 나머지에도 남아 있는 단어를 하나 걸러 버린 것 두 가지를 씁니다.
+
+- 버리는 비율은 임의로 정한 값이고, 가장 좋은 lexical 가중치를 직접 움직입니다.
+- 질의마다 정답이 하나라서 관계 질문과 여러 노트가 필요한 질문은 측정하지 않습니다.
+- 사용자의 질문과 달리 글쓴이의 어휘를 그대로 쓰므로 lexical·span의 이득이 부풀 수 있습니다.
+- 조각 경계가 뺀 문장 안에 걸리면 그 문장의 토막이 조각에 남습니다.
+- 다른 노트에 없는 8-40단어 문장이 4개 이상인 노트가 40개 있어야 합니다. 모자라면 아무것도 쓰지
+  않습니다.
+
+이 질의에서 이긴 설정이 실제 질문에서는 질 수 있으니 뒤에 `eval`을 돌리세요. 되돌리려면 그 모델의
+항목을 지우고 다시 색인합니다.
 
 ### 재빌드
 

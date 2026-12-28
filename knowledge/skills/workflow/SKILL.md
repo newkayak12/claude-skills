@@ -73,6 +73,8 @@ Build the vault, then repair retrieval in measured rounds until it stops improvi
 
 Competency questions in `_knowledge/questions.jsonl` are a **precondition for Phase B**, not an output of it. Without them there is nothing to measure and the loop cannot start.
 
+**Embedding model changed:** run `calibrate` (`knowledge_calibrate`, see `knowledge:sqlite-index-builder`), reindex if it reports `reindex_needed`, then `eval`. In the loop this is that round's one change.
+
 ### Phases B-E — Repair rounds
 
 This skill is the only owner of the multi-round repair loop. Before the first `eval`, read [references/repair-loop.md](references/repair-loop.md): commands, diagnosis, reranker ceiling, sweep, and revert rules.

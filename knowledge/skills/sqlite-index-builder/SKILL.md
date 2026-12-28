@@ -85,6 +85,10 @@ The `index` operation rebuilds the SQLite schema and contents from the current s
 
 Report `embeddings_reused` and `embeddings_computed`. A rebuild that recomputes everything when little changed means the cache was rejected: the provider, model, or prompt template differs from the existing index, or the schema version moved. That is correct behavior, not a fault — but say which it was rather than reporting a slow build as normal. Pass `--no-reuse-embeddings` to force a cold rebuild when a measurement needs one.
 
+### Embedding model changed
+
+Run `knowledge_calibrate` (CLI: `sqlite-knowledge.mjs calibrate --root <vault> --provider <p> --model <m>`), reindex if it reports `reindex_needed`, then `eval`. It takes minutes and writes `_knowledge/config.json`, so say so first.
+
 ### Verify
 
 After indexing:

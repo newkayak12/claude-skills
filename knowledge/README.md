@@ -378,6 +378,7 @@ The `knowledge-local` MCP server exposes:
 |---|---|
 | `knowledge_status` | Index presence, freshness, counts, embedding config |
 | `knowledge_index` | Rebuild the index from Markdown and JSONL |
+| `knowledge_calibrate` | Pick search settings for an embedding model from the store's own notes and save them ([below](#calibrate-search-per-embedding-model)) |
 | `knowledge_search` | Hybrid retrieval with source references and diagnostics |
 | `knowledge_get` | Full record by stable id (`id`), or the store's index or rules file (`file`: `index` or `rules`); `offset` and `max_chars` page long text |
 | `knowledge_neighbors` | Direct graph relationships of a node |
@@ -600,6 +601,63 @@ Some single questions got worse even where totals rose. The other ontology, deri
 cannot show harm to ordinary questions, because its aliases occur only in the invented-synonym ones
 (one of those, `syn-01`, still dropped). The skill-written ontology comes from a single run. Measure
 your own store with `eval`, off and on, before relying on it.
+
+### Calibrate search per embedding model
+
+Run it after changing the embedding model, reindex if it says `reindex_needed`, then run `eval`.
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/scripts/sqlite-knowledge.mjs" calibrate --root knowledge-system \
+  --provider ollama --model embeddinggemma        # table; --json for the same rows as JSON
+```
+
+The MCP tool is `knowledge_calibrate {provider?, model?}`. It can take minutes and blocks other calls
+on that server; in Codex raise the server's `tool_timeout_sec` or use the CLI. It works on a temporary
+copy of the store and writes only `_knowledge/config.json`.
+
+In stages it tries the embedding window, the lexical weight, the trigram share of the lexical ranking,
+and a span boost (chunk size × neighbors × weight: passages cut at query time raise the document that
+holds the best one). The default is a candidate in every stage and stays unless another beats it on
+both halves of the queries without losing found@5, found@8 or title found@8. The trigram size itself
+is fixed: SQLite's FTS5 `trigram` tokenizer accepts no size, so n = 3 and only its share is tuned.
+
+Winners are saved per model; values equal to the default are left out:
+
+```json
+"calibration": { "ollama/embeddinggemma": {
+  "embed_chars": 900, "lexical_weight": 0.1, "span": { "chars": 300, "neighbors": 1, "weight": 0.2 } } }
+```
+
+`index` and `search` use the entry for their model (`:latest` ignored). Precedence is option > env >
+calibration entry > default:
+
+| Option | Env |
+|---|---|
+| `--embed-chars` | `KNOWLEDGE_EMBED_CHARS` |
+| `--lexical-weight` | `KNOWLEDGE_LEXICAL_WEIGHT` |
+| `--trigram-share` | `KNOWLEDGE_TRIGRAM_SHARE` |
+| `--span-chars` (0: off) | `KNOWLEDGE_SPAN_CHARS` |
+| `--span-neighbors` | `KNOWLEDGE_SPAN_NEIGHBORS` |
+| `--span-weight` | `KNOWLEDGE_SPAN_WEIGHT` |
+| `--span-candidates` | `KNOWLEDGE_SPAN_CANDIDATES` |
+
+An entry was measured under one embedding window, so until the index is rebuilt with that window
+`search` keeps the defaults. `eval-run.mjs` ignores the entry: what you leave unset there is the engine
+default, although the `KNOWLEDGE_*` variables above still apply to it.
+
+**Limits.** The queries are made from your notes: one sentence of a note is held out of the copy and
+searched for, in full and with every second word that the rest of the note still holds dropped.
+
+- That drop rate is arbitrary, and it directly moves the best lexical weight.
+- Each query has one answer, so relation and multi-note questions are not measured.
+- The sentence shares its author's words, unlike a user's question, so lexical and span gains may be
+  overstated.
+- Where a chunk boundary falls inside the held-out sentence, its fragments stay in the chunks.
+- It needs 40 notes that each have 4 sentences of 8-40 words found in no other note; with fewer, nothing
+  is written.
+
+A setting that wins on these queries can still lose on real questions, so run `eval` after it. To undo,
+delete the model's entry and reindex.
 
 ### Rebuilds
 
