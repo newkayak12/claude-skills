@@ -209,6 +209,80 @@ async function rerankCandidates(query, candidates, options) {
   return scored.map((entry) => ({ ...entry.candidate, rerank_score: entry.score }));
 }
 
+const DEFAULT_MMR = 'off';
+const MMR_DEFAULT_LAMBDA = 0.9;
+const MMR_MAX_POOL = 50;
+
+// One value from an option or from KNOWLEDGE_MMR: a ratio from 0 to 1 is the
+// lambda, 'off' is no diversification. MCP clients send numbers as strings, so
+// a numeric string counts; anything else is an error naming where it came from
+// rather than a silent fallback that would change what an eval measures.
+function parseMmr(value, source) {
+  if (value === 'off') return { applied: false, lambda: null };
+  const lambda = typeof value === 'number' ? value
+    : (typeof value === 'string' && value.trim() !== '' ? Number(value) : NaN);
+  if (!Number.isFinite(lambda) || lambda < 0 || lambda > 1) {
+    throw new Error(`${source} must be off or a ratio from 0 to 1`);
+  }
+  return { applied: true, lambda };
+}
+
+// Precedence: option > env > DEFAULT_MMR. A null/undefined option, and an
+// unset or empty env, fall through to the next source.
+function mmrSetting(options = {}, env = process.env) {
+  const option = options?.mmr;
+  if (option !== undefined && option !== null) return parseMmr(option, 'mmr');
+  const fromEnv = env?.KNOWLEDGE_MMR;
+  if (fromEnv !== undefined && fromEnv !== '') return parseMmr(fromEnv, 'KNOWLEDGE_MMR');
+  return parseMmr(DEFAULT_MMR, 'DEFAULT_MMR');
+}
+
+// Maximal marginal relevance over the head of a ranked list. The first `pool`
+// items are re-picked greedily by lambda * relevance - (1 - lambda) * the
+// highest cosine to anything already picked; the rest keep their order after
+// them. Relevance is the rerank score when the whole pool has one, else the
+// fused score, min-max normalised inside the pool so lambda means the same on
+// every scale. The top item is never demoted, ties keep input order, and an
+// item with no usable vector (missing, zero, other dimension) has similarity 0,
+// so it is never penalised. No threshold depends on the embedding model.
+function diversify(items, vectorsByRowid, lambda, pool) {
+  const size = Math.min(items.length, Math.max(0, Math.floor(pool)));
+  if (size < 2) return [...items];
+  const head = items.slice(0, size);
+  const useRerank = head.every((item) => item.rerank_score !== undefined);
+  const relevance = head.map((item) => (useRerank ? item.rerank_score : item.score));
+  const low = Math.min(...relevance);
+  const span = Math.max(...relevance) - low;
+  const normalised = relevance.map((value) => (span > 0 ? (value - low) / span : 0));
+  const similarity = (left, right) => {
+    const a = vectorsByRowid.get(left.rowid);
+    const b = vectorsByRowid.get(right.rowid);
+    if (!a || !b) return 0;
+    return Math.max(0, cosine(a, b) ?? 0);
+  };
+  const remaining = head.map((item, index) => ({ item, rel: normalised[index] }));
+  const picked = [remaining.shift()];
+  const nearest = remaining.map((entry) => similarity(entry.item, picked[0].item));
+  while (remaining.length) {
+    let best = 0;
+    let bestScore = -Infinity;
+    remaining.forEach((entry, index) => {
+      const score = (lambda * entry.rel) - ((1 - lambda) * nearest[index]);
+      if (score > bestScore) {
+        best = index;
+        bestScore = score;
+      }
+    });
+    const [chosen] = remaining.splice(best, 1);
+    nearest.splice(best, 1);
+    picked.push(chosen);
+    remaining.forEach((entry, index) => {
+      nearest[index] = Math.max(nearest[index], similarity(entry.item, chosen.item));
+    });
+  }
+  return [...picked.map((entry) => entry.item), ...items.slice(size)];
+}
+
 function noteKey(row) {
   return row.note_id || `${row.kind}:${row.document_id}`;
 }
@@ -242,6 +316,7 @@ function retrievalMode(lexicalReturned, total) {
 async function sqliteSearch(inputRoot, query, options = {}) {
   if (!String(query || '').trim()) throw new Error('query is required');
   const limit = Math.min(50, Math.max(1, Number(options.limit) || 8));
+  const mmrState = mmrSetting(options);
   const vectorPath = options.vectorPath || 'auto';
   const { root, database, entry: before } = heldIndex(inputRoot, options.db);
   let { metadata } = before;
@@ -384,18 +459,48 @@ async function sqliteSearch(inputRoot, query, options = {}) {
       db = heldIndex(inputRoot, options.db).entry.db;
     }
 
+    // Diversifying runs on the final candidate order and before the window is
+    // built, for the same reason as reranking: promotion should judge
+    // retrievability on the order a reader would see. The pool is twice the
+    // window (at most MMR_MAX_POOL), so at most `limit` items can enter from below it.
+    let diversified = reranked;
+    let mmrOutput = null;
+    if (mmrState.applied) {
+      // When reranked, the pool stops at the rerank shortlist so every pool item
+      // carries a rerank score and MMR never mixes it with the fused order.
+      const pool = Math.min(
+        reranked.length, 2 * limit, MMR_MAX_POOL, rerankState.applied ? rerankState.depth : Infinity,
+      );
+      const head = reranked.slice(0, pool);
+      const vectors = new Map();
+      if (head.length) {
+        const marks = head.map(() => '?').join(', ');
+        for (const { rowid, embedding } of db.prepare(
+          `SELECT rowid, embedding FROM documents WHERE rowid IN (${marks})`,
+        ).all(...head.map((item) => item.rowid))) {
+          if (embedding) vectors.set(Number(rowid), bufferVector(embedding));
+        }
+      }
+      diversified = diversify(reranked, vectors, mmrState.lambda, pool);
+      mmrOutput = {
+        lambda: mmrState.lambda,
+        pool,
+        moved: head.filter((item, index) => diversified[index].rowid !== item.rowid).length,
+      };
+    }
+
     // Participants are nominated off the fused order — a contrast note usually
     // arrives at the top through forward promotion rather than its own keywords,
     // so reading lexical rank here would disqualify exactly the notes that
     // earned their place — and then take the last slots of the window instead of
     // the best ones.
-    const participantPromotions = relationParticipantRanks(db, reranked, relationPromotions, rowsById, limit);
+    const participantPromotions = relationParticipantRanks(db, diversified, relationPromotions, rowsById, limit);
     const promotedRowids = new Set(participantPromotions.keys());
     const promoted = [...participantPromotions.entries()]
       .sort(([, left], [, right]) => left.rank - right.rank)
       .slice(0, Math.max(1, Math.floor(limit * RELATION_PARTICIPANT_WINDOW_SHARE)))
       .map(([rowid, promotion]) => ({
-        ...(reranked.find((item) => item.rowid === rowid)
+        ...(diversified.find((item) => item.rowid === rowid)
           ?? { rowid, row: rowsById.get(rowid), semantic: null, lexicalRank: undefined, score: 0 }),
         promotion,
       }))
@@ -403,15 +508,15 @@ async function sqliteSearch(inputRoot, query, options = {}) {
     // Promotion appends to the window, so somebody leaves it. Naming who turns
     // "a sibling note dropped out" from a guess into a measurement.
     const evicted = promoted.length
-      ? reranked.slice(Math.max(0, limit - promoted.length), limit)
+      ? diversified.slice(Math.max(0, limit - promoted.length), limit)
         .filter((item) => !promotedRowids.has(item.rowid))
       : [];
     const results = promoted.length
       ? [
-        ...reranked.filter((item) => !promotedRowids.has(item.rowid)).slice(0, limit - promoted.length),
+        ...diversified.filter((item) => !promotedRowids.has(item.rowid)).slice(0, limit - promoted.length),
         ...promoted,
       ]
-      : reranked.slice(0, limit);
+      : diversified.slice(0, limit);
 
     const lexicalReturned = results.filter((item) => item.lexicalRank !== undefined).length;
     const fullRow = db.prepare('SELECT * FROM documents WHERE rowid = ?');
@@ -445,6 +550,7 @@ async function sqliteSearch(inputRoot, query, options = {}) {
       rerank_model: rerankState.applied ? (options.rerankerModel || null) : null,
       rerank_depth: rerankState.depth || null,
       rerank_error: rerankState.error,
+      ...(mmrOutput ? { mmr: mmrOutput } : {}),
       evidence: judgeEvidence({
         db, query, options, filter, metadata: index.metadata,
         topCos: scored[0]?.score ?? null, total: rowsById.size, returned: results.length,
@@ -477,4 +583,6 @@ async function sqliteSearch(inputRoot, query, options = {}) {
   }
 }
 
-export { DEFAULT_RERANK_DEPTH, rerankCandidates, sqliteSearch };
+export {
+  DEFAULT_MMR, DEFAULT_RERANK_DEPTH, MMR_DEFAULT_LAMBDA, diversify, mmrSetting, rerankCandidates, sqliteSearch,
+};
