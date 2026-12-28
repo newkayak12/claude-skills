@@ -5,7 +5,7 @@ import { loadEmbedConfig, loadOntologyConfig } from './knowledge-config.mjs';
 import { beginRead, heldIndex } from './sqlite-db.mjs';
 import { embeddingKey, embeddingQuality, queryEmbedding } from './sqlite-embed.mjs';
 import { judgeEvidence } from './sqlite-evidence.mjs';
-import { RELATION_PARTICIPANT_FLOOR } from './sqlite-index.mjs';
+import { RELATION_PARTICIPANT_FLOOR, asStrings } from './sqlite-index.mjs';
 import {
   RRF_K,
   documentFilter,
@@ -15,7 +15,7 @@ import {
   snippet,
   trigramTokens,
 } from './sqlite-lexical.mjs';
-import { matchConcepts, phraseTokens } from './sqlite-ontology.mjs';
+import { matchConcepts, occursIn, phraseTokens, words } from './sqlite-ontology.mjs';
 import { bufferVector, cosine, jsScores, openVector, vectorScores } from './sqlite-vector.mjs';
 
 // Weighted like the curated-vocabulary column: enough to lift a relation note
@@ -61,17 +61,38 @@ function bestRanks(original, expanded) {
   return ranks;
 }
 
-// Documents already holding the word the question used come before those that
-// hold only the concept's label, so a curated alias keeps its place.
-function conceptRanking(db, concepts, filter) {
-  const rank = (texts) => ftsRanks(db, 'documents_fts', phraseTokens(texts), filter, CONCEPT_COLUMNS);
-  const used = rank(concepts.map((item) => item.term));
-  const labelled = rank(concepts.flatMap((item) => item.labels));
-  const ranks = new Map([...new Set([...used.keys(), ...labelled.keys()])].map((rowid, index) => [rowid, index]));
-  return { ranks, owners: used };
+// Those of `rowids` whose record, or for a chunk whose parent note's record,
+// lists one of `terms` among its aliases or user terms. A title, summary or tag
+// that merely uses the word is not a curated name.
+function aliasOwners(db, rowids, terms) {
+  const own = db.prepare('SELECT kind, note_id, metadata_json FROM documents WHERE rowid = ?');
+  const parent = db.prepare("SELECT metadata_json FROM documents WHERE kind = 'note' AND document_id = ?");
+  const listed = (row) => {
+    if (!row) return false;
+    const record = JSON.parse(row.metadata_json);
+    // A chunk record may keep its fields under `metadata`, as the index reads it.
+    const { aliases, user_terms: userTerms } = { ...record.metadata, ...record };
+    return [...asStrings(aliases), ...asStrings(userTerms)]
+      .some((name) => terms.some((term) => occursIn(words(name), term)));
+  };
+  return new Set([...rowids].filter((rowid) => {
+    const row = own.get(rowid);
+    return listed(row) || (row.kind === 'chunk' && listed(parent.get(row.note_id)));
+  }));
 }
 
-// An owner holds the word the question used. Nothing ranked below one without
+// Documents already holding the word the question used come before those that
+// hold only the concept's label.
+function conceptRanking(db, concepts, filter) {
+  const rank = (texts) => ftsRanks(db, 'documents_fts', phraseTokens(texts), filter, CONCEPT_COLUMNS);
+  const terms = concepts.map((item) => item.term);
+  const used = rank(terms);
+  const labelled = rank(concepts.flatMap((item) => item.labels));
+  const ranks = new Map([...new Set([...used.keys(), ...labelled.keys()])].map((rowid, index) => [rowid, index]));
+  return { ranks, owners: aliasOwners(db, used.keys(), terms) };
+}
+
+// An owner lists the word the question used as a curated name. Nothing ranked below one without
 // the expansion (`base`) may score past it: the rank-sized concept term alone
 // cannot outweigh a semantic lead plus another note's gain on the label.
 function holdOwners(ranked, owners) {
@@ -364,7 +385,7 @@ async function sqliteSearch(inputRoot, query, options = {}) {
       ? matchConcepts(db, index.metadata, query)
       : [];
     let conceptRanks = new Map();
-    let owners = new Map();
+    let owners = new Set();
     const originalRanks = lexicalRanks;
     if (concepts.length) {
       // The labels follow the question's own tokens, which keep their full budget.

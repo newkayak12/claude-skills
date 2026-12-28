@@ -453,4 +453,4 @@ function phraseTokens(texts) {
     .map((phrase) => (/\p{Script=Hangul}$/u.test(phrase) ? `${phrase}*` : phrase)))];
 }
 
-export { matchConcepts, parseYaml, phraseTokens, readOntology, vocabRows };
+export { matchConcepts, occursIn, parseYaml, phraseTokens, readOntology, vocabRows, words };

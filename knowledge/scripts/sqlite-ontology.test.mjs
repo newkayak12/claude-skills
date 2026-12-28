@@ -143,6 +143,63 @@ test('with semantic weight, a note that carries the synonym as an alias never ra
   }
 }));
 
+// Only a curated alias protects a place. A word that is common in titles or
+// summaries would otherwise shut the label notes out of a full result window.
+test('a synonym that is only a title or summary word does not hold its notes above the label notes', async () => {
+  const trips = (field) => [
+    ...Array.from({ length: 8 }, (_, index) => ({
+      id: `trip${index}`,
+      title: field === 'title' ? `Raft trip ${index}` : `Trip ${index}`,
+      ...(field === 'summary' ? { summary: 'A raft trip.' } : {}),
+      body: 'The route was walked.',
+    })),
+    { id: 'shed', title: 'Seal listening device', body: 'Kept in the shed.' },
+    { id: 'pier', title: 'Seal listening device', body: 'Kept at the pier.' },
+  ];
+  for (const [field, chunked] of [['title', false], ['title', true], ['summary', false]]) {
+    await fixture(async (root) => {
+      const notes = trips(field);
+      vault(root, notes);
+      if (chunked) {
+        write(join(root, '_rag', 'chunks.jsonl'), jsonl(notes.map(({ id, body }) => ({ id: `${id}-1`, note_id: id, text: body }))));
+      }
+      write(join(root, FILE), 'classes:\n  - name: SealListener\n    label: Seal listening device\n    synonyms: [raft]\n');
+      await withOntology(FILE, async () => {
+        await buildIndex(root);
+        const search = async () => (await searchIndex(root, 'raft', { lexicalWeight: 1 }))
+          .results.map((item) => item.note_id);
+        const labelled = (list) => list.some((id) => id === 'shed' || id === 'pier');
+        assert.equal(labelled(await withOntology('off', search)), false, `${field}, chunked ${chunked}: off`);
+        assert.equal(labelled(await search()), true, `${field}, chunked ${chunked}: on`);
+      });
+    });
+  }
+});
+
+test('an alias owner split into chunks keeps its rank, by user_terms of its parent note too', () => fixture(async (root) => {
+  const notes = [
+    { id: 'owner', title: 'Buoy notes', user_terms: ['zorbix quapple'], body: 'Notes on the buoy.' },
+    ...['shed', 'raft', 'pier'].map((id) => ({ id, title: 'Seal listening device', body: `Kept at the ${id}.` })),
+  ];
+  vault(root, notes);
+  write(join(root, '_rag', 'chunks.jsonl'), jsonl([1, 2, 3].map((part) => ({
+    id: `owner-${part}`, note_id: 'owner', text: `Buoy part ${part}.`,
+  }))));
+  write(join(root, FILE), YML);
+  await withOntology(FILE, async () => {
+    await buildIndex(root);
+    for (const lexicalWeight of [0.3, 1]) {
+      const search = async (group) => (await searchIndex(root, 'zorbix quapple', { lexicalWeight, group }))
+        .results.map((item) => item.note_id);
+      for (const group of ['note', 'none']) {
+        const off = await withOntology('off', () => search(group));
+        const on = await search(group);
+        assert.ok(on.indexOf('owner') >= 0 && on.indexOf('owner') <= off.indexOf('owner'), `${lexicalWeight} ${group}: ${off} -> ${on}`);
+      }
+    }
+  });
+}));
+
 const MATCHING = `classes:
   - name: SealListener
     label: Seal listening device
