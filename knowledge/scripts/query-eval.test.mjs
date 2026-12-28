@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { applyOrder, computeMetrics, rrfFuse } from './query-eval.mjs';
+import { applyOrder, computeMetrics, decomposeQueries, rrfFuse } from './query-eval.mjs';
 import { buildIndex, evalQuestions } from './sqlite-knowledge.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./query-eval.mjs', import.meta.url));
@@ -23,6 +23,9 @@ const prompt = args[args.indexOf('-p') + 1];
 const schema = args[args.indexOf('--json-schema') + 1];
 let structured;
 if (schema.includes('paraphrases')) structured = { paraphrases: ['storage notes', 'crew rules'] };
+else if (schema.includes('passage')) structured = { passage: 'storage rules for the crew' };
+else if (schema.includes('subquestions')) structured = { subquestions: ['storage rules', 'crew rules'] };
+else if (!schema.includes('order')) structured = { query: 'storage rules' };
 else {
   const ids = [...prompt.matchAll(/^### (.+)$/gm)].map((match) => match[1]);
   structured = { order: ['not-a-note', ...ids.reverse(), ids[0] || 'x'] };
@@ -32,7 +35,7 @@ process.stdout.write(JSON.stringify({ total_cost_usd: Number(process.env.STUB_CO
 chmodSync(STUB, 0o755);
 
 const PROCEDURES = join(work, 'procedures.md');
-writeFileSync(PROCEDURES, '## Multi-query RRF\n\nwrite paraphrases\n\n## Evidence rerank\n\norder the notes\n');
+writeFileSync(PROCEDURES, '## Multi-query RRF\n\nwrite paraphrases\n\n## Evidence rerank\n\norder the notes\n\n## HyDE\n\nwrite a passage\n\n## Decompose\n\nsplit it\n\n## Conversational rewrite\n\nrewrite it\n');
 const ONLY_RRF = join(work, 'only-rrf.md');
 writeFileSync(ONLY_RRF, '## Multi-query RRF\n\nwrite paraphrases\n');
 
@@ -133,6 +136,69 @@ test('rerank and rrf-rerank run end to end and return only known notes', () => {
       assert.ok(question.ranks.every((rank) => rank === null || (rank >= 1 && rank <= 8)));
     }
   }
+});
+
+test('depth runs with no spawn and needs no procedures file', () => {
+  const before = calls();
+  const result = runEval(['--arm', 'depth', '--limit', '3', '--procedures', join(work, 'absent.md')], { QUERY_EVAL_CLAUDE: join(work, 'no-such-claude') });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.json.n, 3);
+  assert.equal(result.json.model_calls, 0);
+  assert.equal(result.json.cost_usd, 0);
+  assert.equal(calls(), before);
+  assert.ok(result.json.questions.every((question) => question.ranks.every((rank) => rank === null || (rank >= 1 && rank <= 8))));
+});
+
+test('hyde, decompose and rewrite run end to end, then replay from the cache', () => {
+  for (const arm of ['hyde', 'decompose', 'rewrite']) {
+    const args = ['--arm', arm, '--limit', '3', '--procedures', PROCEDURES];
+    const first = runEval(args);
+    assert.equal(first.status, 0, first.stderr);
+    assert.equal(first.json.n, 3);
+    assert.equal(first.json.model_calls, 3);
+    for (const question of first.json.questions) {
+      assert.ok(question.ranks.every((rank) => rank === null || (rank >= 1 && rank <= 8)));
+    }
+    const afterFirst = calls();
+    const second = runEval(args);
+    assert.equal(second.json.cache_hits, 3);
+    assert.equal(second.json.model_calls, 0);
+    assert.equal(calls(), afterFirst);
+    assert.deepEqual(second.json.questions, first.json.questions);
+  }
+});
+
+test('decompose never searches a sub-question equal to the question', () => {
+  assert.deepEqual(decomposeQueries('q', ['q', 'a', 'q', 'b']), ['q', 'a', 'b']);
+  assert.deepEqual(decomposeQueries('q', ['a']), ['q', 'a']);
+});
+
+test('rewrite: the same question with a different prior turn is a cache miss', () => {
+  const args = ['--arm', 'rewrite', '--procedures', PROCEDURES, '--salt', 'prior'];
+  const lines = readFileSync(join(VAULT, '_knowledge/questions.jsonl'), 'utf8').split(/\r?\n/).filter((line) => line.trim());
+  const alone = join(work, 'vault-alone');
+  mkdirSync(join(alone, '_knowledge'), { recursive: true });
+  writeFileSync(join(alone, '_knowledge/questions.jsonl'), `${lines[1]}\n`);
+  cpSync(VAULT, alone, { recursive: true, filter: (source) => !source.endsWith('questions.jsonl') });
+  const full = runEval([...args, '--limit', '2']);
+  assert.equal(full.json.model_calls, 2);
+  const miss = runEval([...args, '--root', alone]);
+  assert.equal(miss.status, 0, miss.stderr);
+  assert.equal(miss.json.model_calls, 1);
+  assert.equal(miss.json.cache_hits, 0);
+  assert.equal(runEval([...args, '--limit', '2']).json.cache_hits, 2);
+});
+
+test('a procedures file missing a new heading exits non-zero and names it', () => {
+  const result = runEval(['--arm', 'hyde', '--limit', '1', '--procedures', ONLY_RRF]);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /## HyDE/);
+});
+
+test('an unknown arm lists all eight arms', () => {
+  const result = runEval(['--arm', 'bogus']);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /baseline, rrf, rerank, rrf-rerank, depth, hyde, decompose, rewrite/);
 });
 
 test('--max-total-usd stops with partial:true and exit 3', () => {

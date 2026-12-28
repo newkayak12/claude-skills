@@ -3,7 +3,7 @@
 // against the engine alone on a vault's questions.
 //
 //   node knowledge/scripts/query-eval.mjs --root <vault> --provider hash|ollama [--model <m>]
-//     --arm baseline|rrf|rerank|rrf-rerank [--limit N] [--salt <s>] [--max-total-usd <usd>]
+//     --arm baseline|rrf|rerank|rrf-rerank|depth|hyde|decompose|rewrite [--limit N] [--salt <s>] [--max-total-usd <usd>]
 //     --cache <dir> --out <file.json> [--procedures <file>]
 //   node knowledge/scripts/query-eval.mjs compare <a.json> <b.json>
 //
@@ -19,8 +19,14 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildIndex, getDocument, searchIndex } from './sqlite-knowledge.mjs';
 
-const ARMS = ['baseline', 'rrf', 'rerank', 'rrf-rerank'];
-const SECTIONS = { rrf: '## Multi-query RRF', rerank: '## Evidence rerank' };
+const ARMS = ['baseline', 'rrf', 'rerank', 'rrf-rerank', 'depth', 'hyde', 'decompose', 'rewrite'];
+const SECTIONS = {
+  rrf: '## Multi-query RRF',
+  rerank: '## Evidence rerank',
+  hyde: '## HyDE',
+  decompose: '## Decompose',
+  rewrite: '## Conversational rewrite',
+};
 const DEFAULT_PROCEDURES = fileURLToPath(new URL('../skills/query/references/retrieval-procedures.md', import.meta.url));
 const FLAGS = {
   '--root': 'root',
@@ -45,6 +51,9 @@ const CLAUDE_MODEL = 'sonnet';
 const SCHEMAS = {
   rrf: { type: 'object', properties: { paraphrases: { type: 'array', items: { type: 'string' }, minItems: 2, maxItems: 2 } }, required: ['paraphrases'] },
   rerank: { type: 'object', properties: { order: { type: 'array', items: { type: 'string' } } }, required: ['order'] },
+  hyde: { type: 'object', properties: { passage: { type: 'string' } }, required: ['passage'] },
+  decompose: { type: 'object', properties: { subquestions: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 3 } }, required: ['subquestions'] },
+  rewrite: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] },
 };
 
 class BudgetStop extends Error {}
@@ -76,6 +85,9 @@ function rrfFuse(lists, top = RRF_TOP) {
     .sort((left, right) => scores.get(right) - scores.get(left) || order.get(left) - order.get(right))
     .slice(0, top);
 }
+
+// The question first, then each sub-question that is not the question itself.
+const decomposeQueries = (question, subquestions) => [question, ...subquestions.filter((sub) => sub !== question)];
 
 // Only given ids, each once; missing ids appended in input order, unknown ids dropped.
 function applyOrder(given, order) {
@@ -175,6 +187,9 @@ function createModel({ cache, salt, maxTotalUsd }) {
 const paraphrasePrompt = (section, question) => `${section}\n\nQuestion: ${question}\n\nReturn JSON {"paraphrases": [string, string]}.`;
 const rerankPrompt = (section, question, candidates) => `${section}\n\nQuestion: ${question}\n\nCandidates:\n${candidates
   .map(({ id, text }) => `### ${id}\n${text}`).join('\n\n')}\n\nReturn JSON {"order": [note ids]}.`;
+const hydePrompt = (section, question) => `${section}\n\nQuestion: ${question}\n\nReturn JSON {"passage": string}.`;
+const decomposePrompt = (section, question) => `${section}\n\nQuestion: ${question}\n\nReturn JSON {"subquestions": [string]}.`;
+const rewritePrompt = (section, question, prior) => `${section}\n\nPrevious turn: ${prior ?? '(none)'}\n\nCurrent question: ${question}\n\nReturn JSON {"query": string}.`;
 
 // ---- run --------------------------------------------------------------------
 
@@ -182,9 +197,11 @@ async function run(options) {
   const root = resolve(options.root);
   const ollamaUrl = process.env.OLLAMA_HOST || undefined;
   const work = mkdtempSync(join(tmpdir(), 'query-eval-'));
-  const model = options.arm === 'baseline' ? null : createModel({ cache: resolve(options.cache), salt: options.salt, maxTotalUsd: options.maxTotalUsd });
+  const model = ['baseline', 'depth'].includes(options.arm) ? null : createModel({ cache: resolve(options.cache), salt: options.salt, maxTotalUsd: options.maxTotalUsd });
   const sections = {};
-  if (options.arm !== 'baseline') {
+  if (['hyde', 'decompose', 'rewrite'].includes(options.arm)) {
+    sections[options.arm] = readSection(options.procedures, options.arm);
+  } else if (options.arm !== 'baseline' && options.arm !== 'depth') {
     if (options.arm !== 'rerank') sections.rrf = readSection(options.procedures, 'rrf');
     if (options.arm !== 'rrf') sections.rerank = readSection(options.procedures, 'rerank');
   }
@@ -207,8 +224,10 @@ async function run(options) {
     };
     const records = readFileSync(join(root, '_knowledge/questions.jsonl'), 'utf8').split(/\r?\n/)
       .filter((line) => line.trim()).map((line) => JSON.parse(line));
-    for (const record of records.slice(0, options.limit ?? records.length)) {
+    const selected = records.slice(0, options.limit ?? records.length);
+    for (const [position, record] of selected.entries()) {
       const question = String(record.question).trim();
+      const prior = position > 0 ? String(selected[position - 1].question).trim() : null;
       const required = record.required_note_ids || [];
       try {
         let list;
@@ -216,6 +235,19 @@ async function run(options) {
         if (options.arm === 'baseline') {
           ranks5 = rankedRequired(distinctNotes(await search(question, 5)), required, 5);
           list = distinctNotes(await search(question, 8));
+        } else if (options.arm === 'depth') {
+          list = distinctNotes(await search(question, RRF_SEARCH_LIMIT)).slice(0, RRF_TOP);
+        } else if (options.arm === 'hyde') {
+          const { passage } = model.ask('hyde', sections.hyde, question, [], hydePrompt(sections.hyde, question));
+          list = distinctNotes(await search(passage, RRF_SEARCH_LIMIT)).slice(0, RRF_TOP);
+        } else if (options.arm === 'decompose') {
+          const { subquestions } = model.ask('decompose', sections.decompose, question, [], decomposePrompt(sections.decompose, question));
+          const lists = [];
+          for (const query of decomposeQueries(question, subquestions)) lists.push(distinctNotes(await search(query, RRF_SEARCH_LIMIT)));
+          list = rrfFuse(lists);
+        } else if (options.arm === 'rewrite') {
+          const { query } = model.ask('rewrite', sections.rewrite, question, [`prior:${prior ?? ''}`], rewritePrompt(sections.rewrite, question, prior));
+          list = distinctNotes(await search(query, RRF_SEARCH_LIMIT)).slice(0, RRF_TOP);
         } else {
           if (options.arm === 'rrf' || options.arm === 'rrf-rerank') {
             const { paraphrases } = model.ask('rrf', sections.rrf, question, [], paraphrasePrompt(sections.rrf, question));
@@ -345,7 +377,7 @@ async function main(argv) {
   return result.partial ? 3 : 0;
 }
 
-export { applyOrder, computeMetrics, distinctNotes, readSection, rrfFuse };
+export { applyOrder, computeMetrics, decomposeQueries, distinctNotes, readSection, rrfFuse };
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main(process.argv.slice(2)).then((code) => process.exit(code), (error) => {
