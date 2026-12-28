@@ -553,9 +553,11 @@ also finds the notes that only use the label. The file's shape is in the `ontolo
 keyword ranks with and without it. Notes whose title or terms name the concept also get one more
 rank-fusion term, `lexical weight × 0.35 × 1/(60 + rank)`. A note that lists the question's word in
 its `aliases` or `user_terms` is not overtaken by a note that ranked below it without the expansion.
-Results report the match in `concept_matches`. With the feature off, or with no file, no expansion
-happens. After you add, edit or delete the file, `status` reports `stale: true`; `index` clears it
-and reuses the stored embeddings.
+Results report the match in `concept_matches`. With the feature off, or with an index built without
+the file, no expansion happens. The synonyms are read at index time: with the feature on, after you
+add, edit or delete the file, `status` reports `stale: true`, and search keeps the old synonyms until
+you run `index`, which reuses the stored embeddings. With the feature off, a change to the file does
+not show in `stale`.
 
 **Limits.**
 
