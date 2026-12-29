@@ -66,6 +66,8 @@ const asked = async ($: EngineInterface, id: string) => {
 }
 
 const CARD_MS = 8000
+// One bar line, replaced in place: toasts never pile up and replay together (e.g. after /clear).
+const TOAST = { place: 'bar', key: 'trophy' } as const
 const BAR = 10
 // A column narrower than this (the 30-column dock gives 26) lists unlocked and nearest-to-unlock achievements only.
 const NARROW = 50
@@ -437,7 +439,7 @@ async function note($: EngineInterface, name: string): Promise<boolean> {
     await update($, anyUnlocked, () => true)
     const l = await read($, lang)
     for (const a of achievements.filter(a => fresh.includes(a.id)).map(a => localize(a, l))) {
-      $.ui.toast(`🏆 ${a.title} — ${a.description}`)
+      $.ui.toast(`🏆 ${a.title} — ${a.description}`, TOAST)
     }
     // The card lists every unlock of the last few seconds; the timer clears it and redraws the band.
     const until = now + CARD_MS
@@ -514,7 +516,7 @@ export const register: Register = on => {
     await safe(async () => {
       const hit = ownedSkill(e.skill, owned.skills)
       if (!hit) return
-      if (!unlocked) $.ui.toast(`◆ ${hit.plugin}:${hit.skill}`)
+      if (!unlocked) $.ui.toast(`◆ ${hit.plugin}:${hit.skill}`, TOAST)
       await update($, lastSkill, () => `${hit.plugin}:${hit.skill}`)
       const r = result as { deny?: string; isError?: boolean; result?: any; text?: unknown }
       if (r.deny !== undefined) return
