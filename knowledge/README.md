@@ -569,6 +569,23 @@ embeddinggemma and qwen3-embedding:0.6b: the repo's eval vault has no dated note
 found@8 and MRR@8 with it on equal the saved baselines, which shows no harm to undated vaults and no
 benefit; on copies with false shared names and random dates all three dropped, so it stays off.
 
+**Graph expansion (optional, experimental, off by default).** With it on, the graph neighbours of the
+top 5 notes (both edge directions, up to 8 each, from `_graph/edges.jsonl`) are added to the ranking at
+`weight × rrf(rank)`. Switch, first one set wins: CLI `--graph-expand`, env `KNOWLEDGE_GRAPH_EXPAND`,
+`_knowledge/config.json` `search.graph_expand`, a calibrate entry, then off. Forms: `off`, `on`, a
+weight in (0, 1], `<weight>:<hops>` (1 or 2), `<weight>:<hops>:pagerank`. Optional extras: the
+GraphQLite extension for hop 2 and `pagerank` (`KNOWLEDGE_GRAPHQLITE`: library path or `off`; absent
+means the SQL path, reported as `engine: sql` with a `fallback`), and a Redka server for the
+query-embedding and search-result cache (`KNOWLEDGE_CACHE=redka`, binary `KNOWLEDGE_REDKA`; ranks were
+identical with the cache off, sqlite and redka). Measured on a 212-question copy of a hub-heavy real
+vault (embeddinggemma, baseline found@5 .953, MRR@8 .815), every arm lost or tied: `0.1:1` MRR -.019,
+`0.2:1` found@5 -.033 and MRR -.224, `0.35:1` found@5 -.292, `0.2:2` found@5 -.033; the `query-eval`
+`neighbors` arm (`--neighbors-gate always|sides`) found@5 -.033 / -.005. Only multi-note questions
+gained a little (`0.1:1` recall@8 .712 → .735). `pagerank` rebuilds the graph on every search: the
+212-question run was stopped after 62 minutes and a 5-question probe after 15 minutes, unfinished. The
+Redka run on the real vault used `--limit 50`. `calibrate` chose off everywhere. Try it only for
+multi-note questions, measured on your own vault; hub notes (README, MOC, parent links) make it lose.
+
 Every search result carries diagnostics — `lexical_candidates`, `lexical_word_matches`,
 `lexical_trigram_matches`, `lexical_matches_returned`, `relation_promotions`, `relation_participant_promotions`, `distinct_notes` — so a ranking miss
 is visible instead of looking like an empty vault.

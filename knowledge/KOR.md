@@ -544,6 +544,22 @@ vLLM이 해당합니다. `KNOWLEDGE_EMBED_URL` / `embed.url`, `KNOWLEDGE_EMBED_M
 볼트에 해가 없다는 뜻일 뿐 이득의 근거가 아닙니다. 가짜 공유 이름과 무작위 날짜를 넣은 사본에서는 세
 지표가 모두 떨어졌으므로 기본 off를 유지합니다.
 
+**그래프 확장(선택, 실험적, 기본 off).** 켜면 상위 5개 노트의 그래프 이웃(`_graph/edges.jsonl`, 양방향,
+노트당 최대 8개)이 `weight × rrf(rank)`로 순위에 더해집니다. 스위치는 먼저 지정된 것이 이깁니다: CLI
+`--graph-expand`, 환경변수 `KNOWLEDGE_GRAPH_EXPAND`, `_knowledge/config.json`의 `search.graph_expand`,
+calibrate 항목, 그다음 off. 형식: `off`, `on`, (0, 1] 가중치, `<weight>:<hops>`(1 또는 2),
+`<weight>:<hops>:pagerank`. 선택 요소: 2홉과 `pagerank`용 GraphQLite 확장(`KNOWLEDGE_GRAPHQLITE`:
+라이브러리 경로 또는 `off`, 없으면 SQL 경로로 `engine: sql`과 `fallback`이 보고됨), 질의 임베딩·검색
+결과 캐시용 Redka 서버(`KNOWLEDGE_CACHE=redka`, 바이너리 `KNOWLEDGE_REDKA`, 캐시 off·sqlite·redka에서
+순위는 동일). 허브가 많은 실제 볼트 사본 212문항(embeddinggemma, 기준선 found@5 .953, MRR@8 .815)에서
+모든 arm이 지거나 비겼습니다: `0.1:1` MRR -.019, `0.2:1` found@5 -.033·MRR -.224, `0.35:1` found@5
+-.292, `0.2:2` found@5 -.033, `query-eval`의 `neighbors` arm(`--neighbors-gate always|sides`)은
+found@5 -.033 / -.005. 여러 노트가 필요한 질문에서만 조금 올랐습니다(`0.1:1` recall@8 .712 → .735).
+`pagerank`는 검색마다 그래프를 다시 만들어, 212문항 실행은 62분, 5문항 탐침은 15분 뒤 끝나지 않은 채
+중단했습니다. 실제 볼트의 Redka 실행은 `--limit 50`이었습니다. `calibrate`는 모든 곳에서 off를
+골랐습니다. 여러 노트가 필요한 질문에, 자기 볼트에서 측정한 뒤에만 써보세요. README·MOC·parent 같은
+허브 노트가 있으면 집니다.
+
 모든 검색 결과에 진단 필드가 붙습니다 — `lexical_candidates`, `lexical_word_matches`,
 `lexical_trigram_matches`, `lexical_matches_returned`, `relation_promotions`, `relation_participant_promotions`, `distinct_notes` — 그래서 랭킹
 실패가 빈 볼트처럼 보이지 않고 눈에 띕니다.
