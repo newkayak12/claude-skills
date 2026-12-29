@@ -29,6 +29,7 @@ export const STORE_CONFIG_SCHEMA = {
       additionalProperties: false,
       properties: {
         recency: { type: 'boolean', default: false, description: 'Order same-topic results newest first and superseded notes below their replacement; env KNOWLEDGE_RECENCY overrides it.' },
+        graph_expand: { type: ['string', 'number', 'boolean', 'object'], description: "Graph expansion of search results: 'off', 'on', a weight, '<weight>:<hops>[:pagerank]' or {weight, hops, rank}; env KNOWLEDGE_GRAPH_EXPAND overrides it." },
       },
     },
     link: {
@@ -62,6 +63,7 @@ export const STORE_CONFIG_SCHEMA = {
               candidates: { type: 'integer', minimum: 1, maximum: 200 },
             },
           },
+          graph_expand: { type: ['string', 'number', 'boolean', 'object'], description: "Graph expansion measured for this model, same forms as search.graph_expand. A search.graph_expand setting beats it." },
           measured: { type: 'object', description: 'How the values were chosen.' },
           dedup_cos: { type: 'number', exclusiveMinimum: 0, maximum: 1, description: 'Cosine at or above which dedup also groups near duplicates; absent: exact only.' },
         },
@@ -129,7 +131,7 @@ const SPAN_SETTINGS = {
   weight: { option: 'spanWeight', env: 'KNOWLEDGE_SPAN_WEIGHT', flag: '--span-weight', min: 0, max: 1, fallback: 0 },
   candidates: { option: 'spanCandidates', env: 'KNOWLEDGE_SPAN_CANDIDATES', flag: '--span-candidates', min: 1, max: 200, integer: true, fallback: 20 },
 };
-const TUNABLES = ['embed_chars', 'lexical_weight', 'trigram_share', 'span'];
+const TUNABLES = ['embed_chars', 'lexical_weight', 'trigram_share', 'span', 'graph_expand'];
 
 function resolveSetting(spec, options, env, stored, storedName) {
   let name = `${spec.option} (${spec.flag}, ${spec.env})`;
@@ -184,6 +186,56 @@ export function searchSettings(root, metadata, options = {}, env = process.env) 
     ...resolveSettings(options, env, applied ? entry : null),
     calibration: { key: calibrationKey(provider, model), applied },
   };
+}
+
+// Weight of 'on', and the value used when nothing sets graph_expand (null: off).
+export const GRAPH_RRF_WEIGHT = 0.2;
+export const GRAPH_EXPAND_FALLBACK = null;
+
+function parseGraphExpand(value, source) {
+  const bad = () => new Error(`${source} must be off, on, a weight above 0 up to 1, <weight>:<hops> or <weight>:<hops>:pagerank (hops 1 or 2), or {weight, hops, rank}`);
+  let weight = GRAPH_RRF_WEIGHT;
+  let hops = 1;
+  let rank = 'degree';
+  if (value === false || value === 'off') return null;
+  if (value === true || value === 'on') return { weight, hops, rank };
+  if (typeof value === 'number') {
+    weight = value;
+  } else if (typeof value === 'string') {
+    const parts = value.trim().split(':');
+    if (parts.length > 3 || parts.some((part) => part.trim() === '')) throw bad();
+    weight = Number(parts[0]);
+    if (parts.length > 1) hops = Number(parts[1]);
+    if (parts.length > 2) {
+      if (parts[2] !== 'pagerank') throw bad();
+      rank = 'pagerank';
+    }
+  } else if (value && typeof value === 'object' && !Array.isArray(value)) {
+    if (Object.keys(value).some((key) => !['weight', 'hops', 'rank'].includes(key))) throw bad();
+    weight = value.weight ?? weight;
+    hops = value.hops ?? hops;
+    rank = value.rank ?? rank;
+    if (typeof weight !== 'number' || typeof hops !== 'number' || !['degree', 'pagerank'].includes(rank)) throw bad();
+  } else {
+    throw bad();
+  }
+  if (!Number.isFinite(weight) || weight <= 0 || weight > 1 || (hops !== 1 && hops !== 2)) throw bad();
+  return { weight, hops, rank };
+}
+
+// Highest first: option, KNOWLEDGE_GRAPH_EXPAND, `search.graph_expand`, the
+// model's calibration entry, then GRAPH_EXPAND_FALLBACK. An 'off' at a higher
+// level beats any lower one. Returns {weight, hops, rank}, or null for off/unset.
+export function graphExpandSetting(root, metadata = {}, options = {}, env = process.env) {
+  const given = (value) => value !== undefined && value !== null && value !== '';
+  if (given(options.graphExpand)) return parseGraphExpand(options.graphExpand, 'option graphExpand (--graph-expand)');
+  if (given(env.KNOWLEDGE_GRAPH_EXPAND)) return parseGraphExpand(env.KNOWLEDGE_GRAPH_EXPAND, 'env KNOWLEDGE_GRAPH_EXPAND');
+  const stored = readStoreConfig(root).search?.graph_expand;
+  if (given(stored)) return parseGraphExpand(stored, 'config search.graph_expand');
+  const entry = options.calibration === false ? null
+    : calibrationEntry(root, metadata?.embedding_provider, metadata?.embedding_model);
+  if (given(entry?.graph_expand)) return parseGraphExpand(entry.graph_expand, 'calibration graph_expand');
+  return GRAPH_EXPAND_FALLBACK === null ? null : parseGraphExpand(GRAPH_EXPAND_FALLBACK, 'fallback graph_expand');
 }
 
 // Highest first: a boolean option, KNOWLEDGE_RECENCY=on|off, the store file's

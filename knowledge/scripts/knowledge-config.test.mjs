@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import test from 'node:test';
-import { STORE_CONFIG_SCHEMA, calibrationEntry, calibrationKey, resolveSettings } from './knowledge-config.mjs';
+import { GRAPH_RRF_WEIGHT, STORE_CONFIG_SCHEMA, calibrationEntry, calibrationKey, graphExpandSetting, resolveSettings } from './knowledge-config.mjs';
 import { fixture, jsonl, seed, write } from './fixtures/engine-kit.mjs';
 import { buildIndex, callMcpTool, evalQuestions, parseArgs, searchIndex } from './sqlite-knowledge.mjs';
 
@@ -155,3 +155,63 @@ test('eval names the settings only when something set them', () => fixture(async
   assert.equal(set.span.weight, 0.2);
   assert.deepEqual(set.baseline.differences.map((item) => item.field), ['span', 'trigram_share', 'calibration']);
 }));
+
+const GE_META = { embedding_provider: 'hash', embedding_model: 'm' };
+const geConfig = (root, config) => write(join(root, '_knowledge', 'config.json'), JSON.stringify(config));
+
+test('graphExpandSetting parses every grammar form and returns null for off or unset', async () => fixture(async (root) => {
+  const parse = (graphExpand) => graphExpandSetting(root, GE_META, { graphExpand }, {});
+  assert.equal(graphExpandSetting(root, GE_META, {}, {}), null);
+  assert.equal(parse('off'), null);
+  assert.deepEqual(parse('on'), { weight: GRAPH_RRF_WEIGHT, hops: 1, rank: 'degree' });
+  assert.deepEqual(parse('0.35'), { weight: 0.35, hops: 1, rank: 'degree' });
+  assert.deepEqual(parse(0.1), { weight: 0.1, hops: 1, rank: 'degree' });
+  assert.deepEqual(parse('0.2:2'), { weight: 0.2, hops: 2, rank: 'degree' });
+  assert.deepEqual(parse('1:1'), { weight: 1, hops: 1, rank: 'degree' });
+  assert.deepEqual(parse('0.2:2:pagerank'), { weight: 0.2, hops: 2, rank: 'pagerank' });
+  assert.deepEqual(parse({ weight: 0.3, hops: 2, rank: 'pagerank' }), { weight: 0.3, hops: 2, rank: 'pagerank' });
+  assert.deepEqual(parse({ weight: 0.3 }), { weight: 0.3, hops: 1, rank: 'degree' });
+}));
+
+test('graphExpandSetting precedence: option, env, search.graph_expand, calibration, fallback', async () => fixture(async (root) => {
+  geConfig(root, { search: { graph_expand: '0.2' }, calibration: { 'hash/m': { graph_expand: '0.35:2' } } });
+  const env = { KNOWLEDGE_GRAPH_EXPAND: '0.1' };
+  assert.equal(graphExpandSetting(root, GE_META, { graphExpand: '0.5' }, env).weight, 0.5);
+  assert.equal(graphExpandSetting(root, GE_META, {}, env).weight, 0.1);
+  assert.equal(graphExpandSetting(root, GE_META, { graphExpand: null }, { KNOWLEDGE_GRAPH_EXPAND: '' }).weight, 0.2);
+  geConfig(root, { calibration: { 'hash/m': { graph_expand: '0.35:2' } } });
+  assert.deepEqual(graphExpandSetting(root, GE_META, {}, {}), { weight: 0.35, hops: 2, rank: 'degree' });
+  assert.equal(graphExpandSetting(root, { embedding_provider: 'hash', embedding_model: 'other' }, {}, {}), null);
+  assert.equal(graphExpandSetting(root, GE_META, { calibration: false }, {}), null);
+}));
+
+test('graphExpandSetting: an explicit off beats every lower level', async () => fixture(async (root) => {
+  geConfig(root, { search: { graph_expand: '0.2' }, calibration: { 'hash/m': { graph_expand: '0.35' } } });
+  assert.equal(graphExpandSetting(root, GE_META, { graphExpand: 'off' }, { KNOWLEDGE_GRAPH_EXPAND: '0.1' }), null);
+  assert.equal(graphExpandSetting(root, GE_META, {}, { KNOWLEDGE_GRAPH_EXPAND: 'off' }), null);
+  geConfig(root, { search: { graph_expand: 'off' }, calibration: { 'hash/m': { graph_expand: '0.35' } } });
+  assert.equal(graphExpandSetting(root, GE_META, {}, {}), null);
+  geConfig(root, { search: { graph_expand: false }, calibration: { 'hash/m': { graph_expand: '0.35' } } });
+  assert.equal(graphExpandSetting(root, GE_META, {}, {}), null);
+  geConfig(root, { calibration: { 'hash/m': { graph_expand: { weight: 0.2, hops: 2, rank: 'pagerank' } } } });
+  assert.deepEqual(graphExpandSetting(root, GE_META, {}, {}), { weight: 0.2, hops: 2, rank: 'pagerank' });
+}));
+
+test('graphExpandSetting rejects invalid values and names the source', async () => fixture(async (root) => {
+  const bads = ['0', '1.5', '-0.1', '0.5:3', '0.5:0', '0.2:1:bogus', '0.2:1:pagerank:x', 'junk', ':1', '0.2:', 'NaN', ['x'],
+    { weight: 0.2, rank: 'bogus' }, { weight: 0.2, extra: 1 }, { weight: '0.2' }];
+  for (const bad of bads) {
+    assert.throws(() => graphExpandSetting(root, GE_META, { graphExpand: bad }, {}), /option graphExpand/, JSON.stringify(bad));
+  }
+  assert.throws(() => graphExpandSetting(root, GE_META, {}, { KNOWLEDGE_GRAPH_EXPAND: 'junk' }), /env KNOWLEDGE_GRAPH_EXPAND/);
+  geConfig(root, { search: { graph_expand: '0.2:3' } });
+  assert.throws(() => graphExpandSetting(root, GE_META, {}, {}), /config search\.graph_expand/);
+  geConfig(root, { calibration: { 'hash/m': { graph_expand: 'junk' } } });
+  assert.throws(() => graphExpandSetting(root, GE_META, {}, {}), /calibration graph_expand/);
+}));
+
+test('the store schema accepts graph_expand in search and calibration and keeps search closed', () => {
+  assert.ok(STORE_CONFIG_SCHEMA.properties.search.properties.graph_expand);
+  assert.ok(STORE_CONFIG_SCHEMA.properties.calibration.additionalProperties.properties.graph_expand);
+  assert.equal(STORE_CONFIG_SCHEMA.properties.search.additionalProperties, false);
+});

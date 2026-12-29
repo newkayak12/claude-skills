@@ -66,6 +66,7 @@ function parseArgs(argv) {
     baseline: null,
     lexicalWeight: null,
     mmr: null,
+    graphExpand: null,
     embedChars: null,
     // Unset here: resolveSettings applies env, calibration and default, and validates.
     trigramShare: null,
@@ -117,6 +118,7 @@ function parseArgs(argv) {
     else if (arg === '--baseline') options.baseline = value();
     else if (arg === '--lexical-weight') options.lexicalWeight = Number(value());
     else if (arg === '--mmr') options.mmr = value();
+    else if (arg === '--graph-expand') options.graphExpand = value();
     else if (arg === '--embed-chars') options.embedChars = Number(value());
     else if (arg === '--trigram-share') options.trigramShare = Number(value());
     else if (arg === '--span-chars') options.spanChars = Number(value());
