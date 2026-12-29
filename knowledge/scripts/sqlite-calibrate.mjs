@@ -9,6 +9,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { setImmediate as yieldToSignals } from 'node:timers/promises';
 import { backendName } from './knowledge-backend.mjs';
 import { calibrationKey, loadEmbedConfig } from './knowledge-config.mjs';
+import { openGraph } from './knowledge-graphqlite.mjs';
 import { ARTIFACT_PATHS, CONFIG_PATH, findKnowledgeRoot, inside, readStoreConfig } from './knowledge-paths.mjs';
 import { buildIndex, searchIndex } from './sqlite-backend.mjs';
 import { openIndex, readMetadata, releaseIndex, resolveDbPath } from './sqlite-db.mjs';
@@ -210,7 +211,19 @@ function stagesFor(provider) {
     { name: 'lexical_weight', values: lexical },
     { name: 'trigram_share', values: [0, 0.15, 0.5, 0.7] },
     { name: 'span', values: spans },
+    { name: 'graph_expand', values: graphExpandCandidates() },
   ];
+}
+
+// The pagerank candidate exists only where GraphQLite loads on this host.
+function graphExpandCandidates() {
+  const values = ['0.1:1', '0.2:1', '0.35:1', '0.2:2'];
+  const probe = openGraph([{ source: 'a', target: 'b' }]);
+  if (probe.ok) {
+    probe.close();
+    values.push('0.2:2:pagerank');
+  }
+  return values;
 }
 
 // --- the selection rule ------------------------------------------------------
@@ -363,6 +376,7 @@ async function calibrate(inputRoot, options = {}) {
     lexical_weight: defaultLexicalWeight(provider),
     trigram_share: DEFAULT_TRIGRAM_SHARE,
     span: SPAN_OFF,
+    graph_expand: 'off',
   };
 
   let temp;
@@ -417,6 +431,7 @@ async function calibrate(inputRoot, options = {}) {
         spanNeighbors: settings.span.neighbors,
         spanWeight: settings.span.weight,
         spanCandidates: 20,
+        graphExpand: settings.graph_expand,
       };
       const ranks = [];
       for (const query of queries) {
@@ -568,4 +583,4 @@ function formatTable(result) {
   ].join('\n');
 }
 
-export { buildTempVault, calibrate, calibrateAndIndex, formatTable, selectCandidate, windowCandidates };
+export { buildTempVault, calibrate, calibrateAndIndex, formatTable, selectCandidate, stagesFor, windowCandidates };
