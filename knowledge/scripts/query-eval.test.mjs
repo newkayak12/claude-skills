@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { appendNeighbors, applyOrder, computeMetrics, decomposeQueries, gateOpen, rrfFuse, splitMetrics } from './query-eval.mjs';
+import { appendNeighbors, applyOrder, collectNeighbors, computeMetrics, decomposeQueries, gateOpen, rrfFuse, splitMetrics } from './query-eval.mjs';
 import { buildIndex, evalQuestions } from './sqlite-knowledge.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./query-eval.mjs', import.meta.url));
@@ -289,6 +289,39 @@ test('--seed-db copies the index into the work dir and leaves the source untouch
   const missing = runEval(['--arm', 'baseline', '--seed-db', join(work, 'nope.sqlite')]);
   assert.notEqual(missing.status, 0);
   assert.match(missing.stderr, /--seed-db/);
+});
+
+test('collectNeighbors maps bare seeds to note: graph ids, bridges concepts, returns bare note ids', () => {
+  const edges = {
+    'note:a': { node: { id: 'note:a' }, edges: [{ source: { id: 'note:a' }, target: { id: 'note:b' } }, { source: { id: 'concept:c' }, target: { id: 'note:a' } }] },
+    'concept:c': { node: { id: 'concept:c' }, edges: [{ source: { id: 'concept:c' }, target: { id: 'note:a' } }, { source: { id: 'concept:c' }, target: { id: 'note:d' } }] },
+  };
+  const graph = (id) => edges[id] ?? { node: null, edges: [] };
+  const isNote = (id) => ['a', 'b', 'd'].includes(id);
+  assert.deepEqual(collectNeighbors(['a'], graph, isNote), ['b', 'd']);
+  assert.deepEqual(collectNeighbors(['zzz'], graph, isNote), []);
+});
+
+test('neighbors arm adds notes reached by a note-to-note edge and by a concept bridge', () => {
+  const root = mkdtempSync(join(tmpdir(), 'query-eval-vault-'));
+  for (const dir of ['notes', '_graph', '_knowledge']) mkdirSync(join(root, dir));
+  const fillers = Array.from({ length: 60 }, (_, index) => `filler${index}`);
+  const bodies = { alpha: 'quartz tundra violin walnut', beta: 'mango papaya lychee', gamma: 'guava kumquat persimmon' };
+  for (const name of fillers) bodies[name] = `quartz tundra ${name} about harbour things`;
+  const names = Object.keys(bodies);
+  for (const name of names) writeFileSync(join(root, 'notes', `${name}.md`), `# ${name}\n\n${bodies[name]}\n`);
+  writeFileSync(join(root, '_knowledge/catalog.jsonl'), names.map((name) => `${JSON.stringify({ id: name, title: name, path: `notes/${name}.md`, domain: 'main' })}\n`).join(''));
+  const nodes = [...names.map((name) => ({ id: `note:${name}`, canonical_name: name, label: 'Note', note_path: `notes/${name}.md` })), { id: 'concept:c', canonical_name: 'C', label: 'Concept' }];
+  writeFileSync(join(root, '_graph/nodes.jsonl'), nodes.map((node) => `${JSON.stringify(node)}\n`).join(''));
+  const edges = [['note:alpha', 'note:beta', 'LINKS'], ['concept:c', 'note:alpha', 'DESCRIBED_BY'], ['concept:c', 'note:gamma', 'DESCRIBED_BY']];
+  writeFileSync(join(root, '_graph/edges.jsonl'), edges.map(([source, target, type], index) => `${JSON.stringify({ id: `e${index}`, source, target, type })}\n`).join(''));
+  writeFileSync(join(root, '_knowledge/questions.jsonl'), `${JSON.stringify({ id: 'q1', question: 'quartz tundra violin walnut', required_note_ids: ['alpha', 'beta', 'gamma'] })}\n`);
+  const found = (run) => run.json.questions[0].ranks.filter((rank) => rank !== null).length;
+  const base = runEval(['--root', root, '--arm', 'baseline']);
+  const neighbors = runEval(['--root', root, '--arm', 'neighbors']);
+  assert.equal(neighbors.status, 0, neighbors.stderr);
+  assert.ok(found(base) < 3, `baseline should miss a linked note, found ${found(base)}`);
+  assert.equal(found(neighbors), 3);
 });
 
 test('compare prints deltas and refuses a different provider', () => {

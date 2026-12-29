@@ -22,7 +22,7 @@ import { buildIndex, getDocument, graphNeighbors, searchIndex } from './sqlite-k
 
 const ARMS = ['baseline', 'rrf', 'rerank', 'rrf-rerank', 'depth', 'hyde', 'decompose', 'rewrite', 'neighbors'];
 const GATES = ['always', 'sides'];
-const NEIGHBOR_SEEDS = 3;
+const NEIGHBOR_SEEDS = 2;
 const NEIGHBOR_LIMIT = 25;
 // Question markers that suggest a multi-note answer (gate sides); the only place the list is defined.
 const SIDE_MARKERS = ['차이', '비교', '관계', '순서', '어떤', 'vs', 'versus', 'difference', 'compare', 'between', 'relation', 'before', 'after'];
@@ -146,6 +146,28 @@ function appendNeighbors(list, neighbors, window) {
   return [...kept, ...fresh.filter((id) => !kept.includes(id)).slice(0, count)];
 }
 
+// Graph node ids are 'note:<id>' (or the bare id); seeds and results here are bare note ids.
+const bare = (id) => String(id).replace(/^note:/, '');
+const graphOf = (graph, seed) => {
+  const found = graph(`note:${bare(seed)}`);
+  return found.node ? found : graph(bare(seed));
+};
+const otherEnds = (result, seed) => result.edges
+  .map((edge) => [edge.source?.id, edge.target?.id].find((id) => id && id !== result.node?.id && bare(id) !== seed))
+  .filter(Boolean);
+// Notes one edge from the top seeds, plus notes behind a concept node (one bridge hop), as bare note ids.
+function collectNeighbors(seeds, graph, isNote) {
+  const out = [];
+  const add = (id) => { if (!out.includes(id) && isNote(id)) out.push(id); };
+  for (const seed of seeds.slice(0, NEIGHBOR_SEEDS).map(bare)) {
+    for (const id of otherEnds(graphOf(graph, seed), seed)) {
+      if (isNote(bare(id))) add(bare(id));
+      else for (const far of otherEnds(graph(id), seed)) add(bare(far));
+    }
+  }
+  return out;
+}
+
 const splitMetrics = (questions) => {
   const part = (items) => ({ n: items.length, ...computeMetrics(items) });
   return {
@@ -239,7 +261,11 @@ async function run(options) {
   let partial = false;
   try {
     const db = join(work, 'index.sqlite');
-    if (options.seedDb) copyFileSync(resolve(options.seedDb), db);
+    if (options.seedDb) {
+      for (const suffix of ['', '-wal', '-shm']) {
+        if (suffix === '' || existsSync(resolve(options.seedDb) + suffix)) copyFileSync(resolve(options.seedDb) + suffix, db + suffix);
+      }
+    }
     await buildIndex(root, { db, backend: 'sqlite', provider: options.provider, model: options.model, embedChars: null, ollamaUrl });
     const search = async (query, limit) => {
       const found = await searchIndex(root, query, { db, backend: 'sqlite', lexicalWeight: 0.3, vectorPath: 'auto', ollamaUrl, limit, ...(options.graphExpand ? { graphExpand: options.graphExpand } : {}) });
@@ -253,17 +279,7 @@ async function run(options) {
       return String(doc.results?.[0]?.text ?? '').slice(0, EVIDENCE_CHARS);
     };
     const isNote = (id) => Boolean(getDocument(root, id, { db, backend: 'sqlite', kind: 'note' }).results?.length);
-    const neighborNotes = (seeds) => {
-      const out = [];
-      for (const seed of seeds.slice(0, NEIGHBOR_SEEDS)) {
-        const graph = graphNeighbors(root, seed, { db, backend: 'sqlite', limit: NEIGHBOR_LIMIT });
-        for (const edge of graph.edges) {
-          const other = [edge.source?.id, edge.target?.id].find((id) => id && id !== seed && id !== graph.node?.id);
-          if (other && !out.includes(other) && isNote(other)) out.push(other);
-        }
-      }
-      return out;
-    };
+    const neighborNotes = (seeds) => collectNeighbors(seeds, (id) => graphNeighbors(root, id, { db, backend: 'sqlite', limit: NEIGHBOR_LIMIT }), isNote);
     const records = readFileSync(join(root, '_knowledge/questions.jsonl'), 'utf8').split(/\r?\n/)
       .filter((line) => line.trim()).map((line) => JSON.parse(line));
     const selected = records.slice(0, options.limit ?? records.length);
@@ -434,7 +450,7 @@ async function main(argv) {
   return result.partial ? 3 : 0;
 }
 
-export { appendNeighbors, applyOrder, computeMetrics, gateOpen, splitMetrics, decomposeQueries, distinctNotes, readSection, rrfFuse };
+export { appendNeighbors, collectNeighbors, applyOrder, computeMetrics, gateOpen, splitMetrics, decomposeQueries, distinctNotes, readSection, rrfFuse };
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main(process.argv.slice(2)).then((code) => process.exit(code), (error) => {
