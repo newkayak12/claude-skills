@@ -3,7 +3,8 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
-import { calibrationEntry, loadEmbedConfig, resolveSettings } from './knowledge-config.mjs';
+import { calibrationEntry, graphExpandSetting, loadEmbedConfig, resolveSettings } from './knowledge-config.mjs';
+import { ensureGraphqlite } from './knowledge-graphqlite.mjs';
 import { ARTIFACT_PATHS, INDEXED_ARTIFACT_KINDS, findKnowledgeRoot, inside } from './knowledge-paths.mjs';
 import { ensureVector } from './knowledge-vector.mjs';
 import { SCHEMA_VERSION, createSchema, openSqlite, resolveDbPath } from './sqlite-db.mjs';
@@ -359,6 +360,19 @@ async function sqliteBuildIndex(inputRoot, options = {}) {
   if (ensured.action === 'failed') {
     const reason = String(ensured.error).replace(/\s+/g, ' ');
     process.stderr.write(`knowledge: sqlite-vector auto-install failed (${reason}); searching on the JavaScript path. Retry: ${ensured.install || `node "${INSTALLER}" install`}\n`);
+  }
+
+  // GraphQLite only for a setting that asks for PageRank: nobody else pays the download.
+  let graphSetting = null;
+  try {
+    graphSetting = graphExpandSetting(root, { embedding_provider: provider, embedding_model: model });
+  } catch { /* a bad setting is reported by search, not by index */ }
+  if (graphSetting?.rank === 'pagerank') {
+    const graphql = await ensureGraphqlite();
+    if (graphql.action === 'failed') {
+      const reason = String(graphql.error).replace(/\s+/g, ' ');
+      process.stderr.write(`knowledge: graphqlite auto-install failed (${reason}); graph expansion stays on SQL. Retry: ${graphql.install || 'node knowledge-graphqlite.mjs install'}\n`);
+    }
   }
 
   mkdirSync(dirname(dbPath), { recursive: true });

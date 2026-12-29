@@ -1,18 +1,22 @@
 import assert from 'node:assert/strict';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { GRAPH_PER_SEED, GRAPH_RRF_WEIGHT, GRAPH_SEEDS, expandGraph } from './sqlite-graph-expand.mjs';
+import { graphqliteLibraryPath } from './knowledge-graphqlite.mjs';
 import { buildIndex, searchIndex } from './sqlite-knowledge.mjs';
 
 // Graph expansion off (option unset) must stay byte-identical to the engine
 // before the feature. The golden was generated on the unmodified engine; regenerate
 // it only by deliberate decision: GRAPH_EXPAND_GOLDEN_WRITE=1 node this-file.
+const GRAPHQLITE = graphqliteLibraryPath();
 process.env.npm_config_registry = 'http://127.0.0.1:9';
-process.env.HOME = mkdtempSync(join(tmpdir(), 'graph-expand-home-'));
+// Every test sets KNOWLEDGE_GRAPHQLITE itself (withGraphqlite); the default is off.
+process.env.KNOWLEDGE_GRAPHQLITE = 'off';
+process.env.HOME =mkdtempSync(join(tmpdir(), 'graph-expand-home-'));
 
 const VAULT = fileURLToPath(new URL('./fixtures/eval-vault', import.meta.url));
 const GOLDEN = fileURLToPath(new URL('./fixtures/graph-expand-off-golden.json', import.meta.url));
@@ -229,5 +233,50 @@ test('graph expansion on an index without edges returns the off ids and added 0'
     assert.deepEqual(ids(on), ids(off));
     assert.equal(on.graph_expand.added, 0);
     assert.equal(on.graph_expand.weight, GRAPH_RRF_WEIGHT);
+  });
+});
+
+async function withGraphqlite(value, run) {
+  const before = process.env.KNOWLEDGE_GRAPHQLITE;
+  process.env.KNOWLEDGE_GRAPHQLITE = value;
+  try {
+    return await run();
+  } finally {
+    process.env.KNOWLEDGE_GRAPHQLITE = before;
+  }
+}
+
+test('graphqlite off or uninstalled: pagerank requested gives the SQL degree ids, engine sql and a fallback', async () => {
+  await withVault(makeVault(baseNotes(), baseEdges(), CONCEPT), async (root, db) => {
+    const degree = await withGraphqlite('off', () => searchIndex(root, QUERY, { db, limit: 30, graphExpand: '0.2:2', ...NOTES }));
+    for (const value of ['off', join(tmpdir(), 'no-such-dir', 'graphqlite.so')]) {
+      const pagerank = await withGraphqlite(value, () => searchIndex(root, QUERY, { db, limit: 30, graphExpand: '0.2:2:pagerank', ...NOTES }));
+      assert.deepEqual(pagerank.results, degree.results, value);
+      assert.equal(pagerank.graph_expand.engine, 'sql');
+      assert.ok(pagerank.graph_expand.fallback);
+      assert.deepEqual(pagerank.graph_expand.promoted_ids, degree.graph_expand.promoted_ids);
+    }
+    const one = await withGraphqlite('off', () => searchIndex(root, QUERY, { db, limit: 30, graphExpand: '0.2:1:pagerank', ...NOTES }));
+    const oneDegree = await withGraphqlite('off', () => searchIndex(root, QUERY, { db, limit: 30, graphExpand: '0.2:1', ...NOTES }));
+    assert.deepEqual(one.results, oneDegree.results);
+  });
+});
+
+const skipGraphqlite = GRAPHQLITE && existsSync(GRAPHQLITE) ? false : 'graphqlite library absent: set KNOWLEDGE_GRAPHQLITE to it';
+
+test('graphqlite engine: 2-hop set equals the SQL 2-hop set, PageRank order is deterministic', { skip: skipGraphqlite }, async () => {
+  await withVault(makeVault(baseNotes(), baseEdges(), CONCEPT), async (root, db) => {
+    const run = (value, graphExpand) => withGraphqlite(value, () => searchIndex(root, QUERY, { db, limit: 30, graphExpand, ...NOTES }));
+    const sql = await run('off', '0.2:2');
+    const engine = await run(GRAPHQLITE, '0.2:2');
+    assert.equal(engine.graph_expand.engine, 'graphqlite');
+    assert.ok(!('fallback' in engine.graph_expand));
+    assert.deepEqual([...engine.graph_expand.promoted_ids].sort(), [...sql.graph_expand.promoted_ids].sort());
+    assert.ok(engine.graph_expand.promoted_ids.includes('gamma'));
+    const first = await run(GRAPHQLITE, '0.2:2:pagerank');
+    const second = await run(GRAPHQLITE, '0.2:2:pagerank');
+    assert.equal(first.graph_expand.engine, 'graphqlite');
+    assert.deepEqual(first.results, second.results);
+    assert.deepEqual([...first.graph_expand.promoted_ids].sort(), [...sql.graph_expand.promoted_ids].sort());
   });
 });

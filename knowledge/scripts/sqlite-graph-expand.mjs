@@ -2,6 +2,7 @@
 // candidate list. Opt-in (see graphExpandSetting); nothing here runs when off.
 
 import { GRAPH_RRF_WEIGHT } from './knowledge-config.mjs';
+import { openGraph } from './knowledge-graphqlite.mjs';
 import { RRF_K } from './sqlite-lexical.mjs';
 
 const GRAPH_SEEDS = 5;
@@ -52,22 +53,40 @@ function degree(db, nodeIds) {
 // Up to GRAPH_PER_SEED notes within `hops` of one seed note, nearest first, then
 // higher degree, then id. Hops 1 reads note neighbours only; hops 2 also walks
 // through the nodes found at hop 1 (an entity or concept included).
-function seedNeighbours(db, maps, seed, hops) {
+// With `engine` (GraphQLite) the levels come from its Cypher and the order from its
+// PageRank instead of the degree.
+function seedNeighbours(db, maps, seed, hops, engine) {
   const own = new Set(maps.noteNodes.get(seed) ?? []);
   const level = [];
-  let frontier = [...own];
-  const seen = new Set(own);
-  for (let hop = 1; hop <= hops; hop += 1) {
-    const next = [];
-    for (const node of frontier) {
-      for (const other of neighbours(db, node)) {
-        if (seen.has(other)) continue;
-        seen.add(other);
-        next.push(other);
+  if (engine) {
+    const seen = new Set(own);
+    const per = [...own].map((node) => engine.graph.levels(node, hops));
+    for (let hop = 0; hop < hops; hop += 1) {
+      const next = [];
+      for (const levels of per) {
+        for (const other of levels[hop] ?? []) {
+          if (seen.has(other)) continue;
+          seen.add(other);
+          next.push(other);
+        }
       }
+      level.push(next);
     }
-    level.push(next);
-    frontier = next;
+  } else {
+    let frontier = [...own];
+    const seen = new Set(own);
+    for (let hop = 1; hop <= hops; hop += 1) {
+      const next = [];
+      for (const node of frontier) {
+        for (const other of neighbours(db, node)) {
+          if (seen.has(other)) continue;
+          seen.add(other);
+          next.push(other);
+        }
+      }
+      level.push(next);
+      frontier = next;
+    }
   }
   const found = new Map();
   level.forEach((nodes, index) => {
@@ -80,7 +99,12 @@ function seedNeighbours(db, maps, seed, hops) {
     }
   });
   return [...found.values()]
-    .map((entry) => ({ ...entry, degree: degree(db, [...maps.noteNodes.get(entry.note.id)]) }))
+    .map((entry) => ({
+      ...entry,
+      degree: engine?.ranks
+        ? Math.max(...maps.noteNodes.get(entry.note.id).map((node) => engine.ranks.get(node) ?? 0))
+        : degree(db, [...maps.noteNodes.get(entry.note.id)]),
+    }))
     .sort((left, right) => (left.hop - right.hop) || (right.degree - left.degree)
       || (left.note.id < right.note.id ? -1 : left.note.id > right.note.id ? 1 : 0))
     .slice(0, GRAPH_PER_SEED);
@@ -90,12 +114,30 @@ function seedNeighbours(db, maps, seed, hops) {
 // returns the new row items for notes that had none. `ranked` is sorted, so the
 // seeds are its first GRAPH_SEEDS distinct notes with a positive score. Rows
 // outside the filter are not in `rowsById` and are never added.
-function expandGraph(db, ranked, rowsById, setting) {
+function expandGraph(db, ranked, rowsById, setting, env = process.env) {
   const diagnostics = {
     weight: setting.weight, hops: setting.hops, rank: setting.rank, engine: 'sql',
     seeds: [], added: 0, promoted_ids: [],
   };
-  if (setting.hops === 2 || setting.rank === 'pagerank') diagnostics.fallback = 'graphqlite not available';
+  let engine = null;
+  if (setting.hops === 2 || setting.rank === 'pagerank') {
+    const edges = db.prepare('SELECT source_node_id AS source, target_node_id AS target FROM graph_edges').all();
+    const graph = openGraph(edges, env);
+    if (graph.ok) {
+      engine = { graph, ranks: setting.rank === 'pagerank' ? graph.pageRank() : null };
+      diagnostics.engine = 'graphqlite';
+    } else {
+      diagnostics.fallback = graph.reason;
+    }
+  }
+  try {
+    return expandWith(db, ranked, rowsById, setting, diagnostics, engine);
+  } finally {
+    engine?.graph.close();
+  }
+}
+
+function expandWith(db, ranked, rowsById, setting, diagnostics, engine) {
   const maps = noteMaps(db);
   const seeds = [];
   for (const item of ranked) {
@@ -110,7 +152,7 @@ function expandGraph(db, ranked, rowsById, setting) {
   const touched = new Map();
   let position = 0;
   for (const seed of seeds) {
-    for (const entry of seedNeighbours(db, maps, seed, setting.hops)) {
+    for (const entry of seedNeighbours(db, maps, seed, setting.hops, engine)) {
       const gain = setting.weight / (RRF_K + position + 1);
       position += 1;
       if (seedSet.has(entry.note.id)) continue;
