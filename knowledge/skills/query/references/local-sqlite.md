@@ -187,6 +187,44 @@ node --no-warnings knowledge/scripts/sqlite-knowledge.mjs search "출고 취소 
 
 **Before attaching one, measure its ceiling.** A reranker can only reorder what retrieval already returned, so its maximum possible gain is `recall@50 − recall@10` — except for relation participants, which a reranker can pull in from any depth by lifting their relation note into the top eight. Run `eval --k 10` and `eval --k 50` on the same index: if the required notes missing at k=10 are also missing at k=50, a reranker cannot recover them and the gap is a retrieval or catalog problem, not a ranking one.
 
+## Graph expansion (optional, experimental, off by default)
+
+Search can add the graph neighbours of its top notes to the ranking: the top 5 notes seed it, each
+contributes up to 8 neighbours over `_graph/edges.jsonl` edges in both directions, and a neighbour
+gets `weight × rrf(rank)` added. It is off unless asked for; nothing in the default path changes.
+Value, first one set wins: CLI `--graph-expand`, env `KNOWLEDGE_GRAPH_EXPAND`, `_knowledge/config.json`
+`search.graph_expand`, a calibrate entry, then off. Forms: `off`, `on`, a weight in (0, 1],
+`<weight>:<hops>` (hops 1 or 2) or `<weight>:<hops>:pagerank`. A search with it on reports a
+top-level `graph_expand` object and a `graph_expanded` field on the results it touched.
+
+- **Optional GraphQLite.** Hop 2 and `pagerank` ordering can use the GraphQLite SQLite extension.
+  `KNOWLEDGE_GRAPHQLITE` is a library path or `off`; unset means the user cache
+  (`node knowledge/scripts/knowledge-graphqlite.mjs install` downloads a pinned, checksummed build).
+  Without it, or if it fails to load, the SQL path runs (recursive CTE, degree order) and the output
+  says `engine: sql` with a `fallback` reason.
+- **Optional Redka cache.** `KNOWLEDGE_CACHE=redka` keeps the query-embedding and search-result
+  cache in a local Redka server instead of the sqlite cache; `KNOWLEDGE_REDKA` is the binary path or
+  `off`. Unset and `off` behave as before.
+- **Measured (own-baseline deltas, `query-eval`).** Real vault copy, 212 questions, embeddinggemma,
+  hub-heavy graph (4392 nodes, 14388 edges): baseline found@5 .953, recall@8 .861, MRR@8 .815. Every
+  arm lost or tied: `0.1:1` MRR -.019; `0.2:1` found@5 -.033, MRR -.224; `0.35:1` found@5 -.292,
+  MRR -.449; `0.2:2` found@5 -.033, MRR -.245. The `neighbors` arm of `query-eval` (appends graph
+  neighbours after the window; `--neighbors-gate always|sides`) scored found@5 -.033 (`always`) and
+  -.005 (`sides`). Multi-note questions on the real vault were the only place a small gain showed
+  (`0.1:1` recall@8 .712 → .735, `neighbors-sides` .712 → .720); single-note questions lost.
+  The fixture graph has no note-to-note edge, so there every arm equals baseline and says nothing.
+  `calibrate` chose `off` on all four settings.
+- **PageRank cost.** `pagerank` rebuilds the in-memory graph on every search and is CPU bound: on the
+  4392-node vault the 212-question run was stopped after 62 minutes and a 5-question probe after 15
+  minutes without finishing, so that arm has no measured quality number.
+- **Redka cache effect.** Rank order was identical with the cache off, sqlite and redka. In a
+  persistent-index probe a second process made 0 embed calls under sqlite and under redka versus 100
+  with the cache off. The real-vault Redka run used `--limit 50` questions.
+
+Nothing is adopted. Try it only for multi-note or relation questions, with `eval` or `query-eval`
+before and after on your own vault; a vault whose notes link to README, MOC or parent hubs loses,
+because those hubs fill the top slots.
+
 ## CLI
 
 The MCP server uses the same implementation as the CLI:

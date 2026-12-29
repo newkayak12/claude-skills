@@ -112,6 +112,13 @@ For exploratory work, Markdown tables are acceptable. For implementation work, p
 - Do not use a shared god-class file, mapper, controller, or other high-degree anchor as sufficient relation evidence. Cite the source region that establishes the relationship itself.
 - Relation edges used for competency reachability require stable edge IDs, specific relationship types, and source references. An evidence excerpt may explain an edge but does not replace provenance.
 
+## Edges and Search Expansion
+
+The edges also feed the optional, experimental, off-by-default `--graph-expand` / `graph_expand` search
+option (see `query/references/local-sqlite.md`). Measured on a real vault it lost or tied: hub nodes
+(README/MOC links, parent edges) fill the top slots. Edges to a generic hub hurt it; specific, typed,
+note-to-note edges are what it can use, and it helps at most multi-note questions.
+
 ## Question Reachability
 
 Follow the graph record in `base-builder`'s

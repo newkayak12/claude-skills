@@ -1,13 +1,18 @@
 // Store access: plain reads over a built index (one document, graph neighbours,
 // listings, status), and dispatch of the public calls to a store's backend.
-import { existsSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { backendFor, registerBackend, sizeAdvice } from './knowledge-backend.mjs';
-import { findKnowledgeRoot, hasArtifacts, readStoreConfig } from './knowledge-paths.mjs';
-import { openIndex, openSqlite, readMetadata, resolveDbPath } from './sqlite-db.mjs';
+import { redkaCache } from './knowledge-cache.mjs';
+import { CONFIG_PATH, findKnowledgeRoot, hasArtifacts, readStoreConfig } from './knowledge-paths.mjs';
+import { heldIndex, openIndex, openSqlite, readMetadata, resolveDbPath } from './sqlite-db.mjs';
 import { dedupFolded, dedupStale } from './sqlite-dedup.mjs';
 import { activeFilters, hasFilterColumns, requireFilterColumns } from './sqlite-filter.mjs';
 import { collectKnowledge, sqliteBuildIndex } from './sqlite-index.mjs';
 import { FILTERABLE_METADATA, documentFilter } from './sqlite-lexical.mjs';
+import { embeddingKey } from './sqlite-embed.mjs';
 import { sqliteSearch } from './sqlite-search.mjs';
 import { probeVector, vectorSummary } from './sqlite-vector.mjs';
 
@@ -193,9 +198,74 @@ function readStoreConfigSafe(root) {
   }
 }
 
+// The engine's own files, so a changed engine never reads an older engine's results.
+let engineStamp = null;
+function engineFingerprint() {
+  if (engineStamp) return engineStamp;
+  const dir = dirname(fileURLToPath(import.meta.url));
+  const hash = createHash('sha256');
+  for (const name of readdirSync(dir).filter((file) => file.endsWith('.mjs') && !file.includes('.test.')).sort()) {
+    const file = statSync(join(dir, name));
+    hash.update(`${name}:${file.size}:${file.mtimeMs}\n`);
+  }
+  engineStamp = hash.digest('hex');
+  return engineStamp;
+}
+
+// The key of one search, or null when its result must not be cached. It holds
+// everything the result depends on: the index file's stamp (a rebuild changes it),
+// the embedding settings, the query and options, the store config, KNOWLEDGE_*
+// settings and the engine.
+function resultKey(inputRoot, query, options, env) {
+  if (options.rerankerUrl || options.rerankerModel) return null;
+  const plain = {};
+  for (const [name, value] of Object.entries(options).sort(([a], [b]) => (a < b ? -1 : 1))) {
+    if (name === 'embeddingCache' || value === undefined) continue;
+    if (typeof value === 'function' || (value && typeof value === 'object' && !Array.isArray(value)
+      && Object.getPrototypeOf(value) !== Object.prototype)) return null;
+    plain[name] = value;
+  }
+  const { root, database, entry } = heldIndex(inputRoot, options.db);
+  const stamp = [database, `${database}-wal`].map((path) => {
+    const file = statSync(path, { throwIfNoEntry: false });
+    return file && `${file.ino}:${file.size}:${file.mtimeMs}`;
+  });
+  const configPath = join(root, CONFIG_PATH);
+  const settings = Object.entries(env).filter(([name]) => name.startsWith('KNOWLEDGE_')
+    && name !== 'KNOWLEDGE_CACHE' && name !== 'KNOWLEDGE_REDKA').sort(([a], [b]) => (a < b ? -1 : 1));
+  return `result:${createHash('sha256').update(JSON.stringify([
+    database, stamp, embeddingKey(entry.metadata), query, plain,
+    existsSync(configPath) ? readFileSync(configPath, 'utf8') : null,
+    settings, engineFingerprint(),
+  ])).digest('hex')}`;
+}
+
+// With KNOWLEDGE_CACHE=redka and a live Redka, a repeated search is answered from
+// the stored result. Anything else is a plain search.
+async function cachedSearch(inputRoot, query, options = {}) {
+  if (process.env.KNOWLEDGE_CACHE !== 'redka') return sqliteSearch(inputRoot, query, options);
+  let key = null;
+  let cache = null;
+  try {
+    cache = await redkaCache(resolveDbPath(findKnowledgeRoot(inputRoot), options.db));
+    if (cache) key = resultKey(inputRoot, query, options, process.env);
+  } catch {
+    key = null;
+  }
+  if (!key) return sqliteSearch(inputRoot, query, options);
+  try {
+    const stored = await cache.get(key);
+    if (stored) return JSON.parse(stored.toString('utf8'));
+  } catch {}
+  const result = await sqliteSearch(inputRoot, query, options);
+  // A search whose query could not be embedded is a degraded answer, not a stable one.
+  if (result?.query_embedding?.applied !== false) await cache.set(key, Buffer.from(JSON.stringify(result)));
+  return result;
+}
+
 registerBackend('sqlite', {
   index: sqliteBuildIndex,
-  search: sqliteSearch,
+  search: cachedSearch,
   get: sqliteGet,
   neighbors: sqliteNeighbors,
   status: sqliteStatus,

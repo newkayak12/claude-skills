@@ -3,7 +3,8 @@
 // KNOWLEDGE_CACHE=off computes every time and touches no file.
 import { createHash } from 'node:crypto';
 import { statSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
+import { redkaFor } from './knowledge-redka.mjs';
 
 let DatabaseSync = null;
 try {
@@ -44,13 +45,33 @@ function openCache(path) {
   return db;
 }
 
+const TTL_SECONDS = 7 * 24 * 3600;
+
+/**
+ * KNOWLEDGE_CACHE=redka only: {get(key), set(key, bytes)} on a Redka server beside
+ * the index, else null (any other setting, or Redka absent or failed: the caller
+ * keeps today's path). A fault in get or set is swallowed: a cache never fails a call.
+ * The evidence probes live in a folder of their own and keep the sqlite file.
+ */
+export async function redkaCache(database, env = process.env) {
+  const dir = dirname(database);
+  if (env.KNOWLEDGE_CACHE !== 'redka' || basename(dir) === 'evidence-probes') return null;
+  const server = await redkaFor(dir, env);
+  if (!server) return null;
+  return {
+    get: (key) => server.client.send('GET', key),
+    async set(key, bytes) {
+      try { await server.client.send('SET', key, bytes, 'EX', TTL_SECONDS); } catch {}
+    },
+  };
+}
+
 /**
  * The stored vector for this question under the index's embedding settings, else
  * `compute()`, stored. A cache fault never fails the call; a compute error does.
  */
 export async function cachedQueryEmbedding(database, metadata, text, compute) {
-  if (process.env.KNOWLEDGE_CACHE === 'off' || !DatabaseSync) return compute();
-  const path = join(dirname(database), FILE);
+  if (process.env.KNOWLEDGE_CACHE === 'off') return compute();
   // A JSON array keeps the parts apart. The question itself is not stored.
   const key = createHash('sha256').update(JSON.stringify([
     metadata.embedding_provider,
@@ -59,6 +80,19 @@ export async function cachedQueryEmbedding(database, metadata, text, compute) {
     metadata.embedding_dimensions,
     text,
   ])).digest('hex');
+  const redka = await redkaCache(database);
+  if (redka) {
+    const size = Number(metadata.embedding_dimensions) * 4;
+    try {
+      const stored = await redka.get(`emb:${key}`);
+      if (stored?.byteLength === size) return new Float32Array(Uint8Array.from(stored).buffer);
+    } catch {}
+    const vector = await compute();
+    await redka.set(`emb:${key}`, Buffer.from(vector.buffer, vector.byteOffset, vector.byteLength));
+    return vector;
+  }
+  if (!DatabaseSync) return compute();
+  const path = join(dirname(database), FILE);
   try {
     const row = openCache(path).prepare('SELECT vector FROM embeddings WHERE key = ?').get(key);
     if (row?.vector.byteLength === Number(metadata.embedding_dimensions) * 4) {

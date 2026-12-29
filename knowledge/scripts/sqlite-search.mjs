@@ -1,10 +1,13 @@
 // Hybrid search: semantic and lexical fusion, grouping, reranking, and promotion
 // through declared relation notes, forward and reverse.
 import { cachedQueryEmbedding } from './knowledge-cache.mjs';
-import { loadEmbedConfig, loadOntologyConfig, recencyEnabled, searchSettings } from './knowledge-config.mjs';
+import {
+  graphExpandSetting, loadEmbedConfig, loadOntologyConfig, recencyEnabled, searchSettings,
+} from './knowledge-config.mjs';
 import { beginRead, heldIndex } from './sqlite-db.mjs';
 import { readDedupGroups } from './sqlite-dedup.mjs';
 import { embeddingKey, embeddingQuality, queryEmbedding } from './sqlite-embed.mjs';
+import { expandGraph } from './sqlite-graph-expand.mjs';
 import { judgeEvidence } from './sqlite-evidence.mjs';
 import { activeFilters, requireFilterColumns } from './sqlite-filter.mjs';
 import { RELATION_PARTICIPANT_FLOOR, asStrings } from './sqlite-index.mjs';
@@ -649,6 +652,17 @@ async function sqliteSearch(inputRoot, query, options = {}) {
       };
     }).sort(byScore);
 
+    // Opt-in: the notes beside the best-ranked ones join the list (D3). Off adds nothing.
+    const graphSetting = graphExpandSetting(root, index.metadata, options);
+    let graphOutput = null;
+    if (graphSetting) {
+      const expanded = expandGraph(db, ranked, rowsById, graphSetting);
+      if (originalPromotions) for (const item of expanded.created) item.base = 0;
+      ranked.push(...expanded.created);
+      ranked.sort(byScore);
+      graphOutput = expanded.diagnostics;
+    }
+
     let bestSpan = spanConfig?.weight > 0 ? boostBySpan(db, ranked, rowsById, spanConfig, terms) : null;
     // After the span boost, which the owners' ceiling has to include.
     if (owners.size) holdOwners(ranked, owners);
@@ -825,11 +839,14 @@ async function sqliteSearch(inputRoot, query, options = {}) {
       rerank_error: rerankState.error,
       ...(mmrOutput ? { mmr: mmrOutput } : {}),
       ...(recencyOrder ? { recency: { applied: true, moved_ids: [...movedIds] } } : {}),
+      ...(graphOutput ? { graph_expand: graphOutput } : {}),
       evidence: judgeEvidence({
         db, query, options, filter, metadata: index.metadata,
         topCos: scored[0]?.score ?? null, total: rowsById.size, returned: results.length,
       }),
-      results: results.map(({ rowid, semantic, lexicalRank, promotion, score, rerank_score: rerankScore, span }, position) => {
+      results: results.map(({
+        rowid, semantic, lexicalRank, promotion, score, rerank_score: rerankScore, span, graphExpanded,
+      }, position) => {
         const row = rows[position];
         // Past the rescored depth the ranking score is int8; report the float one.
         const semanticScore = semantic === null ? null : cosine(queryVector, bufferVector(row.embedding));
@@ -850,6 +867,7 @@ async function sqliteSearch(inputRoot, query, options = {}) {
           relation_promoted: promotion ? promotion.matched : 0,
           relation_promotion: promotion ? promotion.direction : null,
           text: snippet(row.text, query),
+          ...(graphExpanded ? { graph_expanded: graphExpanded } : {}),
           ...aliasFields(rowid),
         };
       }),
