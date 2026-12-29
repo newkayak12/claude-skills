@@ -3,8 +3,9 @@
 // against the engine alone on a vault's questions.
 //
 //   node knowledge/scripts/query-eval.mjs --root <vault> --provider hash|ollama [--model <m>]
-//     --arm baseline|rrf|rerank|rrf-rerank|depth|hyde|decompose|rewrite [--limit N] [--salt <s>] [--max-total-usd <usd>]
-//     --cache <dir> --out <file.json> [--procedures <file>]
+//     --arm baseline|rrf|rerank|rrf-rerank|depth|hyde|decompose|rewrite|neighbors [--limit N] [--salt <s>] [--max-total-usd <usd>]
+//     --cache <dir> --out <file.json> [--procedures <file>] [--seed-db <index.sqlite>]
+//     [--graph-expand <v>] [--neighbors-gate always|sides]
 //   node knowledge/scripts/query-eval.mjs compare <a.json> <b.json>
 //
 // The model makes two decisions only: the paraphrases (rrf) and the order of the
@@ -13,13 +14,18 @@
 // Exit codes: 0 done, 1 error, 3 stopped at --max-total-usd (partial result written).
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildIndex, getDocument, searchIndex } from './sqlite-knowledge.mjs';
+import { buildIndex, getDocument, graphNeighbors, searchIndex } from './sqlite-knowledge.mjs';
 
-const ARMS = ['baseline', 'rrf', 'rerank', 'rrf-rerank', 'depth', 'hyde', 'decompose', 'rewrite'];
+const ARMS = ['baseline', 'rrf', 'rerank', 'rrf-rerank', 'depth', 'hyde', 'decompose', 'rewrite', 'neighbors'];
+const GATES = ['always', 'sides'];
+const NEIGHBOR_SEEDS = 3;
+const NEIGHBOR_LIMIT = 25;
+// Question markers that suggest a multi-note answer (gate sides); the only place the list is defined.
+const SIDE_MARKERS = ['차이', '비교', '관계', '순서', '어떤', 'vs', 'versus', 'difference', 'compare', 'between', 'relation', 'before', 'after'];
 const SECTIONS = {
   rrf: '## Multi-query RRF',
   rerank: '## Evidence rerank',
@@ -39,6 +45,9 @@ const FLAGS = {
   '--cache': 'cache',
   '--out': 'out',
   '--procedures': 'procedures',
+  '--seed-db': 'seedDb',
+  '--graph-expand': 'graphExpand',
+  '--neighbors-gate': 'neighborsGate',
 };
 const RRF_K = 60; // score = 1 / (60 + rank)
 const RRF_SEARCH_LIMIT = 20;
@@ -125,6 +134,26 @@ function computeMetrics(questions) {
   };
 }
 
+const SIDE_PATTERN = new RegExp(SIDE_MARKERS.map((marker) => (/^[a-z]+$/.test(marker) ? `\\b${marker}\\b` : marker)).join('|'), 'i');
+const gateOpen = (gate, question) => gate === 'always' || SIDE_PATTERN.test(question);
+
+// Neighbour notes take the last slots of the window, at most half of it; ones already in the kept head are skipped.
+function appendNeighbors(list, neighbors, window) {
+  const head = list.slice(0, window);
+  const fresh = [...new Set(neighbors)].filter((id) => !head.includes(id));
+  const count = Math.min(fresh.length, Math.floor(window / 2));
+  const kept = head.slice(0, window - count);
+  return [...kept, ...fresh.filter((id) => !kept.includes(id)).slice(0, count)];
+}
+
+const splitMetrics = (questions) => {
+  const part = (items) => ({ n: items.length, ...computeMetrics(items) });
+  return {
+    single: part(questions.filter((question) => question.required_count <= 1)),
+    multi: part(questions.filter((question) => question.required_count > 1)),
+  };
+};
+
 const firstRankOf = (ranks) => {
   const hit = ranks.filter((rank) => rank !== null);
   return hit.length ? Math.min(...hit) : null;
@@ -197,11 +226,11 @@ async function run(options) {
   const root = resolve(options.root);
   const ollamaUrl = process.env.OLLAMA_HOST || undefined;
   const work = mkdtempSync(join(tmpdir(), 'query-eval-'));
-  const model = ['baseline', 'depth'].includes(options.arm) ? null : createModel({ cache: resolve(options.cache), salt: options.salt, maxTotalUsd: options.maxTotalUsd });
+  const model = ['baseline', 'depth', 'neighbors'].includes(options.arm) ? null : createModel({ cache: resolve(options.cache), salt: options.salt, maxTotalUsd: options.maxTotalUsd });
   const sections = {};
   if (['hyde', 'decompose', 'rewrite'].includes(options.arm)) {
     sections[options.arm] = readSection(options.procedures, options.arm);
-  } else if (options.arm !== 'baseline' && options.arm !== 'depth') {
+  } else if (options.arm !== 'baseline' && options.arm !== 'depth' && options.arm !== 'neighbors') {
     if (options.arm !== 'rerank') sections.rrf = readSection(options.procedures, 'rrf');
     if (options.arm !== 'rrf') sections.rerank = readSection(options.procedures, 'rerank');
   }
@@ -210,9 +239,10 @@ async function run(options) {
   let partial = false;
   try {
     const db = join(work, 'index.sqlite');
+    if (options.seedDb) copyFileSync(resolve(options.seedDb), db);
     await buildIndex(root, { db, backend: 'sqlite', provider: options.provider, model: options.model, embedChars: null, ollamaUrl });
     const search = async (query, limit) => {
-      const found = await searchIndex(root, query, { db, backend: 'sqlite', lexicalWeight: 0.3, vectorPath: 'auto', ollamaUrl, limit });
+      const found = await searchIndex(root, query, { db, backend: 'sqlite', lexicalWeight: 0.3, vectorPath: 'auto', ollamaUrl, limit, ...(options.graphExpand ? { graphExpand: options.graphExpand } : {}) });
       if (found.query_embedding?.applied === false) {
         throw new Error(`query embedding failed: ${found.query_embedding.error}`);
       }
@@ -221,6 +251,18 @@ async function run(options) {
     const evidence = (id) => {
       const doc = getDocument(root, id, { db, backend: 'sqlite', kind: 'note' });
       return String(doc.results?.[0]?.text ?? '').slice(0, EVIDENCE_CHARS);
+    };
+    const isNote = (id) => Boolean(getDocument(root, id, { db, backend: 'sqlite', kind: 'note' }).results?.length);
+    const neighborNotes = (seeds) => {
+      const out = [];
+      for (const seed of seeds.slice(0, NEIGHBOR_SEEDS)) {
+        const graph = graphNeighbors(root, seed, { db, backend: 'sqlite', limit: NEIGHBOR_LIMIT });
+        for (const edge of graph.edges) {
+          const other = [edge.source?.id, edge.target?.id].find((id) => id && id !== seed && id !== graph.node?.id);
+          if (other && !out.includes(other) && isNote(other)) out.push(other);
+        }
+      }
+      return out;
     };
     const records = readFileSync(join(root, '_knowledge/questions.jsonl'), 'utf8').split(/\r?\n/)
       .filter((line) => line.trim()).map((line) => JSON.parse(line));
@@ -235,6 +277,13 @@ async function run(options) {
         if (options.arm === 'baseline') {
           ranks5 = rankedRequired(distinctNotes(await search(question, 5)), required, 5);
           list = distinctNotes(await search(question, 8));
+        } else if (options.arm === 'neighbors') {
+          const top5 = distinctNotes(await search(question, 5));
+          list = distinctNotes(await search(question, 8));
+          const open = gateOpen(options.neighborsGate, question);
+          const extra = open ? neighborNotes(list) : [];
+          ranks5 = rankedRequired(open ? appendNeighbors(top5, extra, 5) : top5, required, 5);
+          if (open) list = appendNeighbors(list, extra, 8);
         } else if (options.arm === 'depth') {
           list = distinctNotes(await search(question, RRF_SEARCH_LIMIT)).slice(0, RRF_TOP);
         } else if (options.arm === 'hyde') {
@@ -267,6 +316,7 @@ async function run(options) {
         const ranks = rankedRequired(list, required, 8);
         questions.push({
           id: record.id,
+          required_count: required.length,
           first_rank: firstRankOf(ranks),
           ranks,
           ranks5: ranks5 ?? rankedRequired(list, required, 5),
@@ -292,8 +342,11 @@ async function run(options) {
     vault: root,
     n: questions.length,
     partial,
+    graph_expand: options.graphExpand ?? null,
+    neighbors_gate: options.arm === 'neighbors' ? options.neighborsGate : null,
     metrics,
-    questions: questions.map(({ id, first_rank, ranks, ranks5 }) => ({ id, first_rank, ranks, ranks5 })),
+    metrics_by_size: splitMetrics(questions),
+    questions: questions.map(({ id, required_count, first_rank, ranks, ranks5 }) => ({ id, required_count, first_rank, ranks, ranks5 })),
     model_calls: model?.calls ?? 0,
     cache_hits: model?.hits ?? 0,
     cost_usd: Number((model?.cost ?? 0).toFixed(6)),
@@ -308,7 +361,7 @@ const label = (result) => (result.provider === 'ollama' ? result.model || 'ollam
 
 function tableRows(result) {
   const m = result.metrics;
-  return `| ${label(result)} | ${result.arm} | ${f3(m.found_at_5)} | ${f3(m.found_at_8)} | ${f3(m.mrr_at_8)} | - | - | - | ${result.model_calls} | ${result.latency_ms} |`;
+  return `| ${label(result)} | ${result.arm} | ${f3(m.found_at_5)} | ${f3(m.found_at_8)} | ${f3(m.mrr_at_8)} | ${f3(m.all_at_8)} | ${f3(m.recall_at_8)} | - | - | - | ${result.model_calls} | ${result.latency_ms} |`;
 }
 
 function compare(aFile, bFile) {
@@ -332,7 +385,7 @@ function compare(aFile, bFile) {
     else ties += 1;
   }
   const lines = ['| metric | a | b | delta |', '|---|---|---|---|'];
-  for (const key of ['found_at_5', 'found_at_8', 'mrr_at_8', 'recall_at_5', 'recall_at_8']) {
+  for (const key of ['found_at_5', 'found_at_8', 'all_at_8', 'mrr_at_8', 'recall_at_5', 'recall_at_8']) {
     lines.push(`| ${key} | ${f3(a.metrics[key])} | ${f3(b.metrics[key])} | ${f3(b.metrics[key] - a.metrics[key])} |`);
   }
   lines.push('', `${a.arm} -> ${b.arm}: wins ${wins}, losses ${losses}, ties ${ties}`);
@@ -353,6 +406,10 @@ function parseArgs(argv) {
   }
   if (!['hash', 'ollama'].includes(options.provider)) throw new Error('--provider must be one of hash, ollama');
   if (!ARMS.includes(options.arm)) throw new Error(`--arm must be one of ${ARMS.join(', ')}`);
+  if (options.neighborsGate !== undefined && options.arm !== 'neighbors') throw new Error('--neighbors-gate needs --arm neighbors');
+  options.neighborsGate ??= 'always';
+  if (!GATES.includes(options.neighborsGate)) throw new Error(`--neighbors-gate must be one of ${GATES.join(', ')}`);
+  if (options.seedDb !== undefined && !existsSync(options.seedDb)) throw new Error(`--seed-db not found: ${options.seedDb}`);
   if (options.limit !== null) options.limit = Number(options.limit);
   if (options.limit !== null && !(Number.isInteger(options.limit) && options.limit > 0)) throw new Error('--limit must be a positive integer');
   if (options.maxTotalUsd !== null) options.maxTotalUsd = Number(options.maxTotalUsd);
@@ -370,14 +427,14 @@ async function main(argv) {
   const result = await run(options);
   mkdirSync(dirname(resolve(options.out)), { recursive: true });
   writeFileSync(options.out, `${JSON.stringify(result, null, 2)}\n`);
-  console.log('| provider | arm | found@5 | found@8 | MRR@8 | d_found@5 | d_found@8 | d_MRR@8 | model calls | latency_ms |');
-  console.log('|---|---|---|---|---|---|---|---|---|---|');
+  console.log('| provider | arm | found@5 | found@8 | MRR@8 | all@8 | recall@8 | d_found@5 | d_found@8 | d_MRR@8 | model calls | latency_ms |');
+  console.log('|---|---|---|---|---|---|---|---|---|---|---|---|');
   console.log(tableRows(result));
   if (result.partial) console.log(`partial: stopped at --max-total-usd after ${result.n} questions`);
   return result.partial ? 3 : 0;
 }
 
-export { applyOrder, computeMetrics, decomposeQueries, distinctNotes, readSection, rrfFuse };
+export { appendNeighbors, applyOrder, computeMetrics, gateOpen, splitMetrics, decomposeQueries, distinctNotes, readSection, rrfFuse };
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main(process.argv.slice(2)).then((code) => process.exit(code), (error) => {
