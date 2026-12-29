@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { GRAPH_PER_SEED, GRAPH_RRF_WEIGHT, GRAPH_SEEDS, expandGraph } from './sqlite-graph-expand.mjs';
 import { buildIndex, searchIndex } from './sqlite-knowledge.mjs';
 
 // Graph expansion off (option unset) must stay byte-identical to the engine
@@ -65,4 +67,167 @@ test('graph expansion unset: searchIndex output equals the pre-feature golden', 
     assert.equal(JSON.stringify(entry.output), JSON.stringify(golden[index].output), entry.id);
     assert.ok(!('graph_expand' in entry.output), entry.id);
   }
+});
+
+test('graph expansion explicit off (option, env, config) equals the golden and adds no key', async () => {
+  const golden = JSON.parse(readFileSync(GOLDEN, 'utf8'));
+  const dir = mkdtempSync(join(tmpdir(), 'graph-expand-explicit-off-'));
+  const db = join(dir, 'knowledge.sqlite');
+  const configured = join(dir, 'root');
+  try {
+    await buildIndex(VAULT, { db, provider: 'hash', embedChars: 1800 });
+    cpSync(VAULT, configured, { recursive: true });
+    mkdirSync(join(configured, '_knowledge'), { recursive: true });
+    writeFileSync(join(configured, '_knowledge/config.json'), JSON.stringify({ search: { graph_expand: 'off' } }));
+    for (const { id, query, options } of CASES.slice(0, 4)) {
+      const expected = JSON.stringify(golden.find((entry) => entry.id === id).output);
+      const viaOption = await searchIndex(VAULT, query, { db, ...options, graphExpand: 'off' });
+      assert.equal(JSON.stringify(normalise(viaOption, VAULT, db)), expected, `${id} option`);
+      process.env.KNOWLEDGE_GRAPH_EXPAND = 'off';
+      try {
+        const viaEnv = await searchIndex(VAULT, query, { db, ...options });
+        assert.equal(JSON.stringify(normalise(viaEnv, VAULT, db)), expected, `${id} env`);
+      } finally {
+        delete process.env.KNOWLEDGE_GRAPH_EXPAND;
+      }
+      const viaConfig = await searchIndex(configured, query, { db, ...options });
+      assert.equal(JSON.stringify(normalise(viaConfig, configured, db)), expected, `${id} config`);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('graph expansion constants are exported and model independent', () => {
+  assert.equal(GRAPH_SEEDS, 5);
+  assert.equal(GRAPH_PER_SEED, 8);
+  assert.equal(typeof GRAPH_RRF_WEIGHT, 'number');
+});
+
+const FILLER = Array.from({ length: 24 }, (_, index) => `filler${String(index).padStart(2, '0')}`);
+const WORDS = ['quartz', 'tundra', 'violin', 'walnut', 'yodel', 'zephyr'];
+
+const nodeId = (name) => (name === 'gamma' || name === 'hub' ? name : `note:${name}`);
+
+// A temp vault: notes/<name>.md, graph nodes (note nodes carry note_path) and edges.
+function makeVault(notes, edges, extraNodes = []) {
+  const dir = mkdtempSync(join(tmpdir(), 'graph-expand-vault-'));
+  mkdirSync(join(dir, 'notes'));
+  mkdirSync(join(dir, '_graph'));
+  mkdirSync(join(dir, '_knowledge'));
+  for (const [name, body] of Object.entries(notes)) writeFileSync(join(dir, 'notes', `${name}.md`), `# ${name}\n\n${body}\n`);
+  writeFileSync(join(dir, '_knowledge/catalog.jsonl'), Object.keys(notes).map((name) => `${JSON.stringify({ id: name, title: name, path: `notes/${name}.md`, domain: name === 'outsider' ? 'elsewhere' : 'main' })}\n`).join(''));
+  // gamma and hub are nodes whose id is the note id; the rest are found by note_path.
+  const nodes = [
+    ...Object.keys(notes).map((name) => ({ id: nodeId(name), canonical_name: name, label: 'Note', note_path: `notes/${name}.md` })),
+    ...extraNodes,
+  ];
+  writeFileSync(join(dir, '_graph/nodes.jsonl'), `${nodes.map((node) => JSON.stringify(node)).join('\n')}\n`);
+  writeFileSync(join(dir, '_graph/edges.jsonl'), edges.map(([source, target, type], index) => `${JSON.stringify({ id: `e${index}`, source, target, type: type || 'LINKS' })}\n`).join(''));
+  return dir;
+}
+
+function baseNotes() {
+  const notes = { alpha: 'quartz quartz quartz tundra violin walnut', beta: 'mango papaya lychee', gamma: 'guava kumquat persimmon', hub: 'index of everything listed here' };
+  for (const name of FILLER) notes[name] = `${name} ordinary text about ${WORDS[FILLER.indexOf(name) % WORDS.length]} things`;
+  return notes;
+}
+
+function baseEdges() {
+  const edges = [[nodeId('alpha'), nodeId('beta')], ['concept:c', nodeId('alpha'), 'DESCRIBED_BY'], ['concept:c', nodeId('gamma'), 'DESCRIBED_BY']];
+  for (const name of Object.keys(baseNotes()).filter((name) => name !== 'hub')) edges.push([nodeId('hub'), nodeId(name)]);
+  return edges;
+}
+
+const CONCEPT = [{ id: 'concept:c', canonical_name: 'C', label: 'Concept' }];
+
+async function withVault(vault, run) {
+  const db = join(vault, 'knowledge.sqlite');
+  try {
+    await buildIndex(vault, { db, provider: 'hash', embedChars: 1800 });
+    return await run(vault, db);
+  } finally {
+    rmSync(vault, { recursive: true, force: true });
+  }
+}
+
+const ids = (output) => output.results.map((item) => item.id);
+const QUERY = 'quartz tundra violin walnut';
+const NOTES = { kind: 'note' };
+
+test('graph expansion on: a linked note enters the window, seeds are not duplicated, keys only when on', async () => {
+  await withVault(makeVault(baseNotes(), baseEdges(), CONCEPT), async (root, db) => {
+    const off = await searchIndex(root, QUERY, { db, limit: 6, ...NOTES });
+    assert.ok(!ids(off).includes('beta'), `baseline misses beta: ${ids(off)}`);
+    assert.ok(!('graph_expand' in off));
+    assert.ok(off.results.every((item) => !('graph_expanded' in item)));
+    const on = await searchIndex(root, QUERY, { db, limit: 6, graphExpand: '1', ...NOTES });
+    assert.ok(ids(on).includes('beta'), `beta in ${ids(on)}`);
+    assert.equal(new Set(ids(on)).size, ids(on).length);
+    assert.equal(on.graph_expand.engine, 'sql');
+    assert.equal(on.graph_expand.hops, 1);
+    assert.equal(on.graph_expand.seeds.length, 5);
+    assert.ok(on.graph_expand.promoted_ids.includes('beta'));
+    assert.equal(on.graph_expand.added, on.graph_expand.promoted_ids.length);
+    const touched = on.results.filter((item) => 'graph_expanded' in item);
+    assert.ok(touched.length >= 1 && touched.every((item) => on.graph_expand.promoted_ids.includes(item.id)));
+    for (const seed of on.graph_expand.seeds) assert.ok(!on.graph_expand.promoted_ids.includes(seed));
+  });
+});
+
+test('graph expansion: concept neighbour is not a result at hops 1, the note behind it is reached at hops 2', async () => {
+  await withVault(makeVault(baseNotes(), baseEdges(), CONCEPT), async (root, db) => {
+    const one = await searchIndex(root, QUERY, { db, limit: 30, graphExpand: '0.2:1', ...NOTES });
+    const two = await searchIndex(root, QUERY, { db, limit: 30, graphExpand: '0.2:2', ...NOTES });
+    assert.ok(!one.graph_expand.promoted_ids.includes('gamma'));
+    assert.ok(!one.graph_expand.promoted_ids.some((id) => id.includes('concept')));
+    assert.ok(two.graph_expand.promoted_ids.includes('gamma'));
+    assert.equal(two.graph_expand.engine, 'sql');
+    assert.ok(two.graph_expand.fallback);
+    const pagerank = await searchIndex(root, QUERY, { db, limit: 30, graphExpand: '0.2:2:pagerank', ...NOTES });
+    assert.deepEqual(ids(pagerank), ids(two));
+    assert.ok(pagerank.graph_expand.fallback);
+  });
+});
+
+test('graph expansion: per-seed cap holds against a hub', async () => {
+  await withVault(makeVault(baseNotes(), baseEdges(), CONCEPT), async (root, db) => {
+    const reader = new DatabaseSync(db, { readOnly: true });
+    try {
+      const rows = new Map(reader.prepare('SELECT rowid, kind, document_id, note_id FROM documents').all().map((row) => [Number(row.rowid), row]));
+      const alpha = [...rows.values()].find((row) => row.kind === 'note' && row.document_id === 'alpha');
+      const ranked = [{ rowid: Number(alpha.rowid), row: alpha, score: 1 }];
+      const { diagnostics } = expandGraph(reader, ranked, rows, { weight: 0.2, hops: 2, rank: 'degree' });
+      assert.deepEqual(diagnostics.seeds, [alpha.document_id]);
+      assert.equal(diagnostics.promoted_ids.length, GRAPH_PER_SEED);
+      assert.ok(!diagnostics.promoted_ids.includes(alpha.document_id));
+    } finally {
+      reader.close();
+    }
+  });
+});
+
+test('graph expansion respects the path filter and group none', async () => {
+  const notes = { ...baseNotes(), outsider: 'lemon lime orange' };
+  const edges = [...baseEdges(), [nodeId('alpha'), nodeId('outsider')]];
+  await withVault(makeVault(notes, edges, CONCEPT), async (root, db) => {
+    const open = await searchIndex(root, QUERY, { db, limit: 30, graphExpand: '0.35', ...NOTES });
+    assert.ok(open.graph_expand.promoted_ids.includes('outsider'));
+    const filtered = await searchIndex(root, QUERY, { db, limit: 30, graphExpand: '0.35', domain: 'main', ...NOTES });
+    assert.ok(!filtered.graph_expand.promoted_ids.includes('outsider'));
+    assert.ok(!ids(filtered).includes('outsider'));
+    const none = await searchIndex(root, QUERY, { db, limit: 8, group: 'none', graphExpand: '0.35' });
+    assert.equal(none.group, 'none');
+    assert.ok(none.graph_expand);
+  });
+});
+
+test('graph expansion on an index without edges returns the off ids and added 0', async () => {
+  await withVault(makeVault(baseNotes(), []), async (root, db) => {
+    const off = await searchIndex(root, QUERY, { db, limit: 8, ...NOTES });
+    const on = await searchIndex(root, QUERY, { db, limit: 8, graphExpand: 'on', ...NOTES });
+    assert.deepEqual(ids(on), ids(off));
+    assert.equal(on.graph_expand.added, 0);
+    assert.equal(on.graph_expand.weight, GRAPH_RRF_WEIGHT);
+  });
 });
