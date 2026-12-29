@@ -92,6 +92,61 @@ test('KNOWLEDGE_CACHE=off creates no file', fixture(async ({ dir, ask, computed 
   assert.deepEqual(readdirSync(dir), []);
 }));
 
+// Env is set per test and restored; the rest of the suite runs on the default env.
+async function withEnv(values, run) {
+  const before = Object.fromEntries(Object.keys(values).map((name) => [name, process.env[name]]));
+  const write = process.stderr.write;
+  const lines = [];
+  for (const [name, value] of Object.entries(values)) {
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
+  process.stderr.write = (chunk) => { lines.push(String(chunk)); return true; };
+  try {
+    await run(lines);
+  } finally {
+    process.stderr.write = write;
+    for (const [name, value] of Object.entries(before)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
+}
+
+test('KNOWLEDGE_CACHE=redka without a usable redka falls back to the sqlite file with one stderr line', fixture(async ({ dir, file, ask, computed }) => {
+  await withEnv({ KNOWLEDGE_CACHE: 'redka', KNOWLEDGE_REDKA: 'off' }, async (lines) => {
+    await ask();
+    await ask();
+    await ask('another');
+    assert.equal(computed(), 2);
+    assert.equal(lines.length, 1);
+    assert.match(lines[0], /KNOWLEDGE_CACHE=redka unavailable/);
+  });
+  assert.equal(count(file), 2);
+  assert.ok(!existsSync(join(dir, 'redka.pid')));
+}));
+
+test('unset KNOWLEDGE_CACHE ignores KNOWLEDGE_REDKA: sqlite file, no stderr, no redka files', fixture(async ({ dir, file, ask, computed }) => {
+  await withEnv({ KNOWLEDGE_CACHE: undefined, KNOWLEDGE_REDKA: '/nonexistent/redka' }, async (lines) => {
+    await ask();
+    await ask();
+    assert.equal(computed(), 1);
+    assert.deepEqual(lines, []);
+  });
+  assert.equal(count(file), 1);
+  assert.deepEqual(readdirSync(dir).sort(), ['query-embeddings.sqlite']);
+}));
+
+test('KNOWLEDGE_CACHE=off ignores KNOWLEDGE_REDKA: computes every time, touches no file', fixture(async ({ dir, ask, computed }) => {
+  await withEnv({ KNOWLEDGE_CACHE: 'off', KNOWLEDGE_REDKA: '/nonexistent/redka' }, async (lines) => {
+    await ask();
+    await ask();
+    assert.equal(computed(), 2);
+    assert.deepEqual(lines, []);
+  });
+  assert.deepEqual(readdirSync(dir), []);
+}));
+
 test('computes when node:sqlite is unavailable', fixture(async ({ index, file }) => {
   const { stdout } = await node(`
     import { cachedQueryEmbedding } from ${MODULE};
