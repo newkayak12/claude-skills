@@ -9,7 +9,7 @@ import { BOARD_OPEN } from './board.ts'
 import type { BoardTab } from './board.ts'
 import { discardStop, noteSession, noteSessionEnd, noteStop, runningWork } from './running.ts'
 import {
-  appendLog, asLog, CLAIM_PREFIX, claimKey, claimLive, decide, deferReason, effectiveSettings, ENABLED_FIELD, fmtLog, fmtStatus,
+  appendLog, asLog, CLAIM_PREFIX, claimKey, claimLive, contextPercent, decide, deferReason, effectiveSettings, ENABLED_FIELD, fmtLog, fmtStatus,
   HANDOFF_HEADER, HOLD_PREFIX, holdKey, HOLDS_MAX, HOLDS_MAX_AGE_MS, LOG_KEY, parseAutoClearArgs, patchLog, releaseHold,
   THRESHOLD_FIELD,
 } from './autoclear-logic.ts'
@@ -20,7 +20,8 @@ import type { Claim, Hold, LogEntry, Settings } from './autoclear-logic.ts'
 // that handoff. The clear is $.session.load with one user row: the engine's clear swap and the injection in one call,
 // so the conversation is never cleared with the handoff missing. It rejects outside the terminal.
 // A change of this plugin's /config row reloads the module and ends a run in flight: its entry reads interrupted.
-// The context % is usage().context.percent, the figure the board row's heartbeat reads; statusline.ts reads none.
+// The context % is context tokens over the compaction window (usage({ breakdown }).rawMaxTokens, the figure /context
+// shows); the model-window percent from usage() only when that is unreadable. statusline.ts reads none.
 
 // The board's tab; the same cell compact.tsx writes ('clears' joins BoardTab with the board change).
 const boardTab = atom({ plugin: 'session', key: 'boardTab' } as const, 'sessions' as BoardTab)
@@ -29,6 +30,14 @@ const boardTab = atom({ plugin: 'session', key: 'boardTab' } as const, 'sessions
 // After a clear: the log entry whose tokensAfter the next answer turn of the new conversation fills.
 let pendingAfter: { id: string; session: string } | undefined
 let seq = 0
+
+// One reading for the turn end and /auto-clear status; never throws (a sync throw or a rejection reads as unreadable).
+async function readContext($: any): Promise<{ percent: number | undefined; tokens: number | undefined }> {
+  const usage = await Promise.resolve().then(() => $.session.usage()).catch(() => undefined)
+  const breakdown = await Promise.resolve().then(() => $.session.usage({ breakdown: 'summary' })).catch(() => undefined)
+  const t = usage?.context?.tokens
+  return { percent: contextPercent(usage?.context, breakdown?.rawMaxTokens), tokens: typeof t === 'number' ? t : undefined }
+}
 
 async function readKey<T>($: any, key: string): Promise<T | undefined> {
   try {
@@ -228,11 +237,8 @@ export const register = (on: On, options: PluginOptions) => {
       if (surfaces.length === 0) return result
       const session = String(await $.session.id())
       await noteSession($, session)
-      const usage = await $.session.usage().catch(() => undefined)
-      const percent = usage?.context?.percent
+      const { percent, tokens } = await readContext($)
       if (typeof percent !== 'number') return result
-      const t = usage?.context?.tokens
-      const tokens = typeof t === 'number' ? t : undefined
       const { enabled, threshold } = effectiveSettings(options)
       const now = (await $.clock.now()) as number
 
@@ -314,9 +320,8 @@ export const register = (on: On, options: PluginOptions) => {
         return { text: fmtLog(asLog(await readKey($, LOG_KEY)), (await $.clock.now()) as number) }
       }
       default: {
-        const usage = await $.session.usage().catch(() => undefined)
+        const { percent: pct } = await readContext($)
         const list = asLog(await readKey($, LOG_KEY))
-        const pct = usage?.context?.percent
         return {
           text: fmtStatus({
             ...effectiveSettings(options), percent: typeof pct === 'number' ? Math.round(pct) : undefined, last: list[list.length - 1],

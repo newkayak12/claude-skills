@@ -84,6 +84,15 @@ export function effectiveSettings(options: unknown): Settings {
   return { enabled: en === true || en === 'true', threshold: validThreshold(value) ? value : DEFAULT_THRESHOLD }
 }
 
+// The % is context tokens over the compaction window (rawMaxTokens, /context's figure); the model-window percent only when that is unreadable.
+export function contextPercent(context: { tokens?: unknown; percent?: unknown } | undefined, rawMaxTokens: unknown): number | undefined {
+  const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+  const t = context?.tokens
+  if (num(t) && t >= 0 && num(rawMaxTokens) && rawMaxTokens > 0) return (t * 100) / rawMaxTokens
+  const p = context?.percent
+  return num(p) ? p : undefined
+}
+
 export type Reading = { percent: number; threshold: number; session: string; explicitOn?: boolean }
 
 // true = the hold is released and the turn is decided as normal

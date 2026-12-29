@@ -128,11 +128,11 @@ CLAUDE.md도 자동 메모리도 아닙니다. 메모는 파일이 아니고, �
 | --- | --- |
 | `/auto-clear` | 상태: 켜짐/꺼짐, 임계값, 현재 컨텍스트 %, 마지막 확인, hold가 있으면 그 내용과 해제 방법 |
 | `/auto-clear on` · `off` | 켜고 끕니다. `on`은 hold도 해제합니다(명시적 재시도) |
-| `/auto-clear <5-95>` | 전체 창 대비 임계값(%)을 정합니다(기본 30). `60`, `60%` 모두 됩니다. 그 밖의 값은 거부되고 아무것도 쓰지 않습니다 |
+| `/auto-clear <5-95>` | `usage({breakdown}).rawMaxTokens`(`/context`가 나누는 창) 대비 컨텍스트 토큰 비율로 임계값(%)을 정합니다. 읽을 수 없으면 모델 창 기준 %입니다(기본 30). `60`, `60%` 모두 됩니다. 그 밖의 값은 거부되고 아무것도 쓰지 않습니다 |
 | `/auto-clear reset` | 명령이 저장한 값을 지워 `/config` 항목이 다시 적용되게 합니다. hold도 해제합니다 |
 | `/auto-clear log` | 보드의 Clears 탭을 엽니다(헤드리스: 로그를 출력) |
 
-**우선순위.** `/auto-clear on`·`off`·`<n>`이 저장한 값이 `/config` 항목(**Auto-clear** `auto_clear_enabled`, **Auto-clear threshold (%)** `auto_clear_threshold`)보다 우선하고, `/config`는 기본값(꺼짐, 30)보다 우선합니다. 그래서 명령을 한 번 쓰고 나면 `/auto-clear reset` 전까지 그 값에는 `/config`가 영향을 주지 못합니다. `/auto-clear`가 각 값의 출처(`command`, `/config`, `default`)를 보여 줍니다. 임계값은 내장 auto-compact 지점(1M 모델에서 약 367k 토큰, ≈37%, `/autocompact <크기>`로 이동)보다 낮게 두세요. 아니면 auto-compact가 먼저 동작합니다.
+**우선순위.** `/auto-clear on`·`off`·`<n>`이 저장한 값이 `/config` 항목(**Auto-clear** `auto_clear_enabled`, **Auto-clear threshold (%)** `auto_clear_threshold`)보다 우선하고, `/config`는 기본값(꺼짐, 30)보다 우선합니다. 그래서 명령을 한 번 쓰고 나면 `/auto-clear reset` 전까지 그 값에는 `/config`가 영향을 주지 못합니다. `/auto-clear`가 각 값의 출처(`command`, `/config`, `default`)를 보여 줍니다. 임계값은 내장 auto-compact 지점(약 367k 토큰. `/auto-clear`와 `/context`를 비교하면 이 지점이 쓰는 빌드에서 몇 %인지 보입니다. `/autocompact <크기>`로 이동)보다 낮게 두세요. 아니면 auto-compact가 먼저 동작합니다.
 
 ![board-clears](docs/images/board-clears.png)
 *임계값 5%로 실제 실행한 뒤의 Clears 탭: 임계값 아래 확인 한 건, clear 한 건과 전 → 후 컨텍스트.*
@@ -255,5 +255,5 @@ headless 실행(`claude -p`)에서는 이 명령들이 텍스트를 출력합니
 - 보드의 harness 칸은 통과한 subgoal 수를 spec과 실행 폴더의 subgoal 수와 비교해 셉니다. 전체 단계 보기는 `/harness-status`에 있습니다.
 - UI는 인터랙티브 세션 전용입니다. 헤드리스 실행은 기록과 요약 저장만 하고 아무것도 그리지 않습니다.
 - 상태줄 명령: `settings.read` 이벤트가 없는 빌드에서는 줄이 그려지지 않습니다. 조직 플러그인이 `settings.read`를 올리는 환경(팀 계정에서 확인)에서는 훅이 건너뛰어져 줄이 그려지지 않습니다. 이때는 `/session:statusline`이 `settings.json`에 항목을 대신 씁니다. Claude Code는 플러그인 `settings.json`의 `statusLine`을 무시하므로 그 방식으로는 설정할 수 없습니다. 실제 실행에서 줄이 그려지는 것은 아직 보지 못했습니다.
-- 자동 clear: 읽는 컨텍스트 %는 엔진 값이라 상태줄의 수치와 다를 수 있습니다. 보드의 탭 줄은 패널 너비에 맞춥니다. 라벨 여섯 개가 다 들어가지 않으면 열려 있는 탭만 이름을 남기고 나머지는 번호만 보여 주며, 아주 좁은 패널(110칼럼 터미널의 약 46칼럼)에서는 열린 탭이 `Clears`, 나머지는 번호만 나옵니다(`/board clears` 또는 `/auto-clear log`로 엽니다).
+- 자동 clear: `rawMaxTokens`(`/context`가 나누는 값) 대비 토큰을 읽고, 읽을 수 없으면 모델 창 기준 %로 대신하므로 상태줄의 수치와 다를 수 있습니다. 보드의 Sessions 행과 패널 막대는 여전히 모델 창 기준 %를 보여 주므로 이 값과 다를 수 있습니다. `rawMaxTokens`가 컴팩션 창인지 모델 창인지는 빌드마다 확인되지 않았습니다. 모델 창이면 자동 clear의 %는 예전 수치와 같습니다. 보드의 탭 줄은 패널 너비에 맞춥니다. 라벨 여섯 개가 다 들어가지 않으면 열려 있는 탭만 이름을 남기고 나머지는 번호만 보여 주며, 아주 좁은 패널(110칼럼 터미널의 약 46칼럼)에서는 열린 탭이 `Clears`, 나머지는 번호만 나옵니다(`/board clears` 또는 `/auto-clear log`로 엽니다).
 - 실제 터미널 세션(2.1.294)에서 확인했습니다. 패널, `[stop]`, 회고 밴드, auto·bypass 모드의 가드 확인, `/clear` 뒤 `/memo`. 데스크톱 Code 탭은 아직 확인하지 않았습니다.

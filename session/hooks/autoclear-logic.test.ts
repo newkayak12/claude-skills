@@ -3,7 +3,7 @@ import { test, expect } from 'claude-code/testing'
 import {
   DEFAULT_THRESHOLD, ENABLED_FIELD, HANDOFF_HEADER, LOG_CAP, LOG_SHOWN, THRESHOLD_FIELD,
   appendLog, asLog, decide, effectiveSettings, fmtLog, fmtStatus, parseAutoClearArgs, patchLog, releaseHold,
-  CLAIM_TTL_MS, claimKey, claimLive, deferReason, holdKey,
+  CLAIM_TTL_MS, claimKey, claimLive, contextPercent, deferReason, holdKey,
 } from './autoclear-logic.ts'
 import type { Hold, LogEntry } from './autoclear-logic.ts'
 
@@ -188,6 +188,30 @@ test('fmtStatus: held by floor and held after <outcome>', () => {
   const t = fmtStatus({ enabled: true, threshold: 30, now: 0, hold: latch })
   expect(t).toContain('held after clear-failed:nope')
   expect(t).toContain('/auto-clear on')
+})
+
+const ctx = { window: 1_000_000, tokens: 112_000, percent: 11.2 }
+
+test('contextPercent: tokens over the compaction window, and decide clears at 25', () => {
+  expect(contextPercent(ctx, 400_000)).toBe(28)
+  expect(decide({ ...base, percent: 28, threshold: 25 })).toBe('clear')
+})
+
+test('contextPercent: an unreadable rawMaxTokens falls back to context.percent', () => {
+  for (const raw of [undefined, 0, NaN, '400000', -400_000]) expect(contextPercent(ctx, raw)).toBe(11.2)
+})
+
+test('contextPercent: tokens unreadable falls back; both unreadable is undefined', () => {
+  expect(contextPercent({ percent: 11.2 }, 400_000)).toBe(11.2)
+  expect(contextPercent({ tokens: '112000', percent: 11.2 }, 400_000)).toBe(11.2)
+  expect(contextPercent({}, 400_000)).toBeUndefined()
+  expect(contextPercent(undefined, undefined)).toBeUndefined()
+})
+
+test('releaseHold: a hold from the old basis is judged by hold.threshold, not hold.percent', () => {
+  const old: Hold = { kind: 'latch', session: 's1', threshold: 25, percent: 30 }
+  expect(releaseHold(old, { percent: 28, threshold: 25, session: 's1' })).toBe(false)
+  expect(releaseHold(old, { percent: 20, threshold: 25, session: 's1' })).toBe(true)
 })
 
 test('HANDOFF_HEADER is a non-empty prefix', () => {
