@@ -24,7 +24,8 @@ type World = {
   percent?: number
   tokens?: number
   rawMaxTokens?: number
-  breakdownFail?: 'reject' | 'sync'
+  breakdownFail?: 'reject' | 'sync' | 'nocontext' | 'empty'
+  plainFail?: boolean
   fork?: { isAnswered: boolean; text?: string; reason?: string }
   load?: 'ok' | 'skip' | 'reject'
   status?: string
@@ -50,7 +51,7 @@ const world = (w: World = {}) => {
   ])
   const s = {
     store, cells, rows, forks: 0, loads: [] as any[], toasts: [] as string[], opened: [] as unknown[], rowCount: 5, id: 's1',
-    rawMaxTokens: w.rawMaxTokens, breakdownFail: w.breakdownFail,
+    rawMaxTokens: w.rawMaxTokens, breakdownFail: w.breakdownFail, plainFail: w.plainFail, usageCalls: [] as unknown[],
     now: START, percent: w.percent ?? 40, tokens: w.tokens ?? 400, status: w.status ?? ('idle' as string),
     fork: w.fork ?? { isAnswered: true, text: 'HANDOFF TEXT' }, load: w.load ?? 'ok',
     // what happens while the recap is being written
@@ -125,11 +126,20 @@ const world = (w: World = {}) => {
       id: async () => s.id,
       root: async () => '/proj',
       usage: (a?: { breakdown?: string }) => {
+        s.usageCalls.push(a)
         if (a?.breakdown) {
           if (s.breakdownFail === 'sync') throw new Error('bad argument')
-          if (s.breakdownFail) return Promise.reject(new Error('no breakdown'))
-          return Promise.resolve(s.rawMaxTokens === undefined ? {} : { rawMaxTokens: s.rawMaxTokens })
+          if (s.breakdownFail === 'reject') return Promise.reject(new Error('no breakdown'))
+          if (s.breakdownFail === 'nocontext') return Promise.resolve({})
+          if (s.breakdownFail === 'empty') return Promise.resolve({ context: { window: 1000 } })
+          return Promise.resolve({
+            context: {
+              tokens: s.tokens, window: 1000000, percent: s.percent,
+              ...(s.rawMaxTokens === undefined ? {} : { breakdown: { rawMaxTokens: s.rawMaxTokens, totalTokens: s.tokens, categories: [] } }),
+            },
+          })
         }
+        if (s.plainFail) throw new Error('plain failed')
         return Promise.resolve({ context: { window: 1000, tokens: s.tokens, percent: s.percent } })
       },
       messages: async () => Array.from({ length: s.rowCount }, () => ({ role: 'user' })),
@@ -882,16 +892,41 @@ test('context % is tokens over rawMaxTokens: log, toast and status all show 28',
   expect((await s.run('status')).text).toContain('context: 28%')
 })
 
-for (const fail of ['reject', 'sync', undefined] as const) {
-  test(`breakdown ${fail ?? 'answers {}'}: falls back to context.percent, no fork, no error`, async () => {
+test('normal path calls usage once, with {breakdown:"summary"}', async () => {
+  const s = world({ percent: 11.2, tokens: 112000, rawMaxTokens: 400000, options: { auto_clear_enabled: true, auto_clear_threshold: 25 } })
+  await s.turn()
+  await settle()
+  expect(s.usageCalls).toEqual([{ breakdown: 'summary' }])
+})
+
+test('no breakdown in the context: context.percent, one usage call', async () => {
+  const s = world({ percent: 11.2, tokens: 112000, options: { auto_clear_enabled: true, auto_clear_threshold: 25 } })
+  await s.turn()
+  await settle()
+  expect(log(s)[0]).toMatchObject({ percent: 11, decision: 'below' })
+  expect(s.forks).toBe(0)
+  expect(s.usageCalls).toEqual([{ breakdown: 'summary' }])
+})
+
+for (const fail of ['reject', 'sync', 'nocontext', 'empty'] as const) {
+  test(`breakdown ${fail}: one plain usage() fallback, context.percent, no fork, no error`, async () => {
     const s = world({ percent: 11.2, tokens: 112000, breakdownFail: fail, options: { auto_clear_enabled: true, auto_clear_threshold: 25 } })
     await s.turn()
     await settle()
     expect(log(s)[0]).toMatchObject({ percent: 11, decision: 'below' })
     expect(s.forks).toBe(0)
-    expect((await s.run('status')).text).toContain('context: 11%')
+    expect(s.usageCalls.slice(0, 2)).toEqual([{ breakdown: 'summary' }, undefined])
+    expect(s.usageCalls).toHaveLength(2)
   })
 }
+
+test('both usage calls failing reads as unreadable and never throws', async () => {
+  const s = world({ breakdownFail: 'reject', plainFail: true, options: { auto_clear_enabled: true, auto_clear_threshold: 25 } })
+  await s.turn()
+  await settle()
+  expect(s.forks).toBe(0)
+  expect((await s.run('status')).text).toContain('auto-clear: on')
+})
 
 test('status shows a deferral as the last check', async () => {
   const s = world()

@@ -128,7 +128,7 @@ Off by default. When the context reaches a set percent at the end of an answer, 
 | --- | --- |
 | `/auto-clear` | status: on or off, threshold, current context %, the last check, a hold if one is set and how it releases |
 | `/auto-clear on` · `off` | turn it on or off; `on` also releases a hold (an explicit retry) |
-| `/auto-clear <5-95>` | set the threshold in percent of context tokens over `usage({breakdown}).rawMaxTokens`, the window `/context` divides by; the model-window percent when that is unreadable (default 30); `60` and `60%` both work; anything else is refused and nothing is written |
+| `/auto-clear <5-95>` | set the threshold in percent of context tokens over `usage({breakdown}).context.breakdown.rawMaxTokens`, the window `/context` divides by; the model-window percent when that is unreadable (default 30); `60` and `60%` both work; anything else is refused and nothing is written |
 | `/auto-clear reset` | delete the values the command stored, so the `/config` rows apply again; also releases a hold |
 | `/auto-clear log` | open the board's Clears tab (headless: prints the log) |
 

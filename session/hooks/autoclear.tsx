@@ -20,8 +20,8 @@ import type { Claim, Hold, LogEntry, Settings } from './autoclear-logic.ts'
 // that handoff. The clear is $.session.load with one user row: the engine's clear swap and the injection in one call,
 // so the conversation is never cleared with the handoff missing. It rejects outside the terminal.
 // A change of this plugin's /config row reloads the module and ends a run in flight: its entry reads interrupted.
-// The context % is context tokens over the compaction window (usage({ breakdown }).rawMaxTokens, the figure /context
-// shows); the model-window percent from usage() only when that is unreadable. statusline.ts reads none.
+// The context % is context tokens over the compaction window (usage({ breakdown: 'summary' }).context.breakdown.rawMaxTokens,
+// the figure /context shows); context.percent (model window) only when that is unreadable. statusline.ts reads none.
 
 // The board's tab; the same cell compact.tsx writes ('clears' joins BoardTab with the board change).
 const boardTab = atom({ plugin: 'session', key: 'boardTab' } as const, 'sessions' as BoardTab)
@@ -33,10 +33,12 @@ let seq = 0
 
 // One reading for the turn end and /auto-clear status; never throws (a sync throw or a rejection reads as unreadable).
 async function readContext($: any): Promise<{ percent: number | undefined; tokens: number | undefined }> {
-  const usage = await Promise.resolve().then(() => $.session.usage()).catch(() => undefined)
-  const breakdown = await Promise.resolve().then(() => $.session.usage({ breakdown: 'summary' })).catch(() => undefined)
-  const t = usage?.context?.tokens
-  return { percent: contextPercent(usage?.context, breakdown?.rawMaxTokens), tokens: typeof t === 'number' ? t : undefined }
+  let ctx = (await Promise.resolve().then(() => $.session.usage({ breakdown: 'summary' })).catch(() => undefined))?.context
+  if (typeof ctx?.tokens !== 'number' && typeof ctx?.percent !== 'number') {
+    ctx = (await Promise.resolve().then(() => $.session.usage()).catch(() => undefined))?.context
+  }
+  const t = ctx?.tokens
+  return { percent: contextPercent(ctx, ctx?.breakdown?.rawMaxTokens), tokens: typeof t === 'number' ? t : undefined }
 }
 
 async function readKey<T>($: any, key: string): Promise<T | undefined> {

@@ -128,7 +128,7 @@ CLAUDE.md도 자동 메모리도 아닙니다. 메모는 파일이 아니고, �
 | --- | --- |
 | `/auto-clear` | 상태: 켜짐/꺼짐, 임계값, 현재 컨텍스트 %, 마지막 확인, hold가 있으면 그 내용과 해제 방법 |
 | `/auto-clear on` · `off` | 켜고 끕니다. `on`은 hold도 해제합니다(명시적 재시도) |
-| `/auto-clear <5-95>` | `usage({breakdown}).rawMaxTokens`(`/context`가 나누는 창) 대비 컨텍스트 토큰 비율로 임계값(%)을 정합니다. 읽을 수 없으면 모델 창 기준 %입니다(기본 30). `60`, `60%` 모두 됩니다. 그 밖의 값은 거부되고 아무것도 쓰지 않습니다 |
+| `/auto-clear <5-95>` | `usage({breakdown}).context.breakdown.rawMaxTokens`(`/context`가 나누는 창) 대비 컨텍스트 토큰 비율로 임계값(%)을 정합니다. 읽을 수 없으면 모델 창 기준 %입니다(기본 30). `60`, `60%` 모두 됩니다. 그 밖의 값은 거부되고 아무것도 쓰지 않습니다 |
 | `/auto-clear reset` | 명령이 저장한 값을 지워 `/config` 항목이 다시 적용되게 합니다. hold도 해제합니다 |
 | `/auto-clear log` | 보드의 Clears 탭을 엽니다(헤드리스: 로그를 출력) |
 
