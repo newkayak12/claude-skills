@@ -51,6 +51,7 @@
 선택: `graph:install`이 `develop:like-my-code`를 실행해 `.claude/conventions/`를 만들 수 있다. 이후 broker가 모든 plan, setgoal, implement, test 노드(벤더 무관)에 관련 파일을 읽고 따르라는 지시를 넣는다.
 
 ## 상태
+- v1.18.0 — mod UI(카드 186): 밴드가 나를 기다리는 run을 gate 막대와 `[ open ]` 버튼으로 보여 줌. pane의 Flow 탭이 run 카드(gate, 막대, 경과, 비용), lane, 시간 sparkline, flow 차트를 그리고 110칸에 맞음.
 - v1.17.3 — Codex: `graph-engineering` MCP 서버가 뜸(Codex는 MCP 인자의 `${PLUGIN_ROOT}`를 펼치지 않아 상대 경로와 플러그인 폴더 `cwd`로 바꿈).
 - v1.17.2 — 훅 명령이 플러그인 경로를 따옴표로 감쌉니다. 경로에 공백이 있어도(Orca의 `~/Library/Application Support/...`) `Cannot find module`로 실패해 게이트가 꺼지는 일이 없습니다.
 - v1.17.1 — `/graph-status`가 터미널·데스크톱·모바일·vscode 모두에서 그려집니다. 키 입력란은 그 화면이 지원할 때만 보이고, 모바일에서는 버튼만 남습니다.

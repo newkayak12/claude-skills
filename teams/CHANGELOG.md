@@ -5,6 +5,7 @@
 Every release of the `teams` plugin, newest first. Moved here verbatim from the README's old `## Status` section. `teams:patch` prepends new release lines under `## Status` below.
 
 ## Status
+- v0.73.0 — One view: every `/teams-status` page (HOME, FLOOR, PHASE, ENTRY, STORY, LOG, STORY_REPORT, EPIC_REPORT, ANSWER) opens by mouse click as well as keys, with back / next ⚑ / close and ▲ ▼ controls and clickable answer options; one `teams:status` skill for hosts without the mod replaces `teams:board`, `teams:ticket`, `teams:log` and `teams:inbox` (restore rows in `_repo/deprecated/README.md`) (card 125, E-ce378039)
 - v0.72.1 — Tests hold with TMPDIR inside a git checkout (view-repo, taskmanager and task-hold fixtures); the state-server test request times out after 30 s instead of hanging (card 178)
 - v0.72.0 — `tm_open({requests})` with more than one item and no `size` fans out into one size-S task per item, run in parallel under one parent (`fanout.json`); a parent roll-up in `tm_status`/`tm_board`, the parent budget split evenly, a merge conflict between siblings reported (card 218). `size: "L"` keeps one EPIC. The codex adapter passes `approval_policy="never"`, so an unreachable Codex names the real cause (the bwrap line) and the read-only probe can fall back (card 169).
 - v0.71.0 — the `tm_*` tools accept the first 8 hex characters of a task id and refuse an ambiguous prefix (`render-docs.mjs` too); clearer `tm_retry`, `tm_post` and `tm_submit` errors; the vendored `diagram.mjs` prints how much of its frame a figure fills under `check --fit`
