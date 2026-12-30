@@ -257,10 +257,10 @@ test('baseline output carries graph_expand null, neighbors_gate null, required_c
 });
 
 test('--graph-expand and --neighbors-gate are accepted and recorded; a gate needs the neighbors arm', () => {
-  const sides = runEval(['--arm', 'neighbors', '--neighbors-gate', 'sides', '--graph-expand', '0.2:1', '--limit', '5']);
+  const sides = runEval(['--arm', 'neighbors', '--neighbors-gate', 'sides', '--graph-expand', 'on', '--limit', '5']);
   assert.equal(sides.status, 0, sides.stderr);
   assert.equal(sides.json.neighbors_gate, 'sides');
-  assert.equal(sides.json.graph_expand, '0.2:1');
+  assert.equal(sides.json.graph_expand, 'on');
   assert.equal(sides.json.model_calls, 0);
   const always = runEval(['--arm', 'neighbors', '--limit', '5']);
   assert.equal(always.json.neighbors_gate, 'always');

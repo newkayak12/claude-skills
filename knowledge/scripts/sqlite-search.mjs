@@ -4,10 +4,12 @@ import { cachedQueryEmbedding } from './knowledge-cache.mjs';
 import {
   graphExpandSetting, loadEmbedConfig, loadOntologyConfig, recencyEnabled, searchSettings,
 } from './knowledge-config.mjs';
-import { beginRead, heldIndex } from './sqlite-db.mjs';
+import { beginRead, hasGraphColumns, heldIndex } from './sqlite-db.mjs';
 import { readDedupGroups } from './sqlite-dedup.mjs';
 import { embeddingKey, embeddingQuality, queryEmbedding } from './sqlite-embed.mjs';
-import { expandGraph } from './sqlite-graph-expand.mjs';
+import {
+  expandGraph, noteEvidence, noteIdOf as graphNoteId, placeSurvivors, readGraph, rerankSurvivors,
+} from './sqlite-graph-expand.mjs';
 import { judgeEvidence } from './sqlite-evidence.mjs';
 import { activeFilters, requireFilterColumns } from './sqlite-filter.mjs';
 import { RELATION_PARTICIPANT_FLOOR, asStrings } from './sqlite-index.mjs';
@@ -652,16 +654,10 @@ async function sqliteSearch(inputRoot, query, options = {}) {
       };
     }).sort(byScore);
 
-    // Opt-in: the notes beside the best-ranked ones join the list (D3). Off adds nothing.
+    // Opt-in graph expansion, applied to the finished window below.
     const graphSetting = graphExpandSetting(root, index.metadata, options);
-    let graphOutput = null;
-    if (graphSetting) {
-      const expanded = expandGraph(db, ranked, rowsById, graphSetting);
-      if (originalPromotions) for (const item of expanded.created) item.base = 0;
-      ranked.push(...expanded.created);
-      ranked.sort(byScore);
-      graphOutput = expanded.diagnostics;
-    }
+    const graphColumns = Boolean(graphSetting) && hasGraphColumns(db);
+    let graph = null;
 
     let bestSpan = spanConfig?.weight > 0 ? boostBySpan(db, ranked, rowsById, spanConfig, terms) : null;
     // After the span boost, which the owners' ceiling has to include.
@@ -686,6 +682,8 @@ async function sqliteSearch(inputRoot, query, options = {}) {
       );
       const shortlist = grouped.slice(0, depth);
       // The held connection is shared, so no transaction stays open across the request.
+      // The graph is read before it, from the same build as the candidates.
+      if (graphColumns) graph = readGraph(db);
       db.exec('COMMIT');
       reading = false;
       try {
@@ -785,6 +783,38 @@ async function sqliteSearch(inputRoot, query, options = {}) {
       ? diversified.slice(Math.max(0, limit - promoted.length), limit)
         .filter((item) => !returned.has(item.rowid))
       : [];
+
+    // Last, so that results 1-5 are the ones the search gives without the graph.
+    let graphOutput = null;
+    if (graphSetting) {
+      const byRank = index.metadata.embedding_provider === 'hash';
+      const evidence = noteEvidence({ db, rowsById, ranked, queryVector });
+      let expansion = expandGraph({
+        results,
+        limit,
+        setting: graphSetting,
+        query,
+        queryVector,
+        columns: graphColumns,
+        loadGraph: () => graph ?? readGraph(db),
+        evidence,
+        aliasNotes: results.flatMap((item) => folding.aliasesOf(item.rowid))
+          .map(({ rowid }) => graphNoteId(rowsById.get(rowid))),
+        byRank,
+      });
+      // Only after a rerank, when no transaction is open across the request.
+      if (rerankState.applied && expansion.survivors.length && results.length) {
+        expansion = await rerankSurvivors(expansion, results.at(-1),
+          (candidates) => rerankCandidates(query, candidates, options));
+      }
+      const merged = placeSurvivors(results, expansion.survivors, { limit, merge: graphSetting.merge, byRank, evidence });
+      results = merged.results;
+      graphOutput = {
+        ...expansion.diagnostics,
+        placed_ids: merged.placed.map((item) => item.id),
+        evicted_ids: merged.evicted.map((item) => item.row.document_id),
+      };
+    }
 
     const lexicalReturned = results.filter((item) => item.lexicalRank !== undefined).length;
     const fullRow = db.prepare('SELECT * FROM documents WHERE rowid = ?');

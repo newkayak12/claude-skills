@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The optional GraphQLite extension (colliery-io/graphqlite, MIT): where its library
 // lives, how to load it, the install, and the in-memory graph that graph expansion
-// asks for 2-hop sets and PageRank. Loading never uses the network; only
+// asks for neighbour sets. Loading never uses the network; only
 // ensureGraphqlite (and the install command) does.
 //
 //   node knowledge-graphqlite.mjs install [dir]
@@ -106,7 +106,7 @@ const cypher = (db, query, params) => JSON.parse(
 /**
  * An in-memory graph of `edges` ({source, target} node ids, both directions are
  * walked). Returns {ok:false, reason} when the library is off, absent or fails;
- * else {ok:true, levels(nodeId, hops), pageRank(), close()}. Never throws.
+ * else {ok:true, levels(nodeId, hops), close()}. Never throws.
  */
 export function openGraph(edges, env = process.env) {
   let db;
@@ -130,10 +130,6 @@ export function openGraph(edges, env = process.env) {
         const within = cypher(db, 'MATCH (a:N {id: $id})-[*1..2]-(x) RETURN DISTINCT x.id AS id', { id: nodeId }).map((row) => row.id);
         const first = new Set(one);
         return [one, within.filter((id) => !first.has(id))];
-      },
-      pageRank() {
-        const rows = cypher(db, 'CALL pageRank() YIELD user_id, score RETURN user_id, score');
-        return new Map(rows.map((row) => [row.user_id, row.score]));
       },
       close() { db.close(); },
     };

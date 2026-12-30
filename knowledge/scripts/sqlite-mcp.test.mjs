@@ -145,7 +145,7 @@ test('without a fixed root, a tool call uses the Codex workspace from _meta', as
   assert.equal(noMeta.result.structuredContent.root, pluginDir);
 }));
 
-test('knowledge_search passes graph_expand through, accepts a numeric string and rejects junk', async () => fixture(async (root) => {
+test('knowledge_search passes graph_expand through, word or object, and rejects the old weight',async () => fixture(async (root) => {
   write(join(root, 'notes', 'a.md'), '# A\n\nledger retry\n');
   write(join(root, '_knowledge', 'catalog.jsonl'), jsonl([{ id: 'a', path: 'notes/a.md', title: 'A' }]));
   const call = async (args) => (await handleMcpMessage({
@@ -155,11 +155,13 @@ test('knowledge_search passes graph_expand through, accepts a numeric string and
     jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'knowledge_index', arguments: { provider: 'hash' } },
   }, { root, db: null });
   assert.ok(MCP_TOOLS.find((tool) => tool.name === 'knowledge_search').inputSchema.properties.graph_expand);
-  for (const graph_expand of ['off', '0.2', 0.2, '0.2:2']) {
+  assert.deepEqual(MCP_TOOLS.find((tool) => tool.name === 'knowledge_search').inputSchema.properties.graph_expand.type, ['string', 'object']);
+  for (const graph_expand of ['off', 'auto', 'on', { mode: 'on', hops: 2 }]) {
     const done = (await call({ query: 'ledger', graph_expand })).result;
-    assert.equal(done.isError ?? false, false, String(graph_expand));
+    assert.equal(done.isError ?? false, false, JSON.stringify(graph_expand));
   }
-  // The engine reads the value later (U2); here it must reach searchIndex as graphExpand and the schema stays closed.
-  const bad = await call({ query: 'ledger', graphExpand: '0.2' });
+  assert.match(JSON.stringify(await call({ query: 'ledger', graph_expand: '0.2' })), /off, auto, on/);
+  // It reaches searchIndex as graphExpand, and the schema stays closed.
+  const bad = await call({ query: 'ledger', graphExpand: 'on' });
   assert.match(JSON.stringify(bad), /does not accept the argument graphExpand/);
 }));

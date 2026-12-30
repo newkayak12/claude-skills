@@ -29,7 +29,7 @@ export const STORE_CONFIG_SCHEMA = {
       additionalProperties: false,
       properties: {
         recency: { type: 'boolean', default: false, description: 'Order same-topic results newest first and superseded notes below their replacement; env KNOWLEDGE_RECENCY overrides it.' },
-        graph_expand: { type: ['string', 'number', 'boolean', 'object'], description: "Graph expansion of search results: 'off', 'on', a weight, '<weight>:<hops>[:pagerank]' or {weight, hops, rank}; env KNOWLEDGE_GRAPH_EXPAND overrides it." },
+        graph_expand: { type: ['string', 'boolean', 'object'], description: "Graph expansion of search results: 'off', 'auto' (only when the top scores are close), 'on' or {mode, gap, min_cos, merge, hops}; env KNOWLEDGE_GRAPH_EXPAND overrides it." },
       },
     },
     link: {
@@ -63,7 +63,7 @@ export const STORE_CONFIG_SCHEMA = {
               candidates: { type: 'integer', minimum: 1, maximum: 200 },
             },
           },
-          graph_expand: { type: ['string', 'number', 'boolean', 'object'], description: "Graph expansion measured for this model, same forms as search.graph_expand. A search.graph_expand setting beats it." },
+          graph_expand: { type: ['string', 'boolean', 'object'], description: "Graph expansion measured for this model, same forms as search.graph_expand. A search.graph_expand setting beats it; its values fill in what that setting leaves unsaid." },
           measured: { type: 'object', description: 'How the values were chosen.' },
           dedup_cos: { type: 'number', exclusiveMinimum: 0, maximum: 1, description: 'Cosine at or above which dedup also groups near duplicates; absent: exact only.' },
         },
@@ -188,54 +188,54 @@ export function searchSettings(root, metadata, options = {}, env = process.env) 
   };
 }
 
-// Weight of 'on', and the value used when nothing sets graph_expand (null: off).
-export const GRAPH_RRF_WEIGHT = 0.2;
-export const GRAPH_EXPAND_FALLBACK = null;
+// Graph expansion: `mode` auto lets the gate decide, on skips the gate.
+const GRAPH_FIELDS = {
+  mode: (value) => ['off', 'auto', 'on'].includes(value),
+  gap: (value) => typeof value === 'number' && value >= 0 && value <= 2,
+  min_cos: (value) => typeof value === 'number' && value >= -1 && value <= 1,
+  merge: (value) => value === 'slots' || value === 'beat',
+  hops: (value) => value === 1 || value === 2,
+};
+
+// The weight[:hops[:pagerank]] setting this replaced.
+const oldGraphForm = (value) => typeof value === 'number'
+  || (typeof value === 'string' && /^\s*[\d.]+(:\d+(:pagerank)?)?\s*$/.test(value))
+  || Boolean(value && typeof value === 'object' && ('weight' in value || 'rank' in value));
 
 function parseGraphExpand(value, source) {
-  const bad = () => new Error(`${source} must be off, on, a weight above 0 up to 1, <weight>:<hops> or <weight>:<hops>:pagerank (hops 1 or 2), or {weight, hops, rank}`);
-  let weight = GRAPH_RRF_WEIGHT;
-  let hops = 1;
-  let rank = 'degree';
-  if (value === false || value === 'off') return null;
-  if (value === true || value === 'on') return { weight, hops, rank };
-  if (typeof value === 'number') {
-    weight = value;
-  } else if (typeof value === 'string') {
-    const parts = value.trim().split(':');
-    if (parts.length > 3 || parts.some((part) => part.trim() === '')) throw bad();
-    weight = Number(parts[0]);
-    if (parts.length > 1) hops = Number(parts[1]);
-    if (parts.length > 2) {
-      if (parts[2] !== 'pagerank') throw bad();
-      rank = 'pagerank';
-    }
-  } else if (value && typeof value === 'object' && !Array.isArray(value)) {
-    if (Object.keys(value).some((key) => !['weight', 'hops', 'rank'].includes(key))) throw bad();
-    weight = value.weight ?? weight;
-    hops = value.hops ?? hops;
-    rank = value.rank ?? rank;
-    if (typeof weight !== 'number' || typeof hops !== 'number' || !['degree', 'pagerank'].includes(rank)) throw bad();
-  } else {
-    throw bad();
+  if (value === false || value === 'off') return { mode: 'off' };
+  if (value === true) return { mode: 'on' };
+  if (value === 'auto' || value === 'on') return { mode: value };
+  if (value && typeof value === 'object' && !Array.isArray(value)
+    && Object.entries(value).every(([key, item]) => Object.hasOwn(GRAPH_FIELDS, key) && GRAPH_FIELDS[key](item))) {
+    return { mode: 'auto', ...value };
   }
-  if (!Number.isFinite(weight) || weight <= 0 || weight > 1 || (hops !== 1 && hops !== 2)) throw bad();
-  return { weight, hops, rank };
+  throw new Error(`${source} must be off, auto, on or {mode, gap, min_cos, merge, hops} (mode off|auto|on, merge slots|beat, hops 1|2); the weight[:hops[:pagerank]] form is gone`);
 }
 
 // Highest first: option, KNOWLEDGE_GRAPH_EXPAND, `search.graph_expand`, the
-// model's calibration entry, then GRAPH_EXPAND_FALLBACK. An 'off' at a higher
-// level beats any lower one. Returns {weight, hops, rank}, or null for off/unset.
+// model's calibration entry. An 'off' at a higher level beats any lower one;
+// what a higher level leaves unsaid comes from the calibration entry, then from
+// the defaults (min_cos null: the lowest cosine in the result window). Returns
+// null for off or unset.
 export function graphExpandSetting(root, metadata = {}, options = {}, env = process.env) {
   const given = (value) => value !== undefined && value !== null && value !== '';
-  if (given(options.graphExpand)) return parseGraphExpand(options.graphExpand, 'option graphExpand (--graph-expand)');
-  if (given(env.KNOWLEDGE_GRAPH_EXPAND)) return parseGraphExpand(env.KNOWLEDGE_GRAPH_EXPAND, 'env KNOWLEDGE_GRAPH_EXPAND');
-  const stored = readStoreConfig(root).search?.graph_expand;
-  if (given(stored)) return parseGraphExpand(stored, 'config search.graph_expand');
+  let explicit = null;
+  if (given(options.graphExpand)) explicit = parseGraphExpand(options.graphExpand, 'option graphExpand (--graph-expand)');
+  else if (given(env.KNOWLEDGE_GRAPH_EXPAND)) explicit = parseGraphExpand(env.KNOWLEDGE_GRAPH_EXPAND, 'env KNOWLEDGE_GRAPH_EXPAND');
+  else {
+    const stored = readStoreConfig(root).search?.graph_expand;
+    if (given(stored)) explicit = parseGraphExpand(stored, 'config search.graph_expand');
+  }
+  if (explicit?.mode === 'off') return null;
   const entry = options.calibration === false ? null
     : calibrationEntry(root, metadata?.embedding_provider, metadata?.embedding_model);
-  if (given(entry?.graph_expand)) return parseGraphExpand(entry.graph_expand, 'calibration graph_expand');
-  return GRAPH_EXPAND_FALLBACK === null ? null : parseGraphExpand(GRAPH_EXPAND_FALLBACK, 'fallback graph_expand');
+  const stored = entry?.graph_expand;
+  const measured = given(stored) && !oldGraphForm(stored) ? parseGraphExpand(stored, 'calibration graph_expand') : null;
+  const top = explicit ?? measured;
+  if (!top || top.mode === 'off') return null;
+  const merge = metadata?.embedding_provider === 'hash' ? 'slots' : 'beat';
+  return { gap: 0.05, min_cos: null, merge, hops: 1, ...measured, ...top };
 }
 
 // Highest first: a boolean option, KNOWLEDGE_RECENCY=on|off, the store file's

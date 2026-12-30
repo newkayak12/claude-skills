@@ -17,7 +17,7 @@ test('parses commands and validates bounded options', () => {
   assert.equal(parseArgs(['eval', '--lexical-weight', '0.55']).lexicalWeight, 0.55);
   assert.throws(() => parseArgs(['eval', '--lexical-weight', '1.4']), /--lexical-weight/);
   assert.equal(parseArgs(['search', 'x']).graphExpand, null);
-  assert.equal(parseArgs(['search', 'x', '--graph-expand', '0.2:2']).graphExpand, '0.2:2');
+  assert.equal(parseArgs(['search', 'x', '--graph-expand', 'auto']).graphExpand, 'auto');
   assert.throws(() => parseArgs(['search', 'x', '--graph-expands', '1']), /Unknown argument/);
 });
 

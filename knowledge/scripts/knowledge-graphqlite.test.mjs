@@ -92,7 +92,7 @@ test('openGraph: off, absent and unloadable libraries answer {ok:false} and neve
   assert.match(broken.reason, /failed to load/);
 });
 
-test('graphqlite engine: levels and PageRank on the real library', { skip }, () => {
+test('graphqlite engine: levels on the real library', { skip }, () => {
   const edges = [['a', 'b'], ['c', 'b'], ['x', 'c'], ['y', 'x']].map(([source, target]) => ({ source, target }));
   const graph = openGraph(edges, withReal);
   assert.equal(graph.ok, true, graph.reason);
@@ -100,19 +100,7 @@ test('graphqlite engine: levels and PageRank on the real library', { skip }, () 
     assert.deepEqual(graph.levels('b', 1).map((level) => level.sort()), [['a', 'c']]);
     assert.deepEqual(graph.levels('b', 2).map((level) => level.sort()), [['a', 'c'], ['x']]);
     assert.deepEqual(graph.levels('nobody', 2), [[], []]);
-    const ranks = graph.pageRank();
-    assert.equal(ranks.size, 5);
-    assert.deepEqual([...graph.pageRank()], [...ranks]);
-    assert.ok(ranks.get('b') > ranks.get('a'));
   } finally {
     graph.close();
-  }
-  const first = openGraph(edges, withReal);
-  const second = openGraph(edges, withReal);
-  try {
-    assert.deepEqual([...first.pageRank()].sort(), [...second.pageRank()].sort());
-  } finally {
-    first.close();
-    second.close();
   }
 });
