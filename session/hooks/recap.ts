@@ -44,6 +44,56 @@ export function corrections(text: string): string[] {
   return out
 }
 
+export type JournalMark = '•' | '×' | '–' | '!'
+export type Journal = { goal: string; lines: { mark: JournalMark; text: string }[]; more: number }
+
+export const JOURNAL_ROWS = 9 // band rows under the header
+export const JOURNAL_LINE_MAX = 100 // chars per item before "…"
+
+const HEADING =
+  /^\s*(?:\d+[.)]\s*|#+\s*)?\**\s*(goal|direction|in progress|decisions|open|corrections|facts|목표|다음 단계|진행 중|결정 사항|결정|미해결|교정 사항|교정|사실|확인된 사실|확인 사항)\**\s*(?::\**\s*(.*)|$)/i
+
+// Korean headings (the recap follows the session's language) as the English section names.
+const SECTION: Record<string, string> = {
+  목표: 'goal', '다음 단계': 'direction', '진행 중': 'in progress', '결정 사항': 'decisions', 결정: 'decisions', 미해결: 'open',
+  '교정 사항': 'corrections', 교정: 'corrections', 사실: 'facts', '확인된 사실': 'facts', '확인 사항': 'facts',
+}
+
+const isCommit = (t: string): boolean =>
+  /\bcommitted\b/i.test(t) ||
+  /\bcommit\s+[0-9a-f]{7,40}\b/i.test(t) ||
+  (t.match(/\b[0-9a-f]{7,40}\b/gi) ?? []).some(h => /[a-f]/i.test(h) && /\d/.test(h))
+
+// The recap as a bullet journal: marks by section, "!" first; at most `rows` lines (the last one counts the rest).
+export function handoffJournal(text: string, rows = JOURNAL_ROWS, width = JOURNAL_LINE_MAX): Journal {
+  const cut = (s: string) => (s.length > width ? `${s.slice(0, width - 1)}…` : s)
+  let goal = ''
+  let section = ''
+  const found: Record<JournalMark, string[]> = { '!': [], '•': [], '×': [], '–': [] }
+  const add = (sec: string, raw: string) => {
+    const t = raw.trim()
+    if (!t || /^none\.?$/i.test(t) || t.startsWith('…(cut)')) return
+    if (sec === 'goal') {
+      if (!goal) goal = cut(t)
+    } else if (sec === 'corrections') found['!'].push(cut(t))
+    else if (sec === 'decisions') found[isCommit(t) ? '×' : '–'].push(cut(t))
+    else if (sec === 'facts') found['–'].push(cut(t))
+    else found['•'].push(cut(t))
+  }
+  for (const line of text.split('\n')) {
+    const h = line.match(HEADING)
+    if (h) {
+      section = SECTION[h[1]!] ?? h[1]!.toLowerCase()
+      add(section, h[2] ?? '')
+      continue
+    }
+    if (section) add(section, line.replace(/^\s*(?:[-*•]\s+|\d+[.)]\s+)/, ''))
+  }
+  const all = (['!', '•', '×', '–'] as const).flatMap(mark => found[mark].map(t => ({ mark, text: t })))
+  if (all.length <= rows) return { goal, lines: all, more: 0 }
+  return { goal, lines: all.slice(0, rows - 1), more: all.length - (rows - 1) }
+}
+
 // Newest last; an exact duplicate is not added twice; the oldest go past the cap.
 export function mergeLessons(kept: readonly string[], fresh: readonly string[]): string[] {
   const out = [...kept]

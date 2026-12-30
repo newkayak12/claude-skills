@@ -124,6 +124,8 @@ Not CLAUDE.md, not auto-memory: notes are not files, are never written to your r
 ## Auto-clear
 Off by default. When the context reaches a set percent at the end of an answer, it writes a handoff the way `/handoff` does (kept as the project's recap, Corrections merged into lessons) and then swaps the conversation for a new one whose only content is that handoff. It is off by default because it throws away the live conversation: a person has to turn it on. If the handoff cannot be written, nothing is cleared.
 
+After a clear, a grey band above the prompt shows the handoff as a bullet journal: `•` open, `×` done with a commit, `–` note, `!` correction. It is at most 10 lines, `/last-recap` has the rest, and it goes away on your next prompt or Esc.
+
 | Command | What it does |
 | --- | --- |
 | `/auto-clear` | status: on or off, threshold, current context %, the last check, a hold if one is set and how it releases |

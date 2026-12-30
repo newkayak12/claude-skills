@@ -286,6 +286,63 @@ for (const surface of SURFACES) {
     await settle()
     expect(seen.toasts).toHaveLength(1)
   })
+
+  // the handoff journal band after an auto-clear: dim rows above the prompt, gone on the first submit
+  const JOURNAL = {
+    goal: 'ship the band',
+    lines: [
+      { mark: '!', text: 'never sed' }, { mark: '!', text: 'verify first' }, { mark: '•', text: 'run tests' },
+      { mark: '•', text: 'fix flaky' }, { mark: '×', text: 'parser in 4608837a' }, { mark: '×', text: 'types committed' },
+      { mark: '–', text: 'keep atoms' }, { mark: '–', text: '1012 pass' },
+    ],
+    more: 3,
+  }
+  const journalRows = (tree: any) => texts(tree).filter(t => t.startsWith('handoff') || /^[!•×–] /.test(t) || t.startsWith('… '))
+  const dimRows = (n: any, out: any[] = []): any[] => {
+    if (n && typeof n === 'object') {
+      if (n.type === 'Text' && journalRows({ type: 'Box', children: [n] }).length) out.push(n)
+      for (const c of [n.children ?? []].flat(3)) dimRows(c, out)
+    }
+    return out
+  }
+
+  test(`${surface}: handoff band, rows dim, capped, gone on the first submit`, { options: { start_band: 'both' } }, async ($, on) => {
+    guardOn = on
+    const { seen } = here({ store: { 'session.last': LAST, [recapKey('/proj')]: RECAP } })
+    await start($, surface)
+    seen.cells.set('session.handoff', JOURNAL)
+    const tree = await (await mountBand($, surface)).drawn()
+    onlyShared(tree)
+    const rows = journalRows(tree)
+    expect(rows[0]).toBe('handoff: ship the band')
+    for (const mark of ['! ', '• ', '× ', '– ']) expect(rows.some(r => r.startsWith(mark)), mark).toBe(true)
+    expect(rows).toContain('… 3 more · /last-recap')
+    expect(rows.length).toBeLessThanOrEqual(10)
+    const dim = dimRows(tree)
+    expect(dim).toHaveLength(rows.length)
+    expect(dim.every(t => t.props?.dimColor === true)).toBe(true)
+    const other = texts(tree).filter(t => !rows.includes(t))
+    expect(other.some(l => l.includes('last session: 4 files, 2 commits, 1 denied'))).toBe(true)
+    expect(other.some(l => l.includes('last recap of this project'))).toBe(true)
+    await $.prompt.submit({ text: 'next', origin: { kind: 'composer' }, wait: false } as never)
+    const after = await (await mountBand($, surface)).drawn()
+    onlyShared(after)
+    expect(journalRows(after)).toEqual([])
+    const left = texts(after)
+    expect(left.some(l => l.includes('last session: 4 files, 2 commits, 1 denied'))).toBe(true)
+    expect(left.some(l => l.includes('last recap of this project'))).toBe(true)
+    expect(left).toEqual(other)
+  })
+
+  test(`${surface}: handoff band, null value shows nothing`, async ($, on) => {
+    guardOn = on
+    const { seen } = here()
+    await start($, surface)
+    seen.cells.set('session.handoff', null)
+    const tree = await (await mountBand($, surface)).drawn()
+    onlyShared(tree)
+    expect(journalRows(tree)).toEqual([])
+  })
 }
 
 // ---- headless: surfaces [] opens nothing and toasts nothing ----

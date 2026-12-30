@@ -124,7 +124,11 @@ const world = (w: World = {}) => {
         return { result: {}, text: 'stopped' }
       },
     },
-    ui: { toast: (t: string) => void s.toasts.push(t), open: async (o: unknown) => void s.opened.push(o) },
+    ui: {
+      toast: (t: string) => void s.toasts.push(t),
+      open: async (o: unknown) => void s.opened.push(o),
+      resolve: () => ({ Box: 'Box', Text: 'Text' }),
+    },
     model: {
       fork: async () => {
         s.forks++
@@ -1036,6 +1040,96 @@ for (const surface of SURFACES) {
   })
 }
 
+
+const SEVEN = [
+  '1. Goal: ship the band', '2. Direction:', '- run tests', '3. In progress: editing', '4. Decisions:', '- parser shipped in 4608837a',
+  '- keep atoms', '5. Open:', '- flaky', '6. Corrections:', '- never sed', '7. Facts:', '- 1012 pass',
+].join('\n')
+const handoffCell = (s: { cells: Map<string, unknown> }) => s.cells.get('session.handoff') as any
+// the Text rows of the band, in order, with the next() child left out
+const bandRows = async (s: any) => {
+  const out: any = await s.handlers.get('ui.render')!(s.$, { props: {} }, async () => 'NEXT')
+  if (!out || out === 'NEXT') return out
+  const kids = out.children.flat(2)
+  return { rows: kids.filter((c: any) => c?.type === 'Text'), tail: kids.at(-1) }
+}
+
+test('session.handoff: a successful clear sets the journal band; row and toast unchanged', async () => {
+  const s = world({ fork: { isAnswered: true, text: SEVEN } })
+  await s.turn()
+  await settle()
+  const j = handoffCell(s)
+  expect(j.goal).toBe('ship the band')
+  expect(new Set(j.lines.map((l: any) => l.mark))).toEqual(new Set(['!', '•', '×', '–']))
+  expect(s.loads[0].messages[0].text.startsWith(HANDOFF_HEADER)).toBe(true)
+  expect(s.loads[0].messages[0].text).toContain(SEVEN)
+  expect(s.toasts.some(t => t.includes('context cleared'))).toBe(true)
+  const b = await bandRows(s)
+  expect(b.rows[0].children).toEqual(['handoff: ship the band'])
+  expect(b.rows.every((r: any) => r.props.dimColor === true && r.props.wrap === 'truncate-end')).toBe(true)
+  expect(b.rows[1].children).toEqual(['! never sed'])
+  expect(b.tail).toBe('NEXT')
+})
+
+test('session.handoff: a recap with no recognisable sections shows the dim /last-recap line', async () => {
+  const s = world({ fork: { isAnswered: true, text: 'just prose, no numbered sections' } })
+  await s.turn()
+  await settle()
+  const b = await bandRows(s)
+  expect(b.rows[0].children).toEqual(['handoff'])
+  expect(b.rows).toHaveLength(2)
+  expect(b.rows[1].children).toEqual(['/last-recap shows the handoff'])
+  expect(b.rows[1].props.dimColor).toBe(true)
+})
+
+test('session.handoff: no band on load reject, load skip, fork not answered, stale', async () => {
+  for (const w of [
+    { load: 'reject' as const },
+    { load: 'skip' as const },
+    { fork: { isAnswered: false, reason: 'x' } },
+  ]) {
+    const s = world({ fork: { isAnswered: true, text: SEVEN }, ...w })
+    await s.turn()
+    await settle()
+    expect(handoffCell(s)).toBeUndefined()
+  }
+  const s = world({ fork: { isAnswered: true, text: SEVEN } })
+  s.duringFork = () => void (s.rowCount = 9)
+  await s.turn()
+  await settle()
+  expect(s.loads).toHaveLength(0)
+  expect(handoffCell(s)).toBeUndefined()
+})
+
+test('session.handoff: no band when no surface is left after the swap', async () => {
+  const s = world({ fork: { isAnswered: true, text: SEVEN } })
+  s.duringFork = () => void (s.$.session.surfaces = async () => [])
+  await s.turn()
+  await settle()
+  expect(s.loads).toHaveLength(1)
+  expect(handoffCell(s)).toBeUndefined()
+})
+
+test('session.handoff: prompt.submit and Esc clear it and pass the event on once; no band means no write', async () => {
+  for (const [event, e] of [['prompt.submit', { wait: false }], ['ui.key', { key: 'escape' }]] as const) {
+    const s = world({ fork: { isAnswered: true, text: SEVEN } })
+    await s.turn()
+    await settle()
+    expect(handoffCell(s)).toBeTruthy()
+    let calls = 0
+    const r = await s.handlers.get(event)!(s.$, e, async (x: unknown) => (calls++, x))
+    expect(calls).toBe(1)
+    expect(r).toBe(e)
+    expect(handoffCell(s)).toBeNull()
+    expect(await bandRows(s)).toBe('NEXT')
+  }
+  const s = world()
+  const set = s.$.state.set
+  let writes = 0
+  s.$.state.set = async (...a: any[]) => (writes++, set(...a))
+  await s.handlers.get('prompt.submit')!(s.$, { wait: true }, async (x: unknown) => x)
+  expect(writes).toBe(0)
+})
 
 test('AC-11 /handoff output is unchanged (compact.test.ts holds the rest): recapNow still keeps the text it returns', async () => {
   const s = world({ surfaces: [], fork: { isAnswered: true, text: 'RECAP' } })

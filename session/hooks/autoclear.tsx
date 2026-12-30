@@ -1,10 +1,10 @@
-import { atom, update } from 'claude-code'
+import { atom, read, update } from 'claude-code'
 import type { On, PluginOptions } from 'claude-code'
 
 import { recapNow } from './compact.tsx'
 import { loadDenials } from './guard.tsx'
-import { recapKey } from './recap.ts'
-import type { Recap } from './recap.ts'
+import { handoffJournal, recapKey } from './recap.ts'
+import type { Journal, Recap } from './recap.ts'
 import { BOARD_OPEN } from './board.ts'
 import type { BoardTab } from './board.ts'
 import { discardStop, forgetStop, noteBackground, noteSession, noteSessionEnd, noteStop, runningWork, stopBackground } from './running.ts'
@@ -26,6 +26,9 @@ import type { Claim, Hold, LogEntry, Settings } from './autoclear-logic.ts'
 
 // The board's tab; the same cell compact.tsx writes ('clears' joins BoardTab with the board change).
 const boardTab = atom({ plugin: 'session', key: 'boardTab' } as const, 'sessions' as BoardTab)
+
+// The handoff as a dim bullet journal above the prompt, until the first prompt submit (or Esc on the terminal).
+const handoffBand = atom({ plugin: 'session', key: 'handoff' } as const, null as Journal | null)
 
 // Module variables survive a /clear (same process) and are lost only on a hot reload.
 // After a clear: the log entry whose tokensAfter the next answer turn of the new conversation fills.
@@ -209,6 +212,10 @@ async function runClear($: any, r: Reading, entryId: string, owner: string, over
     // the swap empties plugin state; a denials pane left open reads the store again
     await loadDenials($)
     await rekeyRecap($, id)
+    // after the load: the swap empties plugin state; interactive only
+    try {
+      if ((((await $.session.surfaces()) as string[]) ?? []).length > 0) await update($, handoffBand, () => handoffJournal(h.text))
+    } catch {}
     pendingAfter = { id: entryId, session: id }
     say(`auto-clear: ${r.percent}% ≥ ${r.threshold}% → handoff kept, context cleared`)
   } catch (err) {
@@ -216,6 +223,10 @@ async function runClear($: any, r: Reading, entryId: string, owner: string, over
   } finally {
     await releaseClaim($, r.session, owner)
   }
+}
+
+async function dismiss($: any) {
+  if (await read($, handoffBand)) await update($, handoffBand, () => null)
 }
 
 export const register = (on: On, options: PluginOptions) => {
@@ -330,6 +341,36 @@ export const register = (on: On, options: PluginOptions) => {
       // A snapshot serves one turn, read or not.
       if (!gathering) discardStop()
     }
+  }).catch(($, e, next) => next(e))
+
+  // The first prompt submit ends the band; it never changes the prompt. The matcher is here because memo.tsx holds
+  // this module's one unmatched prompt.submit (a second one is refused at load); wait is a boolean, so it hears every submit.
+  on('prompt.submit', { wait: [true, false] }, async ($, e, next) => {
+    await dismiss($)
+    return next(e)
+  }).catch(($, e, next) => next(e))
+
+  // Esc on the terminal prompt ends it too; the key goes on unchanged.
+  on('ui.key', { component: 'Prompt', key: 'escape' }, async ($, e, next) => {
+    await dismiss($)
+    return next(e)
+  }).catch(($, e, next) => next(e))
+
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    const j = await read($, handoffBand)
+    if (!j || e.props.hasSurvey) return next(e)
+    const { Box, Text } = $.ui.resolve(e)
+    return (
+      <Box flexDirection="column">
+        <Text dimColor wrap="truncate-end">{j.goal ? `handoff: ${j.goal}` : 'handoff'}</Text>
+        {j.lines.map((l, i) => (
+          <Text key={i} dimColor wrap="truncate-end">{`${l.mark} ${l.text}`}</Text>
+        ))}
+        {j.lines.length === 0 && <Text dimColor wrap="truncate-end">/last-recap shows the handoff</Text>}
+        {j.more > 0 && <Text dimColor wrap="truncate-end">{`… ${j.more} more · /last-recap`}</Text>}
+        {await next(e)}
+      </Box>
+    )
   }).catch(($, e, next) => next(e))
 
   on('command.run', { command: 'auto-clear' }, async ($, e) => {
