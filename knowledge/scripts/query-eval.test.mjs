@@ -6,7 +6,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { appendNeighbors, applyOrder, collectNeighbors, computeMetrics, decomposeQueries, gateOpen, rrfFuse, splitMetrics } from './query-eval.mjs';
+import { writeAssocVault } from './fixtures/assoc-vault.mjs';
+import {
+  appendNeighbors, applyOrder, collectNeighbors, computeMetrics, decomposeQueries, expansionStats, gateOpen, rrfFuse, splitMetrics,
+} from './query-eval.mjs';
 import { buildIndex, evalQuestions } from './sqlite-knowledge.mjs';
 
 const SCRIPT = fileURLToPath(new URL('./query-eval.mjs', import.meta.url));
@@ -257,10 +260,10 @@ test('baseline output carries graph_expand null, neighbors_gate null, required_c
 });
 
 test('--graph-expand and --neighbors-gate are accepted and recorded; a gate needs the neighbors arm', () => {
-  const sides = runEval(['--arm', 'neighbors', '--neighbors-gate', 'sides', '--graph-expand', '0.2:1', '--limit', '5']);
+  const sides = runEval(['--arm', 'neighbors', '--neighbors-gate', 'sides', '--graph-expand', 'on', '--limit', '5']);
   assert.equal(sides.status, 0, sides.stderr);
   assert.equal(sides.json.neighbors_gate, 'sides');
-  assert.equal(sides.json.graph_expand, '0.2:1');
+  assert.equal(sides.json.graph_expand, 'on');
   assert.equal(sides.json.model_calls, 0);
   const always = runEval(['--arm', 'neighbors', '--limit', '5']);
   assert.equal(always.json.neighbors_gate, 'always');
@@ -272,6 +275,63 @@ test('--graph-expand and --neighbors-gate are accepted and recorded; a gate need
   assert.match(gate.stderr, /always, sides/);
   const off = runEval(['--arm', 'baseline', '--graph-expand', 'off', '--limit', '5']);
   assert.deepEqual(off.json.questions, runEval(['--arm', 'baseline', '--limit', '5']).json.questions);
+});
+
+test('--graph-expand takes off, auto or on, and --weights pinned or store', () => {
+  for (const [args, message] of [
+    [['--graph-expand', '0.2:1'], /--graph-expand must be one of off, auto, on/],
+    [['--weights', 'mine'], /--weights must be one of pinned, store/],
+  ]) {
+    const result = runEval(['--arm', 'baseline', '--limit', '1', ...args]);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, message);
+  }
+});
+
+test('--weights store uses the stored lexical weight; pinned, the default, keeps 0.3', () => {
+  const root = join(work, 'vault-weights');
+  cpSync(VAULT, root, { recursive: true });
+  writeFileSync(join(root, '_knowledge', 'config.json'), JSON.stringify({
+    calibration: { 'hash/local-hash-v1:384': { lexical_weight: 0.55 } },
+  }));
+  const run = (...args) => runEval(['--root', root, '--arm', 'baseline', '--limit', '3', ...args]).json;
+  const pinned = run();
+  assert.equal(pinned.weights, 'pinned');
+  assert.equal(pinned.fusion_weights.lexical, 0.3);
+  const stored = run('--weights', 'store');
+  assert.equal(stored.weights, 'store');
+  assert.equal(stored.fusion_weights.lexical, 0.55);
+});
+
+test('expansionStats counts opened, reached, kept and placed, and the right answers in each', () => {
+  const step = (open, kept, dropped, placed) => ({
+    gate: { open }, kept_ids: kept, dropped: dropped.map((id) => ({ id, reason: 'min_cos' })), placed_ids: placed,
+  });
+  assert.deepEqual(expansionStats([
+    { required: ['a', 'b', 'c'], graph: step(true, ['a', 'x'], ['b', 'y', 'z'], ['x']) },
+    { required: ['q'], graph: step(true, ['q'], [], ['q']) },
+    { required: ['m'], graph: step(false, [], [], []) },
+    { required: ['m'], graph: undefined },
+  ]), {
+    opened: 2, reached: 6, kept: 3, kept_right: 2, precision: 2 / 3,
+    placed: 2, placed_right: 1, placed_precision: 0.5, dropped_right: 1, kept_not_placed_right: 1,
+  });
+  const none = expansionStats([{ required: ['a'], graph: step(true, [], ['a'], []) }]);
+  assert.equal(none.precision, null);
+  assert.equal(none.placed_precision, null);
+  assert.equal(none.dropped_right, 1);
+});
+
+test('the output carries the expansion of each limit-8 search', () => {
+  const root = join(work, 'vault-assoc');
+  writeAssocVault(root);
+  const on = runEval(['--root', root, '--arm', 'baseline', '--limit', '6', '--graph-expand', 'on']);
+  assert.equal(on.status, 0, on.stderr);
+  assert.equal(on.json.expansion.opened, 6);
+  assert.ok(on.json.expansion.reached >= on.json.expansion.kept && on.json.expansion.kept > 0);
+  const off = runEval(['--root', root, '--arm', 'baseline', '--limit', '6', '--graph-expand', 'off']);
+  assert.equal(off.json.expansion.opened, 0);
+  assert.equal(off.json.expansion.precision, null);
 });
 
 test('--seed-db copies the index into the work dir and leaves the source untouched', async () => {

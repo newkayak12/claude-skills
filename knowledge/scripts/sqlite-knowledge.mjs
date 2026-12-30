@@ -67,6 +67,7 @@ function parseArgs(argv) {
     lexicalWeight: null,
     mmr: null,
     graphExpand: null,
+    question: null,
     embedChars: null,
     // Unset here: resolveSettings applies env, calibration and default, and validates.
     trigramShare: null,
@@ -75,6 +76,7 @@ function parseArgs(argv) {
     spanWeight: null,
     spanCandidates: null,
     sweep: null,
+    stages: null,
     rerankerUrl: null,
     rerankerModel: null,
     rerankDepth: DEFAULT_RERANK_DEPTH,
@@ -119,6 +121,7 @@ function parseArgs(argv) {
     else if (arg === '--lexical-weight') options.lexicalWeight = Number(value());
     else if (arg === '--mmr') options.mmr = value();
     else if (arg === '--graph-expand') options.graphExpand = value();
+    else if (arg === '--question') options.question = value();
     else if (arg === '--embed-chars') options.embedChars = Number(value());
     else if (arg === '--trigram-share') options.trigramShare = Number(value());
     else if (arg === '--span-chars') options.spanChars = Number(value());
@@ -138,6 +141,7 @@ function parseArgs(argv) {
     else if (arg === '--sweep') {
       options.sweep = value().split(',').map((part) => Number(part.trim()));
     }
+    else if (arg === '--stages') options.stages = value();
     else if (arg === '--workspace') options.workspace = value();
     else if (arg === '--schema') options.schema = value();
     else if (arg === '--sql-out') options.sqlOut = value();
@@ -148,6 +152,9 @@ function parseArgs(argv) {
 
   if (!['index', 'search', 'neighbors', 'get', 'status', 'serve', 'eval', 'list', 'migrate', 'calibrate', 'suggest-aliases'].includes(command)) {
     throw new Error(`Unknown command: ${command}`);
+  }
+  if (options.stages !== null && command !== 'calibrate') {
+    throw new Error('--stages belongs to the calibrate command');
   }
   if (!['note', 'none'].includes(options.group)) {
     throw new Error('--group must be note or none');
@@ -243,7 +250,7 @@ async function main(argv = process.argv.slice(2)) {
     result = await calibrateAndIndex(root, { ...options, trapSignals: true });
   }
   else if (options.command === 'search') result = await searchIndex(root, options.query, options);
-  else if (options.command === 'neighbors') result = graphNeighbors(root, options.query, options);
+  else if (options.command === 'neighbors') result = await graphNeighbors(root, options.query, options);
   else if (options.command === 'get') result = getDocument(root, options.query, options);
   else if (options.command === 'status') result = indexStatus(root, options);
   else if (options.command === 'eval') {

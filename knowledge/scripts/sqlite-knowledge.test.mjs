@@ -7,6 +7,21 @@ import { fileURLToPath } from 'node:url';
 import { fixture, vectorSeed, withLibrary } from './fixtures/engine-kit.mjs';
 import { buildIndex, parseArgs } from './sqlite-knowledge.mjs';
 
+test('neighbors --question returns what knowledge_neighbors with a question returns', () => fixture(async (root) => {
+  vectorSeed(root);
+  const env = { KNOWLEDGE_SQLITE_VECTOR: 'off' };
+  await withLibrary('off', () => buildIndex(root, { provider: 'hash' }));
+  assert.equal(parseArgs(['neighbors', 'x', '--question', 'why']).question, 'why');
+  const run = await cli(['neighbors', 'checkout', '--question', '결제 승인', '--root', root], env);
+  assert.equal(run.code, 0, run.stderr);
+  const found = JSON.parse(run.stdout);
+  assert.ok(Array.isArray(found.notes) && found.graph_expand);
+  const { stdout } = await mcpCall(root, env, {
+    name: 'knowledge_neighbors', arguments: { query: 'checkout', question: '결제 승인' },
+  });
+  assert.deepEqual(JSON.parse(stdout.trim()).result.structuredContent, found);
+}));
+
 test('parses commands and validates bounded options', () => {
   assert.deepEqual(
     parseArgs(['search', 'payments', '--limit', '3', '--kind', 'chunk']).command,
@@ -17,7 +32,7 @@ test('parses commands and validates bounded options', () => {
   assert.equal(parseArgs(['eval', '--lexical-weight', '0.55']).lexicalWeight, 0.55);
   assert.throws(() => parseArgs(['eval', '--lexical-weight', '1.4']), /--lexical-weight/);
   assert.equal(parseArgs(['search', 'x']).graphExpand, null);
-  assert.equal(parseArgs(['search', 'x', '--graph-expand', '0.2:2']).graphExpand, '0.2:2');
+  assert.equal(parseArgs(['search', 'x', '--graph-expand', 'auto']).graphExpand, 'auto');
   assert.throws(() => parseArgs(['search', 'x', '--graph-expands', '1']), /Unknown argument/);
 });
 
@@ -122,6 +137,17 @@ test('an index with the library missing tries one install, warns once and search
     assert.equal(found.vector_path, 'js');
     assert.ok(found.results.length > 0);
   });
+}));
+
+test('--stages reaches calibrate only; another command or an unknown stage is refused', () => fixture(async (root) => {
+  vectorSeed(root);
+  const env = { KNOWLEDGE_SQLITE_VECTOR: 'off' };
+  assert.equal(parseArgs(['calibrate', '--stages', 'graph_expand']).stages, 'graph_expand');
+  assert.equal(parseArgs(['calibrate']).stages, null);
+  assert.throws(() => parseArgs(['index', '--stages', 'graph_expand']), /--stages.*calibrate/);
+  const failed = await cli(['calibrate', '--root', root, '--stages', 'spam'], env);
+  assert.equal(failed.code, 1);
+  assert.match(failed.stderr, /unknown calibrate stage "spam"/);
 }));
 
 test('KNOWLEDGE_SQLITE_VECTOR=off never asks the registry and prints no warning', () => fixture(async (root) => {

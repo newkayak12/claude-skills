@@ -53,7 +53,7 @@ const MCP_TOOLS = [
         source_kind: { type: 'string', description: 'Origin of the document: url, mcp, file, or an explicit source_kind value.' },
         group: { type: 'string', enum: ['note', 'none'], default: 'note', description: 'note keeps one best result per note so chunks do not crowd out sibling notes.' },
         mmr: { type: ['number', 'string'], description: "Diversify the final list: 'off' or a lambda from 0 to 1 (lower spreads results more). Numeric strings such as '0.7' are accepted. Omitted leaves the KNOWLEDGE_MMR env or default in charge." },
-        graph_expand: { type: ['number', 'string'], description: "Pull in notes linked to the top results: 'off', 'on', a weight above 0 up to 1, '<weight>:<hops>' (hops 1 or 2) or '<weight>:<hops>:pagerank'. Numeric strings such as '0.2' are accepted. Omitted leaves KNOWLEDGE_GRAPH_EXPAND, the store config or the default in charge." },
+        graph_expand: { type: ['string', 'object'], description: "Add up to two linked notes at the end of the results (ranks 1-5 never change): 'off', 'auto' (only when the top scores are close), 'on' (always; for a decomposed sub-query) or {mode, gap, min_cos, merge, hops}. Omitted leaves KNOWLEDGE_GRAPH_EXPAND, the store config or the calibration in charge." },
         recency: { type: 'boolean', description: 'Order same-topic results newest first and superseded notes below their replacement, from catalog metadata. Off unless set here, by env or by the store config.' },
       },
       additionalProperties: false,
@@ -102,7 +102,7 @@ const MCP_TOOLS = [
   },
   {
     name: 'knowledge_neighbors',
-    description: 'Traverse direct incoming or outgoing relationships for a graph node stored in SQLite.',
+    description: 'Traverse direct incoming or outgoing relationships for a graph node stored in SQLite. With question it also returns notes: up to two linked notes that fit the question.',
     inputSchema: {
       type: 'object',
       required: ['query'],
@@ -111,6 +111,7 @@ const MCP_TOOLS = [
         direction: { type: 'string', enum: ['in', 'out', 'both'], default: 'both' },
         relationship: { type: 'string' },
         limit: { type: 'integer', minimum: 1, maximum: 100, default: 25 },
+        question: { type: 'string', description: 'The question being answered. Walks the graph from this node (parent, child, moc, index and tag links excluded; direction, relationship and limit do not apply to the walk), judges what it reaches against the question and returns the kept notes in notes, with graph_expand diagnostics.' },
       },
       additionalProperties: false,
     },

@@ -145,7 +145,7 @@ test('without a fixed root, a tool call uses the Codex workspace from _meta', as
   assert.equal(noMeta.result.structuredContent.root, pluginDir);
 }));
 
-test('knowledge_search passes graph_expand through, accepts a numeric string and rejects junk', async () => fixture(async (root) => {
+test('knowledge_search passes graph_expand through, word or object, and rejects the old weight',async () => fixture(async (root) => {
   write(join(root, 'notes', 'a.md'), '# A\n\nledger retry\n');
   write(join(root, '_knowledge', 'catalog.jsonl'), jsonl([{ id: 'a', path: 'notes/a.md', title: 'A' }]));
   const call = async (args) => (await handleMcpMessage({
@@ -155,11 +155,56 @@ test('knowledge_search passes graph_expand through, accepts a numeric string and
     jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'knowledge_index', arguments: { provider: 'hash' } },
   }, { root, db: null });
   assert.ok(MCP_TOOLS.find((tool) => tool.name === 'knowledge_search').inputSchema.properties.graph_expand);
-  for (const graph_expand of ['off', '0.2', 0.2, '0.2:2']) {
+  assert.deepEqual(MCP_TOOLS.find((tool) => tool.name === 'knowledge_search').inputSchema.properties.graph_expand.type, ['string', 'object']);
+  for (const graph_expand of ['off', 'auto', 'on', { mode: 'on', hops: 2 }]) {
     const done = (await call({ query: 'ledger', graph_expand })).result;
-    assert.equal(done.isError ?? false, false, String(graph_expand));
+    assert.equal(done.isError ?? false, false, JSON.stringify(graph_expand));
   }
-  // The engine reads the value later (U2); here it must reach searchIndex as graphExpand and the schema stays closed.
-  const bad = await call({ query: 'ledger', graphExpand: '0.2' });
+  assert.match(JSON.stringify(await call({ query: 'ledger', graph_expand: '0.2' })), /off, auto, on/);
+  // It reaches searchIndex as graphExpand, and the schema stays closed.
+  const bad = await call({ query: 'ledger', graphExpand: 'on' });
   assert.match(JSON.stringify(bad), /does not accept the argument graphExpand/);
+}));
+
+test('knowledge_neighbors: without question the edge listing is unchanged; with one it adds judged notes', async () => fixture(async (root) => {
+  const names = ['alpha', 'beta', 'gamma'];
+  for (const name of names) write(join(root, 'notes', `${name}.md`), `# ${name}\n\nledger retry ${name}\n`);
+  write(join(root, '_knowledge', 'catalog.jsonl'), jsonl(names.map((id) => ({ id, path: `notes/${id}.md`, title: id }))));
+  write(join(root, '_graph', 'nodes.jsonl'), jsonl(names.map((id) => ({ id, canonical_name: id, label: 'Note' }))));
+  write(join(root, '_graph', 'edges.jsonl'), jsonl([
+    { id: 'e1', source: 'alpha', target: 'beta', type: 'links' },
+    { id: 'e2', source: 'gamma', target: 'alpha', type: 'parent' },
+  ]));
+  const call = async (name, args) => (await handleMcpMessage({
+    jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args },
+  }, { root, db: null })).result;
+  await call('knowledge_index', { provider: 'hash' });
+  assert.ok(MCP_TOOLS.find((tool) => tool.name === 'knowledge_neighbors').inputSchema.properties.question);
+
+  const plain = (await call('knowledge_neighbors', { query: 'alpha' })).structuredContent;
+  const node = (id) => ({ id, canonical_name: id, label: 'Note', aliases: [] });
+  const edge = (id, source, target, type) => ({
+    id, source: node(source), target: node(target), relationship_type: type, evidence: plain.edges[0].evidence, source_refs: [],
+  });
+  assert.deepEqual(plain, {
+    root: plain.root,
+    database: plain.database,
+    query: 'alpha',
+    node: node('alpha'),
+    edges: [edge('e1', 'alpha', 'beta', 'links'), edge('e2', 'gamma', 'alpha', 'parent')],
+  });
+
+  const asked = (await call('knowledge_neighbors', { query: 'alpha', question: 'ledger retry' })).structuredContent;
+  const { notes, graph_expand: graph, ...listing } = asked;
+  assert.deepEqual(listing, plain);
+  assert.deepEqual(notes.map((note) => note.id), ['beta']);
+  assert.deepEqual({ ...notes[0], semantic_score: typeof notes[0].semantic_score },
+    { id: 'beta', title: 'beta', path: 'notes/beta.md', hop: 1, semantic_score: 'number' });
+  assert.deepEqual(graph.gate, { open: true, reason: 'explicit request' });
+  assert.deepEqual(graph.kept_ids, ['beta']);
+  assert.equal(typeof graph.min_cos, 'number');
+
+  const none = (await call('knowledge_neighbors', { query: 'nothing-here', question: 'ledger retry' })).structuredContent;
+  assert.equal(none.node, null);
+  assert.deepEqual(none.notes, []);
 }));
