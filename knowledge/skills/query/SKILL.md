@@ -71,7 +71,7 @@ When the `knowledge-local` MCP tools are connected, use them before scanning JSO
 7. `vector_path` in a search result tells which path answered (sqlite-vector or JavaScript). `vector_error` appears only when the extension failed to load, initialise or scan; in the other cases (not installed, off, index built without it) the reason is `vector.reason` in `knowledge_status` or `knowledge_index` output. Never run the sqlite-vector installer by hand to answer a question; `knowledge_index` installs it when it builds, and search never does.
 8. Compose the answer yourself from the returned evidence and cite original `source_ref` or `path` values.
 
-Read [references/local-sqlite.md](references/local-sqlite.md) for exact MCP routing, embedding modes, CLI, Docker operation, and failure handling. If the MCP server is unavailable, continue with the portable asset discovery below.
+Read [references/local-sqlite.md](references/local-sqlite.md) for exact MCP routing, embedding modes, CLI, Docker operation, and failure handling. If the MCP server is unavailable, continue with the portable asset discovery below. Graph expansion and why it is gated and filtered: [references/graph-retrieval.md](references/graph-retrieval.md).
 
 For a build, rebuild, refresh, or MD/JSONL-to-SQLite synchronization request whose primary outcome is the index itself, route to `knowledge:sqlite-index-builder`. Query-time refreshes may remain in this skill when they are only a prerequisite to answering the user's question.
 
