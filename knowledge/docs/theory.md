@@ -97,6 +97,34 @@
 - **다르게 간 지점**: 이 플러그인은 커뮤니티 요약을 만들지 않습니다. 그래프는 **요약 대상이 아니라 근거 경로**이고,
   대조·비교 같은 "사이에 있는 지식"은 LLM 요약 대신 사람이 검증할 수 있는 relation 노트로 명시합니다.
 
+### 3.4 연상 확장 — 확산 활성화와 버리기
+
+- **이론**: 사람은 단서에 든 *개념*에서 회상을 시작해 연상을 따라 퍼뜨리고, 한 홉마다 약해진다(확산 활성화).
+  연결이 많은 개념일수록 연결 하나에 실리는 활성화가 약하다(팬 효과). HippoRAG는 이것을 개념 그래프 위의
+  Personalized PageRank로 옮겼고, HippoRAG 2는 문단 노드를 같은 그래프에 두고 PPR 전에 관련 없는 연상을
+  LLM으로 걸러 낸다(recognition memory). CRAG는 가져온 문서마다 평가기로 쓸지·버릴지 정하고, ToG-2는 홉마다
+  점수 낮은 관계·개체를 잘라 상위 W개만 다음 홉에 넘긴다. SPRIG는 LLM 없이 개체 동시출현 그래프 + PPR만으로
+  CPU에서 돌리며, 그래프가 멀티홉 재현율을 올리는 경우와 강한 RRF 하이브리드로 충분한 경우가 갈린다고 보고한다.
+- **출처**: A. Collins & E. Loftus, *A Spreading-Activation Theory of Semantic Processing*, Psychological Review 1975;
+  J. Anderson, *Retrieval of Propositional Information from Long-Term Memory* (fan effect), Cognitive Psychology 1974;
+  B. Gutiérrez et al., [HippoRAG](https://arxiv.org/abs/2405.14831), NeurIPS 2024;
+  B. Gutiérrez et al., [From RAG to Memory (HippoRAG 2)](https://arxiv.org/abs/2502.14802), ICML 2025;
+  S. Yan et al., [Corrective Retrieval Augmented Generation](https://arxiv.org/abs/2401.15884), 2024;
+  S. Ma et al., [Think-on-Graph 2.0](https://arxiv.org/abs/2407.10805), ICLR 2025;
+  Z. Guo et al., [LightRAG](https://arxiv.org/abs/2410.05779), 2024;
+  Q. Wang, [Democratizing GraphRAG (SPRIG)](https://arxiv.org/abs/2602.23372), 2025.
+  구조 기반 RAG(RAPTOR, GraphRAG, LightRAG, HippoRAG 1)가 단순 QA에서 F1 5~10을 잃는다는 수치는 요약 자료에서
+  읽었고 원문 표로 확인하지 않았다.
+- **적용**: [query/references/graph-retrieval.md](../skills/query/references/graph-retrieval.md) —
+  확장은 게이트가 열릴 때만, 시드는 1차 상위 결과 + 질의의 typed 개념, 시드 가중치는 specificity(팬 효과),
+  `parent` 간선 제외, 1~2홉. 끌려온 후보는 질의 벡터 거리 → 모델별 기준값 → Top-K로 판별하고 1차 순위는
+  밀어내지 않는다.
+- **측정 근거** (실 vault, 2026-12-30): 간선 87%가 노트 간 링크, 의미 관계는 2%. 정답 2개 이상 질문 62/212는
+  정답끼리 전부 링크 1~2홉 안. 의미 관계만 따르면 50개가 끊긴다. 정답 노트의 이웃은 평균 12개.
+- **다르게 간 지점**: 개념 그래프를 LLM으로 새로 뽑지 않고, 볼트의 링크와 typed 노드를 그대로 쓴다. 판별은 LLM이
+  아니라 이미 저장된 벡터 거리로 한다(서버 없음). 모든 질의에 이웃을 더했던 첫 구현은 허브가 상위 8개를 차지해
+  실 vault 모든 조합에서 졌다 — 이 절의 규칙은 그 실패에서 나왔다.
+
 ---
 
 ## 4. 검색 (Retrieval)
@@ -476,3 +504,9 @@ Dwork식 재사용 holdout 메커니즘은 없고 "한 번만 본다"는 절차 
 | 22 | Anthropic 2024, *Contextual Retrieval* | §4.7, §4.9 |
 | 23 | Günther et al. 2024, *Late Chunking* | §4.9 |
 | 24 | Vectorize.io, [*Hindsight*](https://github.com/vectorize-io/hindsight) (2026) | §9 |
+| 25 | Collins & Loftus 1975, *Spreading activation*; Anderson 1974, fan effect | §3.4 |
+| 26 | Gutiérrez et al. 2024, *HippoRAG*; 2025, *HippoRAG 2* | §3.4 |
+| 27 | Yan et al. 2024, *CRAG* | §3.4 |
+| 28 | Ma et al. 2025, *Think-on-Graph 2.0* | §3.4 |
+| 29 | Guo et al. 2024, *LightRAG* | §3.4 |
+| 30 | Wang 2025, *SPRIG* | §3.4 |
