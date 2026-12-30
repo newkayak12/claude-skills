@@ -7,6 +7,12 @@ never retire them as duplicates, and never reference superpowers.
 
 ## Ready
 
+### Urgent
+
+238. **[긴급도 높음] teams daemon: budget sweep stops when nothing is accepted, instead of looping**
+   - Why: 2026-12-30, task 7f2a40a3 (teams 0.72.1, cwd claude-skills/chore): no work after 2026-12-24 10:30, yet the daemon appended `budget_swept {nothing_accepted: true}` to the ledger several times a second for 6 days — daemon CPU 98%, ledger 326 MB, fseventsd 100%. Cause in code unverified. Worked around by killing the daemon and `tm_retry` (attempt 4). User: "-> 백로그".
+   - Acceptance: a sweep with nothing accepted backs off or ends the loop (no ledger write when state is unchanged); a test runs the daemon idle and asserts bounded ledger growth and CPU.
+
 Priority (user, 2026-10-17): "사용자 UI친화가 우선순위가 높아" — the UI cards below come first.
 Card 101 comes before them (user, 2026-10-29: "최우선").
 The portfolio flow comes before everything (user, 2026-10-30: "전체적으로 계획 한거 백로그로 넣고
@@ -109,6 +115,7 @@ toasts).
    - Acceptance: after the trophy 0.13.0 rollout, PostHog shows `diag_hook_error` by label (or none) — the mode named from it. (Table test shipped 2026-12-23, E-4eb6f978, trophy 0.14.1, 352/0; PostHog 2026-12-23: 0 `diag_hook_error` ever — wait for data.)
 
 ### teams plugin bugs
+
 
 223. **teams: fill the 장 (EPIC leader) seat — CEO (main) / 장 / 구성원, only real problems reach main** — E-bc401db6 partial ($42.92 of $40, PRD only): PRD + findings accepted (11 stories, 47 AC, 19 OQ) and split P1-P7 judged sound, all in `01910089` on branch `teams/teams-fill-epic-leader-seat-ceo/PLAN-F1-prd-epic-leader-seat` (keep it); next Sprint builds from that PRD with a larger box, after card 228
    - Why: user, 2026-12-24, comparing teams with https://code.claude.com/docs/en/agent-teams: "현재 구조가 Main(나, CEO) 그 아래 장, 그래 구성원 이렇게"; "장 자리가 사실상 비어 있다 -> 이거 채워야만 해"; "진짜 문제가 있는 것만 나한테 올라와야함 그러니까 main SEssion을 자꾸 쓰지". Today the TaskLeader is the daemon (code), so leader judgment rises to main: picking carry-over and opening the next Sprint, `tm_retry({repackage})` on an integrate conflict, asks the answer node forwards, coordinating several EPICs. History: v0.13.0 removed the model TaskLeader because it only polled and relayed ($14.19 of a $45.92 run, 0 files, 0 decisions; `_repo/docs/plans/2026-09-21-teams-server-owns-the-loop.md`). Official agent teams cannot be the whole answer: one team per session, a lead's teammates stop when its session ends, `-p` forms no team.
