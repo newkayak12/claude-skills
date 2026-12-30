@@ -589,7 +589,7 @@ of 5 or less adds nothing.
   A reached note is kept only if its stored vector passes `min_cos` against the query. The reply's
   `graph_expand` says whether the gate opened and what was kept, dropped and replaced.
 - **Explicit request:** `knowledge_neighbors` (CLI `neighbors <node> --question`) with `question` runs
-  the same walk and judge from one node and returns `notes`.
+  the walk and `min_cos` cut from one node and returns `notes`, ordered by cosine, without a reranker.
 - **Calibration:** `calibrate` saves a setting for a model only when two-answer queries gain and no
   single-answer query loses; `--stages graph_expand` runs that stage alone. On the repo's synthetic
   associative fixture it saves nothing for `hash`. The gated step is not measured on a real vault.

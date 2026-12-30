@@ -563,7 +563,7 @@ vLLM이 해당합니다. `KNOWLEDGE_EMBED_URL` / `embed.url`, `KNOWLEDGE_EMBED_M
   저장된 벡터가 질의에 대해 `min_cos`를 넘을 때만 남습니다. 응답의 `graph_expand`가 게이트가 열렸는지와
   남긴 것, 버린 것, 밀려난 것을 알려 줍니다.
 - **명시 요청:** `knowledge_neighbors`(CLI `neighbors <node> --question`)에 `question`을 주면 한 노드에서
-  같은 탐색과 판별을 돌려 `notes`를 반환합니다.
+  탐색과 `min_cos` 판별을 돌려 `notes`를 코사인 순으로 반환합니다. 리랭커는 돌지 않습니다.
 - **보정:** `calibrate`는 정답이 둘인 질의가 좋아지고 정답 하나인 질의가 잃는 것이 없을 때만 모델별
   설정을 저장합니다. `--stages graph_expand`는 그 단계만 돌립니다. 저장소의 합성 연상 fixture에서
   `hash`는 아무것도 저장하지 않습니다. 이 게이트 방식은 실제 볼트에서 측정하지 않았습니다.
