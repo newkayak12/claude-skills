@@ -105,16 +105,25 @@
   LLM으로 걸러 낸다(recognition memory). CRAG는 가져온 문서마다 평가기로 쓸지·버릴지 정하고, ToG-2는 홉마다
   점수 낮은 관계·개체를 잘라 상위 W개만 다음 홉에 넘긴다. SPRIG는 LLM 없이 개체 동시출현 그래프 + PPR만으로
   CPU에서 돌리며, 그래프가 멀티홉 재현율을 올리는 경우와 강한 RRF 하이브리드로 충분한 경우가 갈린다고 보고한다.
-- **출처**: A. Collins & E. Loftus, *A Spreading-Activation Theory of Semantic Processing*, Psychological Review 1975;
-  J. Anderson, *Retrieval of Propositional Information from Long-Term Memory* (fan effect), Cognitive Psychology 1974;
-  B. Gutiérrez et al., [HippoRAG](https://arxiv.org/abs/2405.14831), NeurIPS 2024;
-  B. Gutiérrez et al., [From RAG to Memory (HippoRAG 2)](https://arxiv.org/abs/2502.14802), ICML 2025;
-  S. Yan et al., [Corrective Retrieval Augmented Generation](https://arxiv.org/abs/2401.15884), 2024;
-  S. Ma et al., [Think-on-Graph 2.0](https://arxiv.org/abs/2407.10805), ICLR 2025;
-  Z. Guo et al., [LightRAG](https://arxiv.org/abs/2410.05779), 2024;
-  Q. Wang, [Democratizing GraphRAG (SPRIG)](https://arxiv.org/abs/2602.23372), 2025.
-  구조 기반 RAG(RAPTOR, GraphRAG, LightRAG, HippoRAG 1)가 단순 QA에서 F1 5~10을 잃는다는 수치는 요약 자료에서
-  읽었고 원문 표로 확인하지 않았다.
+- **출처** (2026-12-30 원문 대조; 심리학 두 편은 원문 미열람, 서지만):
+  - A. Collins & E. Loftus, *A Spreading-Activation Theory of Semantic Processing*, Psychological Review 1975;
+    J. Anderson, *Retrieval of Propositional Information from Long-Term Memory* (fan effect), Cognitive Psychology 1974.
+  - B. J. Gutiérrez et al., [HippoRAG](https://arxiv.org/abs/2405.14831), NeurIPS 2024 — 질의 개체마다 코사인 최근접
+    KG 노드 1개를 시드로, 시드 확률에 node specificity `s_i = |P_i|^-1`(그 노드가 추출된 문단 수의 역수)을 곱한 뒤
+    PPR(damping 0.5). specificity를 빼면 평균 R@2 57.4 → 54.7, R@5 72.9 → 70.9 (Table 5).
+  - B. J. Gutiérrez et al., [From RAG to Memory (HippoRAG 2)](https://arxiv.org/abs/2502.14802), ICML 2025 (PMLR 267) —
+    문단 노드를 `contains` 간선으로 개념에 잇고, 임베딩으로 뽑은 상위 triple을 LLM이 걸러(recognition memory)
+    살아남은 것만 시드로; 하나도 안 남으면 임베딩 검색 결과를 그대로 쓴다. 구조 기반 RAG는 단순 사실 질문에서
+    밀집 검색보다 "considerably" 떨어진다 — Table 2 F1 평균(7개 데이터셋): NV-Embed-v2 57.0, RAPTOR 48.8,
+    GraphRAG 49.6, LightRAG 6.6, HippoRAG 53.1, HippoRAG 2 59.8.
+  - S.-Q. Yan et al., [Corrective Retrieval Augmented Generation](https://arxiv.org/abs/2401.15884), arXiv 2024 —
+    T5-large(0.77B) 평가기가 질문-문서 쌍마다 관련도를 매기고 Correct / Incorrect / Ambiguous 행동을 고른다.
+  - S. Ma et al., [Think-on-Graph 2.0](https://arxiv.org/abs/2407.10805), ICLR 2025 — 관계는 점수 0.2 미만을 버리고
+    상위 W, 개체는 문맥 chunk 점수로 상위 W만 다음 반복의 시드(W=3, 깊이 3).
+  - Z. Guo et al., [LightRAG](https://arxiv.org/abs/2410.05779), arXiv 2024 — low-level(개체·관계) / high-level(주제) 이중 검색.
+  - Q. Wang, [Democratizing GraphRAG (SPRIG)](https://arxiv.org/abs/2602.23372), arXiv 2025-12-27 — CPU 전용,
+    LLM 없는 NER 동시출현 그래프 + PPR. 별칭 정리와 허브 가지치기로 질의 시간 16–28% 감소, Recall@10 변화 미미.
+    그래프가 멀티홉 재현율을 돕는 경우와 RRF 하이브리드로 충분한 경우를 가른다.
 - **적용**: [query/references/graph-retrieval.md](../skills/query/references/graph-retrieval.md) —
   확장은 게이트가 열릴 때만, 시드는 1차 상위 결과 + 질의의 typed 개념, 시드 가중치는 specificity(팬 효과),
   `parent` 간선 제외, 1~2홉. 끌려온 후보는 질의 벡터 거리 → 모델별 기준값 → Top-K로 판별하고 1차 순위는
