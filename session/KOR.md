@@ -219,6 +219,7 @@ headless 실행(`claude -p`)에서는 이 명령들이 텍스트를 출력합니
 한 세션에서 `main`으로의 `git push`가 성공하면(`origin main`, `HEAD:main`, `x:main`, main 브랜치에서의 그냥 push), 같은 저장소에서 최근 30분 안에 움직인 다른 열린 세션마다 `main moved to <sha> … Fetch before editing or bumping versions.` 메시지가 갑니다. 세션당 2분에 한 번까지이고, 이 세션에는 `main moved: told N of M` toast가 뜹니다. headless 실행은 보내지 않습니다.
 
 ## 상태
+- `0.19.3`: /handoff와 자동 clear가 남기는 recap에 Facts 칸이 생겼습니다. 버전, 커밋, 테스트 수, %, 확인된 원인을 정확한 값으로 남겨 clear 뒤에도 수치가 이어집니다.
 - `0.19.2`: 조직 정책이 `classic.Stop` hook을 건너뛰어도 자동 clear가 계속 미루지 않습니다. 백그라운드 셸·에이전트·모니터·워크플로를 시작할 때 기록해 두었다가 clear 직전에 멈추고, 멈춘 목록을 handoff에 남깁니다. hook이 오는 환경에서는 그대로입니다.
 - `0.19.1`: 자동 clear가 컨텍스트 %를 `/context`와 같은 기준(압축 창 대비 토큰)으로 읽습니다. 28%인 세션을 11%로 읽어 임계치를 건너뛰던 문제를 고쳤습니다.
 - `0.19.0`: 자동 clear(`/auto-clear`, 기본 꺼짐, 30%): 임계치에서 smart-compact의 handoff를 쓰고 `/clear`한 뒤 새 컨텍스트는 그 handoff만으로 시작합니다. 이 세션의 서브에이전트나 백그라운드 작업이 돌고 있으면 기다리고, handoff가 실패하면 clear하지 않으며, `/config`의 꺼짐이 항상 우선합니다(카드 221).

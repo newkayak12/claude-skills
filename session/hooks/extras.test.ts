@@ -34,6 +34,7 @@ const world = (on: any, w: { store?: Record<string, unknown>; cost?: number; sur
 test('corrections reads the 6th section and drops "none"', () => {
   expect(corrections(RECAP)).toEqual(['verify before saying done', 'reply in Korean'])
   expect(corrections('6. Corrections:\n- none\n')).toEqual([])
+  expect(corrections('6. Corrections:\n- a\n7. Facts: x\n- 1790 pass\n')).toEqual(['a'])
   expect(corrections('no such section')).toEqual([])
 })
 

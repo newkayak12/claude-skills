@@ -9,6 +9,7 @@ Sections:
 4. Decisions: what was settled that the next steps must respect, with the reason; finished work only as one line with its commit
 5. Open: unfinished work and known problems not covered by Direction
 6. Corrections: things the user had to correct more than once, one per line starting with "- "; write "- none" if there were none
+7. Facts: numbers and findings verified this session that a later question may ask about — versions, commits, test counts, percentages, thresholds, which component caused what, what is pushed or not. One per line, exact values; mark unverified ones
 Plain text, no preamble.`
 
 export type Recap = { text: string; ts: number; sessionId: string }
