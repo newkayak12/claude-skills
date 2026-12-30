@@ -5,7 +5,11 @@
 //   node knowledge/scripts/query-eval.mjs --root <vault> --provider hash|ollama [--model <m>]
 //     --arm baseline|rrf|rerank|rrf-rerank|depth|hyde|decompose|rewrite|neighbors [--limit N] [--salt <s>] [--max-total-usd <usd>]
 //     --cache <dir> --out <file.json> [--procedures <file>] [--seed-db <index.sqlite>]
-//     [--graph-expand <v>] [--neighbors-gate always|sides]
+//     [--graph-expand off|auto|on] [--weights pinned|store] [--neighbors-gate always|sides]
+//
+// --weights pinned (default) searches with lexical weight 0.3; store passes no
+// weight, so the store's calibration entry or the engine default applies. The
+// output's `expansion` counts what graph expansion did in the limit-8 searches.
 //   node knowledge/scripts/query-eval.mjs compare <a.json> <b.json>
 //
 // The model makes two decisions only: the paraphrases (rrf) and the order of the
@@ -48,7 +52,10 @@ const FLAGS = {
   '--seed-db': 'seedDb',
   '--graph-expand': 'graphExpand',
   '--neighbors-gate': 'neighborsGate',
+  '--weights': 'weights',
 };
+const EXPANSIONS = ['off', 'auto', 'on'];
+const WEIGHTS = ['pinned', 'store'];
 const RRF_K = 60; // score = 1 / (60 + rank)
 const RRF_SEARCH_LIMIT = 20;
 const RRF_TOP = 10;
@@ -176,6 +183,32 @@ const splitMetrics = (questions) => {
   };
 };
 
+// records: {required, graph}, `graph` the search reply's graph_expand. Reached
+// notes are the kept and the dropped ones; a right answer is a required note,
+// counted as dropped whatever the reason. A precision of nothing is null.
+function expansionStats(records) {
+  const stats = {
+    opened: 0, reached: 0, kept: 0, kept_right: 0, precision: null,
+    placed: 0, placed_right: 0, placed_precision: null, dropped_right: 0, kept_not_placed_right: 0,
+  };
+  for (const { required, graph } of records) {
+    if (!graph) continue;
+    const right = (ids) => ids.filter((id) => required.includes(id)).length;
+    const dropped = graph.dropped.map((item) => item.id);
+    stats.opened += graph.gate.open ? 1 : 0;
+    stats.reached += graph.kept_ids.length + dropped.length;
+    stats.kept += graph.kept_ids.length;
+    stats.kept_right += right(graph.kept_ids);
+    stats.placed += graph.placed_ids.length;
+    stats.placed_right += right(graph.placed_ids);
+    stats.dropped_right += right(dropped);
+    stats.kept_not_placed_right += right(graph.kept_ids.filter((id) => !graph.placed_ids.includes(id)));
+  }
+  if (stats.kept) stats.precision = stats.kept_right / stats.kept;
+  if (stats.placed) stats.placed_precision = stats.placed_right / stats.placed;
+  return stats;
+}
+
 const firstRankOf = (ranks) => {
   const hit = ranks.filter((rank) => rank !== null);
   return hit.length ? Math.min(...hit) : null;
@@ -259,6 +292,8 @@ async function run(options) {
   const started = performance.now();
   const questions = [];
   let partial = false;
+  const expansions = [];
+  let fusionWeights = null;
   try {
     const db = join(work, 'index.sqlite');
     if (options.seedDb) {
@@ -267,12 +302,20 @@ async function run(options) {
       }
     }
     await buildIndex(root, { db, backend: 'sqlite', provider: options.provider, model: options.model, embedChars: null, ollamaUrl });
-    const search = async (query, limit) => {
-      const found = await searchIndex(root, query, { db, backend: 'sqlite', lexicalWeight: 0.3, vectorPath: 'auto', ollamaUrl, limit, ...(options.graphExpand ? { graphExpand: options.graphExpand } : {}) });
+    const searchReply = async (query, limit) => {
+      const found = await searchIndex(root, query, { db, backend: 'sqlite', ...(options.weights === 'pinned' ? { lexicalWeight: 0.3 } : {}), vectorPath: 'auto', ollamaUrl, limit, ...(options.graphExpand ? { graphExpand: options.graphExpand } : {}) });
       if (found.query_embedding?.applied === false) {
         throw new Error(`query embedding failed: ${found.query_embedding.error}`);
       }
-      return found.results;
+      fusionWeights = found.fusion_weights;
+      return found;
+    };
+    const search = async (query, limit) => (await searchReply(query, limit)).results;
+    // The window of 8 that is scored, with what the graph step did there.
+    const window8 = async (question, required) => {
+      const found = await searchReply(question, 8);
+      expansions.push({ required, graph: found.graph_expand });
+      return distinctNotes(found.results);
     };
     const evidence = (id) => {
       const doc = getDocument(root, id, { db, backend: 'sqlite', kind: 'note' });
@@ -292,10 +335,10 @@ async function run(options) {
         let ranks5 = null;
         if (options.arm === 'baseline') {
           ranks5 = rankedRequired(distinctNotes(await search(question, 5)), required, 5);
-          list = distinctNotes(await search(question, 8));
+          list = await window8(question, required);
         } else if (options.arm === 'neighbors') {
           const top5 = distinctNotes(await search(question, 5));
-          list = distinctNotes(await search(question, 8));
+          list = await window8(question, required);
           const open = gateOpen(options.neighborsGate, question);
           const extra = open ? neighborNotes(list) : [];
           ranks5 = rankedRequired(open ? appendNeighbors(top5, extra, 5) : top5, required, 5);
@@ -360,6 +403,9 @@ async function run(options) {
     partial,
     graph_expand: options.graphExpand ?? null,
     neighbors_gate: options.arm === 'neighbors' ? options.neighborsGate : null,
+    weights: options.weights,
+    fusion_weights: fusionWeights,
+    expansion: expansionStats(expansions),
     metrics,
     metrics_by_size: splitMetrics(questions),
     questions: questions.map(({ id, required_count, first_rank, ranks, ranks5 }) => ({ id, required_count, first_rank, ranks, ranks5 })),
@@ -425,6 +471,9 @@ function parseArgs(argv) {
   if (options.neighborsGate !== undefined && options.arm !== 'neighbors') throw new Error('--neighbors-gate needs --arm neighbors');
   options.neighborsGate ??= 'always';
   if (!GATES.includes(options.neighborsGate)) throw new Error(`--neighbors-gate must be one of ${GATES.join(', ')}`);
+  if (options.graphExpand !== undefined && !EXPANSIONS.includes(options.graphExpand)) throw new Error(`--graph-expand must be one of ${EXPANSIONS.join(', ')}`);
+  options.weights ??= 'pinned';
+  if (!WEIGHTS.includes(options.weights)) throw new Error(`--weights must be one of ${WEIGHTS.join(', ')}`);
   if (options.seedDb !== undefined && !existsSync(options.seedDb)) throw new Error(`--seed-db not found: ${options.seedDb}`);
   if (options.limit !== null) options.limit = Number(options.limit);
   if (options.limit !== null && !(Number.isInteger(options.limit) && options.limit > 0)) throw new Error('--limit must be a positive integer');
@@ -450,7 +499,10 @@ async function main(argv) {
   return result.partial ? 3 : 0;
 }
 
-export { appendNeighbors, collectNeighbors, applyOrder, computeMetrics, gateOpen, splitMetrics, decomposeQueries, distinctNotes, readSection, rrfFuse };
+export {
+  appendNeighbors, collectNeighbors, applyOrder, computeMetrics, expansionStats, gateOpen, splitMetrics, decomposeQueries,
+  distinctNotes, readSection, rrfFuse,
+};
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main(process.argv.slice(2)).then((code) => process.exit(code), (error) => {

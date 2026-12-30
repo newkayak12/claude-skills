@@ -1,17 +1,19 @@
 // Picks the search settings for one embedding model from the store's own notes.
 // Up to three sentences are held out of a temporary copy of a note, the copy is
-// indexed, and each sentence is a query whose answer is that note. No evaluation
-// set is read.
+// indexed, and each sentence is a query whose answer is that note; the
+// graph_expand stage joins sentences of two linked notes into a query with two
+// answers. No evaluation set is read.
 import { createHash } from 'node:crypto';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { setImmediate as yieldToSignals } from 'node:timers/promises';
 import { backendName } from './knowledge-backend.mjs';
-import { calibrationKey, loadEmbedConfig } from './knowledge-config.mjs';
+import { calibrationKey, loadEmbedConfig, resolveSettings } from './knowledge-config.mjs';
 import { ARTIFACT_PATHS, CONFIG_PATH, findKnowledgeRoot, inside, readStoreConfig } from './knowledge-paths.mjs';
 import { buildIndex, searchIndex } from './sqlite-backend.mjs';
 import { openIndex, readMetadata, releaseIndex, resolveDbPath } from './sqlite-db.mjs';
+import { readGraph } from './sqlite-graph-expand.mjs';
 import {
   DEFAULT_DIMENSIONS,
   DEFAULT_OLLAMA_MODEL,
@@ -40,6 +42,10 @@ const NEAR = 0.05;
 
 const DEFAULT_TRIGRAM_SHARE = 0.3;
 const SPAN_OFF = { chars: 0, neighbors: 1, weight: 0 };
+
+const STAGES = ['embed_chars', 'lexical_weight', 'trigram_share', 'span', 'graph_expand'];
+const MIN_PAIRS = 20;
+const MAX_PAIRS = 400;
 
 const hashOf = (text) => createHash('sha256').update(String(text)).digest('hex');
 const byHash = (idOf) => (left, right) => hashOf(idOf(left)).localeCompare(hashOf(idOf(right)));
@@ -174,7 +180,13 @@ function buildTempVault(root, target) {
     .filter((record) => String(record.text ?? record.content ?? '').trim()));
 
   const allNodes = read('nodes');
-  const nodes = [...allNodes].sort(byHash(nodeId)).slice(0, MAX_CORPUS_NODES);
+  let nodes = [...allNodes].sort(byHash(nodeId));
+  if (nodes.length > MAX_CORPUS_NODES) {
+    // The nodes of the sampled notes first, mapped as the index maps them.
+    const paths = new Set(notes.map((note) => note.record.path).filter(Boolean));
+    const ofNote = (record) => ids.has(nodeId(record)) || paths.has(record.note_path ?? record.path);
+    nodes = [...nodes.filter(ofNote), ...nodes.filter((record) => !ofNote(record))].slice(0, MAX_CORPUS_NODES);
+  }
   writeJsonl('nodes', without(nodes, heldOut));
   let edges = read('edges');
   if (nodes.length < allNodes.length) {
@@ -233,19 +245,33 @@ function metrics(ranks) {
   return { combined: of(['full', 'low']), full: of(['full']), low: of(['low']), title: of(['title']) };
 }
 
+const meanReciprocal = (rank) => mean(ranksOf(rank, ['full', 'low']).map(reciprocal));
+
+function keepsFound(incumbent, ranks) {
+  const now = metrics(incumbent);
+  const next = metrics(ranks);
+  return next.combined.found5 >= now.combined.found5 && next.combined.found8 >= now.combined.found8
+    && next.title.found8 >= now.title.found8;
+}
+
 // Ranks are per note, `{full: [], low: [], title}`, a rank from 1 or null, one
 // per held-out sentence. A note's score is the mean over its queries, so the t
 // test counts notes: sentences of one note are not independent. The candidate
-// with the best mean MRR difference replaces the incumbent only when differences
-// picked on one half and scored on the other give t >= 1.645, both halves gain or
-// hold, and no found count drops. There is no second choice.
-function selectCandidate({ halves, incumbent, candidates }) {
-  const score = (rank) => mean(ranksOf(rank, ['full', 'low']).map(reciprocal));
+// with the best mean score difference (`score`, by default the MRR) replaces the
+// incumbent only when differences picked on one half and scored on the other give
+// t >= 1.645, both halves gain or hold, and `hold(index)` accepts it (by default:
+// no found count drops). There is no second choice; with `screen`, candidates
+// that `hold` refuses are out before the choice instead.
+function selectCandidate({
+  halves, incumbent, candidates, score = meanReciprocal, screen = false,
+  hold = (index) => keepsFound(incumbent, candidates[index]),
+}) {
   const diffs = candidates.map((ranks) => ranks.map((rank, note) => score(rank) - score(incumbent[note])));
   const inHalf = (values, half) => values.filter((_, note) => halves[note] === half);
+  const eligible = [...diffs.keys()].filter((index) => !screen || hold(index));
   // -1 is the incumbent, which keeps a tie; then the earlier candidate.
-  const best = (of) => diffs.reduce((top, values, index) => (
-    mean(of(values)) > top.mean + 1e-12 ? { index, mean: mean(of(values)) } : top), { index: -1, mean: 0 }).index;
+  const best = (of) => eligible.reduce((top, index) => (
+    mean(of(diffs[index])) > top.mean + 1e-12 ? { index, mean: mean(of(diffs[index])) } : top), { index: -1, mean: 0 }).index;
   const picks = { A: best((values) => inHalf(values, 'B')), B: best((values) => inHalf(values, 'A')) };
   const unseen = halves.map((half, note) => diffs[picks[half]]?.[note] ?? 0);
   const average = mean(unseen);
@@ -256,14 +282,88 @@ function selectCandidate({ halves, incumbent, candidates }) {
 
   const leader = best((values) => values);
   const means = diffs.map((values) => ({ A: mean(inHalf(values, 'A')), B: mean(inHalf(values, 'B')), all: mean(values) }));
-  const holds = (ranks) => {
-    const now = metrics(incumbent);
-    const next = metrics(ranks);
-    return next.combined.found5 >= now.combined.found5 && next.combined.found8 >= now.combined.found8
-      && next.title.found8 >= now.title.found8;
-  };
-  const passes = leader >= 0 && t >= T_CRITICAL && means[leader].A >= 0 && means[leader].B >= 0 && holds(candidates[leader]);
+  const passes = leader >= 0 && t >= T_CRITICAL && means[leader].A >= 0 && means[leader].B >= 0 && hold(leader);
   return { chosen: passes ? leader : null, t, means };
+}
+
+// --- the graph stage ---------------------------------------------------------
+
+// Single-answer queries may not lose anything: MRR@8 (unrounded), found@5,
+// found@8 and title found@8.
+function keepsSingles(incumbent, ranks) {
+  const mrr = (all) => mean(all.flatMap((rank) => ranksOf(rank, ['full', 'low']).map(reciprocal)));
+  return keepsFound(incumbent, ranks) && mrr(ranks) >= mrr(incumbent) - 1e-12;
+}
+
+// `{singles, pairs}`: per-note ranks and one recall score per pair. The choice is
+// on pair recall, among the candidates that keep every single-answer number.
+function selectGraphCandidate({ halves, incumbent, candidates }) {
+  return selectCandidate({
+    halves,
+    incumbent: incumbent.pairs,
+    candidates: candidates.map((candidate) => candidate.pairs),
+    score: (recall) => recall,
+    screen: true,
+    hold: (index) => keepsSingles(incumbent.singles, candidates[index].singles),
+  });
+}
+
+// The note pairs a walked edge joins, as the temporary index stores them.
+function linkedNotes(vault, dbPath) {
+  const { db } = openIndex(vault, dbPath);
+  try {
+    const graph = readGraph(db);
+    return graph.edges.map(({ source, target }) => [source, target].map((id) => graph.nodes.get(id)?.note_id));
+  } finally {
+    db.close();
+  }
+}
+
+// Queries with two answers: a held-out sentence of one linked note followed by
+// the low-overlap form of the other's next one, in both directions.
+function pairQueries(queries, linked) {
+  const byId = new Map(queries.map((query) => [query.id, query]));
+  const keys = new Set(linked
+    .filter(([a, b]) => a !== b && byId.has(a) && byId.has(b))
+    .map((pair) => JSON.stringify([...pair].sort())));
+  return [...keys].sort(byHash((key) => key)).slice(0, MAX_PAIRS).map((key) => {
+    const answers = JSON.parse(key);
+    return {
+      answers,
+      half: parseInt(hashOf(`half:${key}`).slice(0, 2), 16) % 2 ? 'B' : 'A',
+      texts: [answers, [...answers].reverse()].flatMap(([from, to]) => {
+        const other = byId.get(to).sentences;
+        return byId.get(from).sentences.map((sentence, i) => `${sentence.full} ${other[(i + 1) % other.length].low}`);
+      }),
+    };
+  });
+}
+
+// The fixed candidate list. `best` holds the best cosine of each held-out query.
+// Highest min_cos first, so a tie goes to the stricter judge.
+function graphCandidates(best, trained) {
+  const sorted = [...best].sort((left, right) => left - right);
+  const at = (q) => Math.max(-1, Math.min(1, Number(sorted[Math.floor(q * (sorted.length - 1))].toFixed(6))));
+  return [[0.25, 0.1, 1], [0.1, 0.1, 1], [0, 0.1, 1], [0.1, 0.05, 1], [0.1, 0.1, 2]]
+    .flatMap(([q, gap, hops]) => (trained ? ['beat', 'slots'] : ['slots'])
+      .map((merge) => ({ mode: 'auto', gap, min_cos: at(q), merge, hops })))
+    .sort((left, right) => right.min_cos - left.min_cos);
+}
+
+function stageList(stages) {
+  if (stages === undefined || stages === null) return null;
+  const names = [stages].flat().flatMap((item) => String(item).split(',')).map((name) => name.trim());
+  const unknown = names.find((name) => !STAGES.includes(name));
+  if (unknown !== undefined || !names.length) {
+    throw new Error(`unknown calibrate stage "${unknown ?? ''}": name one or more of ${STAGES.join(', ')}`);
+  }
+  return names;
+}
+
+// No full calibration yet: no entry, only a hand-written dedup_cos, or what a
+// partial run wrote into such an entry.
+function needsCalibration(stored) {
+  return stored === undefined || String(Object.keys(stored ?? {})) === 'dedup_cos' || stored?.partial?.uncalibrated === true;
 }
 
 // --- the run -----------------------------------------------------------------
@@ -281,16 +381,19 @@ function readConfig(path) {
 }
 
 // Read again at the end, so a key added during the run survives, the entry's
-// hand-written dedup_cos included. The file may
-// hold an API key: the draft is never wider than it, and a link stays a link.
-function saveEntry(path, key, entry) {
+// hand-written dedup_cos included; `entryOf` builds the entry from that one. The
+// file may hold an API key: the draft is never wider than it, and a link stays a
+// link.
+function saveEntry(path, key, entryOf) {
   const config = readConfig(path);
   mkdirSync(dirname(path), { recursive: true });
   const exists = existsSync(path);
   const file = exists ? realpathSync(path) : path;
   const mode = exists ? statSync(file).mode & 0o777 : null;
   const draft = `${file}.${process.pid}.tmp`;
-  const dedupCos = config.calibration?.[key]?.dedup_cos;
+  const previous = config.calibration?.[key];
+  const entry = entryOf(previous);
+  const dedupCos = previous?.dedup_cos;
   const saved = dedupCos === undefined ? entry : { ...entry, dedup_cos: dedupCos };
   rmSync(draft, { force: true });
   try {
@@ -346,6 +449,9 @@ async function calibrate(inputRoot, options = {}) {
   }
   const configPath = join(root, CONFIG_PATH);
   readConfig(configPath);
+  // Named stages only: the others keep their stored values, which form the first pass.
+  const only = stageList(options.stages);
+  const runs = (name) => !only || only.includes(name);
   const { embed, provider, model, dimensions, key } = embeddingModel(root, options);
   const ollamaUrl = options.ollamaUrl || DEFAULT_OLLAMA_URL;
   const connection = {
@@ -365,6 +471,13 @@ async function calibrate(inputRoot, options = {}) {
     span: SPAN_OFF,
     graph_expand: 'off',
   };
+  const first = { ...defaults };
+  if (only) {
+    const stored = resolveSettings({}, {}, readConfig(configPath).calibration?.[key]);
+    for (const name of STAGES) first[name] = stored[name] ?? defaults[name];
+    // Measured only by its own stage, against no expansion.
+    first.graph_expand = 'off';
+  }
 
   let temp;
   // For a process that owns its signals: remove the copy, then die of the signal.
@@ -406,7 +519,8 @@ async function calibrate(inputRoot, options = {}) {
       await buildIndex(vault, { ...connection, db, embedChars });
     };
     const embeddingCache = new Map();
-    const measure = async (settings) => {
+    // The result window of each text under these settings.
+    const searcher = (settings) => {
       const pinned = {
         ...connection,
         db: indexes.get(settings.embed_chars),
@@ -420,24 +534,49 @@ async function calibrate(inputRoot, options = {}) {
         spanCandidates: 20,
         graphExpand: settings.graph_expand,
       };
+      return async (text) => {
+        // A hash search never leaves the microtask queue, where no signal arrives.
+        if (signals.length) await yieldToSignals();
+        const found = await searchIndex(vault, text, pinned);
+        if (!found.query_embedding.applied) throw new Error(`query embedding failed: ${found.query_embedding.error}`);
+        return found.results;
+      };
+    };
+    // Per-note ranks; `best` is the best cosine of each sentence query.
+    const measure = async (settings) => {
+      const search = searcher(settings);
       const ranks = [];
       for (const query of queries) {
-        const rankOf = async (text) => {
-          // A hash search never leaves the microtask queue, where no signal arrives.
-          if (signals.length) await yieldToSignals();
-          const found = await searchIndex(vault, text, pinned);
-          if (!found.query_embedding.applied) throw new Error(`query embedding failed: ${found.query_embedding.error}`);
-          const at = found.results.findIndex((item) => item.note_id === query.id);
+        const rank = { full: [], low: [], title: null, best: [] };
+        const rankOf = async (text, best) => {
+          const results = await search(text);
+          const cosines = results.map((item) => item.semantic_score).filter(Number.isFinite);
+          if (best && cosines.length) best.push(Math.max(...cosines));
+          const at = results.findIndex((item) => item.note_id === query.id);
           return at < 0 ? null : at + 1;
         };
-        const rank = { full: [], low: [], title: await rankOf(query.title) };
+        rank.title = await rankOf(query.title);
         for (const { full, low } of query.sentences) {
-          rank.full.push(await rankOf(full));
-          rank.low.push(await rankOf(low));
+          rank.full.push(await rankOf(full, rank.best));
+          rank.low.push(await rankOf(low, rank.best));
         }
         ranks.push(rank);
       }
       return ranks;
+    };
+    // Per pair, the mean share of its two notes in the window over its queries.
+    const measurePairs = async (settings, pairs) => {
+      const search = searcher(settings);
+      const scores = [];
+      for (const { answers, texts } of pairs) {
+        const recall = [];
+        for (const text of texts) {
+          const found = new Set((await search(text)).map((item) => item.note_id));
+          recall.push(answers.filter((id) => found.has(id)).length / answers.length);
+        }
+        scores.push(mean(recall));
+      }
+      return scores;
     };
 
     let clock = Date.now();
@@ -445,55 +584,95 @@ async function calibrate(inputRoot, options = {}) {
       stages[name] = Date.now() - clock;
       clock = Date.now();
     };
-    await build(defaults.embed_chars);
-    let settings = { ...defaults };
+    await build(first.embed_chars);
+    let settings = { ...first };
     let incumbent = await measure(settings);
+    const before = metrics(incumbent).combined;
     lap('prepare');
 
     const halves = queries.map((query) => query.half);
+    const addRows = (name, values, ranks, { chosen, t, means }, extra = () => ({})) => {
+      const row = (value, index, mean_d) => ({
+        stage: name,
+        candidate: value,
+        ...metrics(index < 0 ? incumbent : ranks[index]),
+        ...extra(index),
+        mean_d,
+        t: Number.isFinite(t) ? Number(t.toFixed(3)) : 'inf',
+        default: index < 0,
+        chosen: index < 0 ? chosen === null : chosen === index,
+      });
+      rows.push(row(settings[name], -1, { A: 0, B: 0, all: 0 }));
+      values.forEach((value, index) => rows.push(row(value, index,
+        Object.fromEntries(Object.entries(means[index]).map(([half, d]) => [half, Number(d.toFixed(4))])))));
+    };
     const stage = async (name, values) => {
       const candidates = [];
       for (const value of values) candidates.push(await measure({ ...settings, [name]: value }));
-      const { chosen, t, means } = selectCandidate({ halves, incumbent, candidates });
-      const row = (value, ranks, mean_d, picked, isDefault) => ({
-        stage: name,
-        candidate: value,
-        ...metrics(ranks),
-        mean_d,
-        t: Number.isFinite(t) ? Number(t.toFixed(3)) : 'inf',
-        default: isDefault,
-        chosen: picked,
-      });
-      rows.push(row(settings[name], incumbent, { A: 0, B: 0, all: 0 }, chosen === null, true));
-      values.forEach((value, index) => rows.push(row(value, candidates[index],
-        Object.fromEntries(Object.entries(means[index]).map(([half, d]) => [half, Number(d.toFixed(4))])),
-        chosen === index, false)));
-      if (chosen !== null) {
-        settings = { ...settings, [name]: values[chosen] };
-        incumbent = candidates[chosen];
+      const selected = selectCandidate({ halves, incumbent, candidates });
+      addRows(name, values, candidates, selected);
+      if (selected.chosen !== null) {
+        settings = { ...settings, [name]: values[selected.chosen] };
+        incumbent = candidates[selected.chosen];
       }
       lap(name);
     };
 
-    const tokens = await modelContextTokens(provider, model, { ollamaUrl });
-    const windows = windowCandidates(defaults.embed_chars, tokens, longestDocument(root, provider, model));
-    if (windows.length) {
-      for (const chars of windows) await build(chars);
-      await stage('embed_chars', windows);
+    let graph;
+    const graphStage = async () => {
+      const pairs = pairQueries(queries, linkedNotes(vault, indexes.get(settings.embed_chars)));
+      const best = incumbent.flatMap((rank) => rank.best);
+      graph = { pairs: pairs.length };
+      if (pairs.length < MIN_PAIRS || !best.length) {
+        graph.reason = `${pairs.length} linked pairs of query notes and ${MIN_PAIRS} are needed; expansion stays off`;
+        return;
+      }
+      const values = graphCandidates(best, provider !== 'hash');
+      const now = { singles: incumbent, pairs: await measurePairs(settings, pairs) };
+      const candidates = [];
+      for (const value of values) {
+        const tried = { ...settings, graph_expand: value };
+        candidates.push({ singles: await measure(tried), pairs: await measurePairs(tried, pairs) });
+      }
+      const selected = selectGraphCandidate({ halves: pairs.map((pair) => pair.half), incumbent: now, candidates });
+      addRows('graph_expand', values, candidates.map((candidate) => candidate.singles), selected,
+        (index) => ({ pair_recall: Number(mean((index < 0 ? now : candidates[index]).pairs).toFixed(4)) }));
+      if (selected.chosen !== null) {
+        settings = { ...settings, graph_expand: values[selected.chosen] };
+        incumbent = candidates[selected.chosen].singles;
+      }
+      lap('graph_expand');
+    };
+
+    if (runs('embed_chars')) {
+      const tokens = await modelContextTokens(provider, model, { ollamaUrl });
+      const windows = windowCandidates(defaults.embed_chars, tokens, longestDocument(root, provider, model))
+        .filter((chars) => chars !== settings.embed_chars);
+      if (windows.length) {
+        for (const chars of windows) await build(chars);
+        await stage('embed_chars', windows);
+      }
     }
     for (const { name, values } of stagesFor(provider)) {
-      await stage(name, values.filter((value) => value !== defaults[name]));
+      if (runs(name)) await stage(name, values.filter((value) => value !== settings[name]));
     }
+    if (runs('graph_expand')) await graphStage();
 
-    const chosen = Object.fromEntries(Object.entries(settings).filter(([name, value]) => value !== defaults[name]));
+    const chosen = Object.fromEntries(Object.entries(settings)
+      .filter(([name, value]) => runs(name) && value !== defaults[name]));
     const measured = {
       at: new Date().toISOString(),
       queries: queries.length,
       sentences,
-      default: rows[0].combined,
+      default: before,
       chosen: metrics(incumbent).combined,
     };
-    saveEntry(configPath, key, { ...chosen, measured });
+    saveEntry(configPath, key, (previous) => {
+      if (!only) return { ...chosen, measured };
+      // A run stage replaces its key or drops it; `measured` stays the full run's.
+      const kept = Object.fromEntries(Object.entries(previous ?? {}).filter(([name]) => !only.includes(name)));
+      return { ...kept, ...chosen, partial: { ...measured, stages: only, uncalibrated: needsCalibration(previous) } };
+    });
 
     const live = liveMetadata(root, options.db);
     const window = String(settings.embed_chars || 'unbounded');
@@ -505,6 +684,7 @@ async function calibrate(inputRoot, options = {}) {
       config: configPath,
       chosen,
       rows,
+      ...(graph ? { graph_expand: graph } : {}),
       reindex_needed: reindex,
       ...(reindex ? {
         reindex_command: `node "${join(import.meta.dirname, 'sqlite-knowledge.mjs')}" index --root "${root}" --provider ${provider}`
@@ -523,8 +703,8 @@ async function calibrate(inputRoot, options = {}) {
   }
 }
 
-// Calibrates a store that has no entry for its model; an entry that kept every
-// default counts, one holding only dedup_cos does not. A failure is reported and
+// Calibrates a store that has no full calibration for its model; an entry that
+// kept every default counts (see needsCalibration). A failure is reported and
 // leaves the index to go ahead.
 async function calibrateIfMissing(inputRoot, options) {
   if (process.env.KNOWLEDGE_CALIBRATE === 'off') return null;
@@ -533,7 +713,7 @@ async function calibrateIfMissing(inputRoot, options) {
     if (backendName(root, options) !== 'sqlite') return null;
     const { key } = embeddingModel(root, options);
     const stored = readStoreConfig(root).calibration?.[key];
-    if (stored !== undefined && String(Object.keys(stored ?? {})) !== 'dedup_cos') return null;
+    if (!needsCalibration(stored)) return null;
     process.stderr.write(`knowledge: no calibration for ${key}, calibrating before indexing (can take minutes; KNOWLEDGE_CALIBRATE=off skips)\n`);
     const { saved, reason } = await calibrate(root, options);
     return { key, saved, ...(reason ? { reason } : {}) };
@@ -550,7 +730,11 @@ async function calibrateAndIndex(root, options = {}) {
   return calibration ? { ...built, auto_calibration: calibration } : built;
 }
 
-const label = (value) => (typeof value === 'object' ? `${value.chars || 'off'}${value.chars ? `x${value.neighbors}x${value.weight}` : ''}` : String(value));
+function label(value) {
+  if (typeof value !== 'object') return String(value);
+  if (value.merge) return `${value.merge} cos>=${value.min_cos} gap ${value.gap} hops ${value.hops}`;
+  return `${value.chars || 'off'}${value.chars ? `x${value.neighbors}x${value.weight}` : ''}`;
+}
 
 function formatTable(result) {
   const cell = ({ found5, found8, mrr }) => `${found5}/${found8}/${mrr.toFixed(3)}`;
@@ -558,16 +742,21 @@ function formatTable(result) {
   const lines = [header, ...result.rows.map((row) => [
     row.stage, label(row.candidate), cell(row.combined), cell(row.full), cell(row.low), cell(row.title),
     row.mean_d.A.toFixed(4), row.mean_d.B.toFixed(4), String(row.t),
-    [row.default && 'default', row.chosen && 'chosen'].filter(Boolean).join(' '),
+    [row.default && 'default', row.chosen && 'chosen',
+      row.pair_recall !== undefined && `pairs ${row.pair_recall.toFixed(4)}`].filter(Boolean).join(' '),
   ])];
+  const graph = result.graph_expand;
   const widths = header.map((_, column) => Math.max(...lines.map((line) => line[column].length)));
   return [
     `${result.key}: ${result.queries} query notes, ${result.sentences} held-out sentences, ${(result.elapsed_ms.total / 1000).toFixed(1)} s`,
     ...(result.rows.length ? lines.map((line) => line.map((text, column) => text.padEnd(widths[column])).join('  ').trimEnd()) : []),
+    ...(graph ? [`graph_expand: ${graph.reason ?? `${graph.pairs} pairs of linked notes`}`] : []),
     ...(result.reason ? [result.reason] : [`saved to ${result.config}: ${JSON.stringify(result.chosen)}`]),
     ...(result.reindex_needed ? [`reindex needed (${result.reindex_note}):`, result.reindex_command] : []),
     `ms per stage: ${JSON.stringify(result.elapsed_ms.stages)}`,
   ].join('\n');
 }
 
-export { buildTempVault, calibrate, calibrateAndIndex, formatTable, selectCandidate, stagesFor, windowCandidates };
+export {
+  buildTempVault, calibrate, calibrateAndIndex, formatTable, selectCandidate, selectGraphCandidate, stagesFor, windowCandidates,
+};

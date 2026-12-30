@@ -10,7 +10,9 @@ import test, { after } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { fixture, jsonl, write } from './fixtures/engine-kit.mjs';
-import { buildTempVault, calibrate, selectCandidate, windowCandidates } from './sqlite-calibrate.mjs';
+import {
+  buildTempVault, calibrate, calibrateAndIndex, formatTable, selectCandidate, selectGraphCandidate, windowCandidates,
+} from './sqlite-calibrate.mjs';
 import { modelContextTokens } from './sqlite-embed.mjs';
 import { buildIndex, searchIndex } from './sqlite-knowledge.mjs';
 
@@ -337,6 +339,232 @@ test('selection: a note is scored by the mean over its sentences', () => {
   const note = (full) => halves.map(() => ({ full, low: full, title: 1 }));
   const { means } = selectCandidate({ halves, incumbent: note([null, null, null]), candidates: [note([1, 2, null])] });
   assert.equal(means[0].all, 0.5);
+});
+
+// --- the graph_expand stage ---------------------------------------------------
+
+const GRAPH_KEY = 'ollama/e5:fake';
+// Note i (even) links to note i + 1: 22 pairs. `edges` 19 is one under the minimum.
+function seedGraph(root, edges = NOTES / 2) {
+  seed(root);
+  write(join(root, '_graph', 'nodes.jsonl'), jsonl(Array.from({ length: NOTES }, (_, i) => (
+    { id: `note-${i}`, canonical_name: `Node ${i}`, label: 'Note' }))));
+  write(join(root, '_graph', 'edges.jsonl'), jsonl(Array.from({ length: edges }, (_, i) => (
+    { source: `note-${2 * i}`, target: `note-${(2 * i) + 1}`, type: 'links' }))));
+  // Meaning only: the second answer of a pair query cannot be found by words.
+  write(join(root, '_knowledge', 'config.json'), JSON.stringify({ calibration: { [GRAPH_KEY]: { lexical_weight: 0 } } }));
+}
+
+// A stand-in for ollama. A one-note query is that note and much noise, so its
+// gate stays shut. A two-note query puts the first note ahead of seven decoys
+// and the second note: ninth with `far`, second with `near`.
+async function graphOllama(state = { mode: 'far' }) {
+  const NOISE = NOTES;
+  const UNTAGGED = NOTES + 1;
+  const vectorFor = (text) => {
+    const vector = new Array(NOTES + 2).fill(0);
+    const tagged = [...new Set([...text.matchAll(/q([a-j])([a-j])x/g)]
+      .map(([, a, b]) => ('abcdefghij'.indexOf(a) * 10) + 'abcdefghij'.indexOf(b)))];
+    const [first, second] = tagged;
+    if (first === undefined) vector[UNTAGGED] = 1;
+    else vector[first] = 1;
+    if (!text.startsWith('query: ')) return vector;
+    if (second === undefined) vector[NOISE] = 5;
+    else {
+      vector[second] = state.mode === 'near' ? 0.95 : 0.8;
+      for (let k = 0, decoys = 0; decoys < 7; k += 1) {
+        const decoy = (first + 10 + k) % NOTES;
+        if (decoy === first || decoy === second) continue;
+        vector[decoy] = 0.9;
+        decoys += 1;
+      }
+    }
+    return vector;
+  };
+  const server = createServer((request, response) => {
+    let body = '';
+    request.on('data', (chunk) => { body += chunk; });
+    request.on('end', () => {
+      const show = request.url === '/api/show';
+      response.writeHead(show ? 404 : 200, { 'content-type': 'application/json', connection: 'close' });
+      response.end(JSON.stringify(show ? null : { embeddings: JSON.parse(body).input.map(vectorFor) }));
+    });
+  });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  const url = `http://127.0.0.1:${server.address().port}`;
+  return {
+    options: { provider: 'ollama', model: 'e5:fake', ollamaUrl: url },
+    close: () => new Promise((done) => server.close(done)),
+  };
+}
+const withGraphOllama = async (run) => {
+  const state = { mode: 'far' };
+  const server = await graphOllama(state);
+  try {
+    await run(server.options, state);
+  } finally {
+    await server.close();
+  }
+};
+const entryOf = (root, key = GRAPH_KEY) => configOf(root).calibration[key];
+// engine-kit turns calibrate-before-index off; these tests are about it.
+async function indexing(root, options) {
+  process.env.KNOWLEDGE_CALIBRATE = '';
+  try {
+    return await calibrateAndIndex(root, options);
+  } finally {
+    process.env.KNOWLEDGE_CALIBRATE = 'off';
+  }
+}
+const graphRows = (result) => result.rows.filter((row) => row.stage === 'graph_expand');
+
+test('graph_expand: a link that helps is saved as an object, and search then applies it', () => fixture((root) => (
+  withGraphOllama(async (options) => {
+    seedGraph(root);
+    const result = await calibrate(root, { ...options, stages: 'graph_expand' });
+    assert.deepEqual(result.graph_expand, { pairs: 22 });
+    assert.deepEqual([...new Set(result.rows.map((row) => row.stage))], ['graph_expand']);
+    assert.equal(graphRows(result).length, 11, 'off and ten candidates');
+    const saved = entryOf(root).graph_expand;
+    assert.deepEqual(Object.keys(saved).sort(), ['gap', 'hops', 'merge', 'min_cos', 'mode']);
+    assert.equal(saved.mode, 'auto');
+    assert.equal(saved.merge, 'slots', 'beat cannot place a note that is weaker than the decoy it would replace');
+    assert.deepEqual(result.chosen, { graph_expand: saved });
+    const winner = graphRows(result).find((row) => row.chosen);
+    assert.ok(winner.pair_recall > graphRows(result)[0].pair_recall);
+
+    await buildIndex(root, options);
+    const found = await searchIndex(root, `${tags(0)} ${tags(1)}`, options);
+    assert.equal(found.graph_expand.mode, 'auto');
+    assert.deepEqual(found.graph_expand.placed_ids, ['note-1']);
+  }))));
+
+test('graph_expand: the list is five for hash and merges are slots only', () => fixture(async (root) => {
+  seed(root);
+  write(join(root, '_graph', 'nodes.jsonl'), jsonl(Array.from({ length: NOTES }, (_, i) => (
+    { id: `note-${i}`, canonical_name: `Node ${i}`, label: 'Note' }))));
+  write(join(root, '_graph', 'edges.jsonl'), jsonl(Array.from({ length: NOTES / 2 }, (_, i) => (
+    { source: `note-${2 * i}`, target: `note-${(2 * i) + 1}`, type: 'links' }))));
+  const result = await calibrate(root, { provider: 'hash', stages: ['graph_expand'] });
+  const candidates = graphRows(result).slice(1).map((row) => row.candidate);
+  assert.equal(candidates.length, 5);
+  assert.deepEqual([...new Set(candidates.map((value) => value.merge))], ['slots']);
+  assert.deepEqual(candidates.map(({ gap, hops }) => `${gap}/${hops}`).sort(), ['0.05/1', '0.1/1', '0.1/1', '0.1/1', '0.1/2']);
+  const cosines = candidates.map((value) => value.min_cos);
+  assert.deepEqual(cosines, [...cosines].sort((a, b) => b - a), 'ties go to the higher threshold');
+}));
+
+test('graph_expand: no gain writes no key and removes an old one', () => fixture((root) => (
+  withGraphOllama(async (options, state) => {
+    state.mode = 'near';
+    seedGraph(root);
+    const config = configOf(root);
+    config.calibration[GRAPH_KEY].graph_expand = { mode: 'auto', min_cos: 0.5 };
+    write(join(root, '_knowledge', 'config.json'), JSON.stringify(config));
+    const result = await calibrate(root, { ...options, stages: 'graph_expand' });
+    assert.deepEqual(result.chosen, {});
+    assert.equal(entryOf(root).graph_expand, undefined);
+    assert.equal(entryOf(root).lexical_weight, 0);
+    assert.ok(graphRows(result)[0].chosen);
+  }))));
+
+test('graph_expand: under 20 pairs the stage is skipped with a reason', () => fixture((root) => (
+  withGraphOllama(async (options) => {
+    seedGraph(root, 19);
+    const result = await calibrate(root, { ...options, stages: 'graph_expand' });
+    assert.equal(result.graph_expand.pairs, 19);
+    assert.match(result.graph_expand.reason, /20/);
+    assert.deepEqual(graphRows(result), []);
+    assert.equal(entryOf(root).graph_expand, undefined);
+    assert.match(formatTable(result), /graph_expand: .*19/);
+  }))));
+
+test('a partial run on a fresh store leaves the full calibration still to run', () => fixture((root) => (
+  withGraphOllama(async (options) => {
+    seedGraph(root);
+    rmSync(join(root, '_knowledge', 'config.json'));
+    await calibrate(root, { ...options, stages: 'graph_expand' });
+    const partial = entryOf(root);
+    assert.equal(partial.measured, undefined);
+    assert.deepEqual(partial.partial.stages, ['graph_expand']);
+
+    const again = await calibrate(root, { ...options, stages: 'graph_expand' });
+    assert.ok(again.saved);
+    const built = await indexing(root, options);
+    assert.deepEqual(built.auto_calibration, { key: GRAPH_KEY, saved: true });
+    assert.equal(entryOf(root).partial, undefined);
+    assert.ok(entryOf(root).measured);
+    assert.equal((await indexing(root, options)).auto_calibration, undefined);
+  }))));
+
+test('a partial run keeps the full calibration, its measured block and its other keys', () => fixture((root) => (
+  withGraphOllama(async (options) => {
+    seedGraph(root);
+    const measured = { at: 'earlier', queries: 1 };
+    write(join(root, '_knowledge', 'config.json'), JSON.stringify({ calibration: {
+      [GRAPH_KEY]: { lexical_weight: 0, trigram_share: 0.5, dedup_cos: 0.98, measured },
+    } }));
+    await calibrate(root, { ...options, stages: 'graph_expand' });
+    const entry = entryOf(root);
+    assert.deepEqual(entry.measured, measured);
+    assert.equal(entry.lexical_weight, 0);
+    assert.equal(entry.trigram_share, 0.5);
+    assert.equal(entry.dedup_cos, 0.98);
+    assert.ok(entry.graph_expand);
+    assert.equal(entry.partial.uncalibrated, false);
+    assert.equal((await indexing(root, options)).auto_calibration, undefined);
+  }))));
+
+test('an unknown stage name is refused before anything runs', () => fixture(async (root) => {
+  seed(root);
+  await assert.rejects(calibrate(root, { provider: 'hash', stages: 'graph_expand,spam' }), /unknown calibrate stage "spam".*graph_expand/);
+  await assert.rejects(calibrate(root, { provider: 'hash', stages: '' }), /stage/);
+  assert.ok(!files(root).includes('_knowledge/config.json'));
+  assert.deepEqual(leftovers(), []);
+}));
+
+test('nodes of sampled notes are kept first when nodes are sampled', () => fixture(async (base) => {
+  const root = join(base, 'live');
+  seed(root);
+  const concepts = Array.from({ length: 800 }, (_, i) => ({ id: `concept-${i}`, canonical_name: `Concept ${i}` }));
+  const own = Array.from({ length: NOTES }, (_, i) => (i % 2
+    ? { id: `note-${i}`, canonical_name: `Node ${i}` }
+    : { id: `by-path-${i}`, canonical_name: `Node ${i}`, note_path: `notes/note-${i}.md` }));
+  write(join(root, '_graph', 'nodes.jsonl'), jsonl([...concepts, ...own]));
+  const vault = join(base, 'vault');
+  buildTempVault(root, vault);
+  const kept = readFileSync(join(vault, '_graph', 'nodes.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line).id);
+  assert.equal(kept.length, 400);
+  for (const { id } of own) assert.ok(kept.includes(id), id);
+}));
+
+// Per-note ranks of the single-answer queries, and one score per pair.
+const singles = (of, title = () => 1) => halves.map((_, note) => (
+  { full: [of(note)], low: [of(note)], title: title(note) }));
+const scores = (value) => halves.map(() => value);
+const chosenGraph = (...candidates) => selectGraphCandidate({
+  halves, incumbent: { singles: singles(() => 2), pairs: scores(0.5) }, candidates,
+}).chosen;
+
+test('graph selection: the bigger pair gain that loses one single answer gives way to the smaller one', () => {
+  const safe = { singles: singles(() => 2), pairs: scores(0.75) };
+  const lossy = (of, title) => ({ singles: singles(of, title), pairs: scores(1) });
+  const one = (value) => (note) => (note ? 2 : value);
+  assert.equal(chosenGraph(lossy(() => 2), safe), 0, 'the bigger gain wins when it loses nothing');
+  for (const [name, candidate] of [
+    ['MRR@8', lossy(one(3))],
+    ['found@5', lossy(one(6))],
+    ['found@8', lossy(one(null))],
+    ['title found@8', lossy(() => 2, (note) => (note ? 1 : null))],
+  ]) {
+    assert.equal(chosenGraph(candidate, safe), 1, name);
+    assert.equal(chosenGraph(candidate), null, name);
+  }
+});
+
+test('graph selection: a gain on one half only is refused', () => {
+  const half = { singles: singles(() => 2), pairs: halves.map((side) => (side === 'A' ? 1 : 0.25)) };
+  assert.equal(chosenGraph(half), null);
 });
 
 test('the CLI prints a table, or the same rows as JSON',() => fixture(async (root) => {

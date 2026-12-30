@@ -75,6 +75,7 @@ function parseArgs(argv) {
     spanWeight: null,
     spanCandidates: null,
     sweep: null,
+    stages: null,
     rerankerUrl: null,
     rerankerModel: null,
     rerankDepth: DEFAULT_RERANK_DEPTH,
@@ -138,6 +139,7 @@ function parseArgs(argv) {
     else if (arg === '--sweep') {
       options.sweep = value().split(',').map((part) => Number(part.trim()));
     }
+    else if (arg === '--stages') options.stages = value();
     else if (arg === '--workspace') options.workspace = value();
     else if (arg === '--schema') options.schema = value();
     else if (arg === '--sql-out') options.sqlOut = value();
@@ -148,6 +150,9 @@ function parseArgs(argv) {
 
   if (!['index', 'search', 'neighbors', 'get', 'status', 'serve', 'eval', 'list', 'migrate', 'calibrate', 'suggest-aliases'].includes(command)) {
     throw new Error(`Unknown command: ${command}`);
+  }
+  if (options.stages !== null && command !== 'calibrate') {
+    throw new Error('--stages belongs to the calibrate command');
   }
   if (!['note', 'none'].includes(options.group)) {
     throw new Error('--group must be note or none');

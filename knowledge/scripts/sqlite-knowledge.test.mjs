@@ -124,6 +124,17 @@ test('an index with the library missing tries one install, warns once and search
   });
 }));
 
+test('--stages reaches calibrate only; another command or an unknown stage is refused', () => fixture(async (root) => {
+  vectorSeed(root);
+  const env = { KNOWLEDGE_SQLITE_VECTOR: 'off' };
+  assert.equal(parseArgs(['calibrate', '--stages', 'graph_expand']).stages, 'graph_expand');
+  assert.equal(parseArgs(['calibrate']).stages, null);
+  assert.throws(() => parseArgs(['index', '--stages', 'graph_expand']), /--stages.*calibrate/);
+  const failed = await cli(['calibrate', '--root', root, '--stages', 'spam'], env);
+  assert.equal(failed.code, 1);
+  assert.match(failed.stderr, /unknown calibrate stage "spam"/);
+}));
+
 test('KNOWLEDGE_SQLITE_VECTOR=off never asks the registry and prints no warning', () => fixture(async (root) => {
   vectorSeed(root);
   await countingRegistry(async (registry) => {
