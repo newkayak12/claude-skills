@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -476,6 +477,70 @@ test('a reranker can only remove survivors; when it fails the vector verdict sta
     const fails = await run(() => ({ status: 500, body: { error: 'down' } }));
     assert.deepEqual(fails.graph_expand.kept_ids, ['beta']);
     assert.match(fails.graph_expand.rerank_error, /500/);
+  });
+});
+
+test('a rebuild and another search during the second reranker request do not break the first', async () => {
+  await withVault(linked(), async (root, db) => {
+    for (const status of [200, 500]) {
+      let call = 0;
+      const server = createServer((request, response) => {
+        let body = '';
+        request.on('data', (chunk) => { body += chunk; });
+        request.on('end', async () => {
+          call += 1;
+          const second = call === 2;
+          if (second) {
+            await buildIndex(root, { db, provider: 'hash', embedChars: 1800 });
+            await searchIndex(root, QUERY, { db, ...NOTES });
+          }
+          const results = JSON.parse(body).documents.map((_, index) => ({ index, relevance_score: 1 - (index / 1000) }));
+          if (second && status === 200) results[1].relevance_score = 1;
+          response.writeHead(second ? status : 200, { 'content-type': 'application/json' });
+          response.end(JSON.stringify(second && status !== 200 ? { error: 'down' } : { results }));
+        });
+      });
+      await new Promise((done) => server.listen(0, '127.0.0.1', done));
+      try {
+        const found = await searchIndex(root, QUERY, {
+          db, ...NOTES, graphExpand: ON, rerankerUrl: `http://127.0.0.1:${server.address().port}`,
+        });
+        assert.equal(call, 2);
+        assert.ok(ids(found).includes('beta'), `${status}: ${ids(found)}`);
+        assert.equal(Boolean(found.graph_expand.rerank_error), status === 500);
+      } finally {
+        await new Promise((done) => server.close(done));
+      }
+    }
+  });
+});
+
+test('a superseded survivor is placed only below its replacement', () => {
+  const replacers = new Map([['old', new Set(['new'])]]);
+  const run = (results, survivors, limit = results.length) => placeSurvivors(results, survivors, {
+    limit, merge: 'slots', byRank: false, evidence: () => ({ cos: 0, rank: 99 }), replacers,
+  }).results.map((item) => item.row.document_id);
+  const old = survivor('old', 0.9);
+  assert.deepEqual(run(window(EIGHT), [old]), EIGHT);
+  assert.deepEqual(run(window(EIGHT), [old, survivor('new', 0.8)]), [...EIGHT.slice(0, 7), 'new']);
+  assert.deepEqual(run(window(EIGHT), [survivor('new', 0.9), old]), [...EIGHT.slice(0, 6), 'new', 'old']);
+  // The replacement is the last result: another one gives way, and it stays pinned.
+  const tail = [...EIGHT.slice(0, 7), 'new'];
+  assert.deepEqual(run(window(tail), [old, survivor('other', 0.8)]), [...EIGHT.slice(0, 5), 'new', 'old', 'other']);
+});
+
+test('recency: a linked superseded note is kept but not placed while its replacement is absent', async () => {
+  const vault = makeVault({ ...baseNotes(), oldp: 'mango papaya', newp: 'lychee guava' }, [['alpha', 'oldp']]);
+  const catalog = join(vault, '_knowledge/catalog.jsonl');
+  writeFileSync(catalog, readFileSync(catalog, 'utf8').replace('"id":"newp",', '"id":"newp","supersedes":["oldp"],'));
+  await withVault(vault, async (root, db) => {
+    const options = { db, ...NOTES, graphExpand: ON };
+    assert.deepEqual((await searchIndex(root, QUERY, options)).graph_expand.placed_ids, ['oldp']);
+    const recent = await searchIndex(root, QUERY, { ...options, recency: true });
+    assert.ok(!ids(recent).includes('newp'));
+    assert.deepEqual(recent.graph_expand.kept_ids, ['oldp']);
+    assert.deepEqual(recent.graph_expand.placed_ids, []);
+    assert.ok(!ids(recent).includes('oldp'));
   });
 });
 

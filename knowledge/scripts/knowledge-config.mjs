@@ -172,16 +172,22 @@ export function calibrationEntry(root, provider, model) {
   return entry && TUNABLES.some((key) => entry[key] !== undefined) ? entry : null;
 }
 
-// Settings for a search on an index with this metadata. An entry was measured
-// under one embedding window, so it applies only to an index built with it.
-// `options.calibration: false` ignores the entry.
-export function searchSettings(root, metadata, options = {}, env = process.env) {
+// An entry was measured under one embedding window, so it applies only to an
+// index built with it.
+function entryApplies(metadata, entry) {
   const { embedding_provider: provider, embedding_model: model, embedding_context_chars: built } = metadata;
-  const entry = options.calibration === false ? null : calibrationEntry(root, provider, model);
-  if (!entry) return { ...resolveSettings(options, env), calibration: null };
   // Resolved as index resolves it, so both read the entry's window alike.
   const window = embeddingContextChars(provider, model, resolveSettings({}, {}, entry).embed_chars);
-  const applied = built === (window ? String(window) : 'unbounded');
+  return built === (window ? String(window) : 'unbounded');
+}
+
+// Settings for a search on an index with this metadata.
+// `options.calibration: false` ignores the entry.
+export function searchSettings(root, metadata, options = {}, env = process.env) {
+  const { embedding_provider: provider, embedding_model: model } = metadata;
+  const entry = options.calibration === false ? null : calibrationEntry(root, provider, model);
+  if (!entry) return { ...resolveSettings(options, env), calibration: null };
+  const applied = entryApplies(metadata, entry);
   return {
     ...resolveSettings(options, env, applied ? entry : null),
     calibration: { key: calibrationKey(provider, model), applied },
@@ -230,7 +236,7 @@ export function graphExpandSetting(root, metadata = {}, options = {}, env = proc
   if (explicit?.mode === 'off') return null;
   const entry = options.calibration === false ? null
     : calibrationEntry(root, metadata?.embedding_provider, metadata?.embedding_model);
-  const stored = entry?.graph_expand;
+  const stored = entry && entryApplies(metadata, entry) ? entry.graph_expand : undefined;
   const measured = given(stored) && !oldGraphForm(stored) ? parseGraphExpand(stored, 'calibration graph_expand') : null;
   const top = explicit ?? measured;
   if (!top || top.mode === 'off') return null;

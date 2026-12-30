@@ -156,7 +156,7 @@ test('eval names the settings only when something set them', () => fixture(async
   assert.deepEqual(set.baseline.differences.map((item) => item.field), ['span', 'trigram_share', 'calibration']);
 }));
 
-const GE_META = { embedding_provider: 'hash', embedding_model: 'm' };
+const GE_META = { embedding_provider: 'hash', embedding_model: 'm', embedding_context_chars: 'unbounded' };
 const geConfig = (root, config) => write(join(root, '_knowledge', 'config.json'), JSON.stringify(config));
 
 const DEFAULTS = { gap: 0.05, min_cos: null, merge: 'slots', hops: 1 };
@@ -185,12 +185,20 @@ test('graphExpandSetting: the word auto or on takes its values from the calibrat
   assert.deepEqual(graphExpandSetting(root, GE_META, { graphExpand: { mode: 'on', hops: 1 } }, {}), { ...measured, mode: 'on', hops: 1 });
   geConfig(root, { search: { graph_expand: 'auto' }, calibration: { 'hash/m': { graph_expand: measured } } });
   assert.deepEqual(graphExpandSetting(root, GE_META, {}, {}), measured);
-  assert.equal(graphExpandSetting(root, { embedding_provider: 'hash', embedding_model: 'other' }, {}, {}).min_cos, null);
+  assert.equal(graphExpandSetting(root, { ...GE_META, embedding_model: 'other' }, {}, {}).min_cos, null);
   geConfig(root, { calibration: { 'hash/m': { graph_expand: measured } } });
   assert.equal(graphExpandSetting(root, GE_META, { calibration: false }, {}), null);
 }));
 
-test('graphExpandSetting precedence: option, env, search.graph_expand, calibration', async () => fixture(async (root) => {
+test('graphExpandSetting: a calibrated value does not apply to an index built with another embed window', async () => fixture(async (root) => {
+  const measured = { mode: 'auto', gap: 0.1, min_cos: 0.33, merge: 'beat', hops: 2 };
+  geConfig(root, { calibration: { 'hash/m': { embed_chars: 200, graph_expand: measured } } });
+  assert.deepEqual(graphExpandSetting(root, { ...GE_META, embedding_context_chars: '200' }, {}, {}), measured);
+  assert.equal(graphExpandSetting(root, GE_META, {}, {}), null);
+  assert.deepEqual(graphExpandSetting(root, GE_META, { graphExpand: 'on' }, {}), { ...DEFAULTS, mode: 'on' });
+}));
+
+test('graphExpandSetting precedence: option, env, search.graph_expand, calibration',async () => fixture(async (root) => {
   geConfig(root, { search: { graph_expand: { hops: 2 } }, calibration: { 'hash/m': { graph_expand: { mode: 'auto', gap: 0.2 } } } });
   const env = { KNOWLEDGE_GRAPH_EXPAND: 'auto' };
   assert.equal(graphExpandSetting(root, GE_META, { graphExpand: 'on' }, env).mode, 'on');

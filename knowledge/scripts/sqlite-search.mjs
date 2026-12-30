@@ -8,7 +8,7 @@ import { beginRead, hasGraphColumns, heldIndex } from './sqlite-db.mjs';
 import { readDedupGroups } from './sqlite-dedup.mjs';
 import { embeddingKey, embeddingQuality, queryEmbedding } from './sqlite-embed.mjs';
 import {
-  expandGraph, noteEvidence, noteIdOf as graphNoteId, placeSurvivors, readGraph, rerankSurvivors,
+  expandGraph, noteEvidence, noteIdOf as graphNoteId, placeSurvivors, readGraph, replacersOf, rerankSurvivors,
 } from './sqlite-graph-expand.mjs';
 import { judgeEvidence } from './sqlite-evidence.mjs';
 import { activeFilters, requireFilterColumns } from './sqlite-filter.mjs';
@@ -806,8 +806,18 @@ async function sqliteSearch(inputRoot, query, options = {}) {
       if (rerankState.applied && expansion.survivors.length && results.length) {
         expansion = await rerankSurvivors(expansion, results.at(-1),
           (candidates) => rerankCandidates(query, candidates, options));
+        // A rebuild during this request may have replaced the connection too.
+        db = heldIndex(inputRoot, options.db).entry.db;
       }
-      const merged = placeSurvivors(results, expansion.survivors, { limit, merge: graphSetting.merge, byRank, evidence });
+      const merged = placeSurvivors(results, expansion.survivors, {
+        limit,
+        merge: graphSetting.merge,
+        byRank,
+        evidence,
+        replacers: recencyOrder && expansion.survivors.length
+          ? replacersOf(db, expansion.survivors.map((item) => item.id))
+          : undefined,
+      });
       results = merged.results;
       graphOutput = {
         ...expansion.diagnostics,

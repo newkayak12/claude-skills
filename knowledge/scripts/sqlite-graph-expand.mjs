@@ -341,12 +341,35 @@ async function rerankSurvivors({ survivors, diagnostics }, anchor, rerank) {
   return { survivors: kept, diagnostics };
 }
 
+// For each of `ids` that is superseded: the notes that replace it, directly or
+// through a chain, anywhere in the index.
+function replacersOf(db, ids) {
+  const direct = new Map();
+  for (const row of db.prepare(`SELECT document_id, metadata_json FROM documents
+    WHERE kind = 'note' AND metadata_json LIKE '%"supersedes"%'`).all()) {
+    for (const old of [JSON.parse(row.metadata_json).supersedes].flat()) {
+      if (typeof old !== 'string') continue;
+      if (!direct.has(old.trim())) direct.set(old.trim(), []);
+      direct.get(old.trim()).push(row.document_id);
+    }
+  }
+  return new Map(ids.flatMap((id) => {
+    const found = new Set(direct.get(id));
+    for (const note of found) direct.get(note)?.forEach((next) => found.add(next));
+    found.delete(id);
+    return found.size ? [[id, found]] : [];
+  }));
+}
+
 // Survivors go to the end of the window; a short window is filled first. The
 // result that gives way is picked by first-pass position alone, never one of the
 // first PROTECTED or a relation-promoted one: graph-node results first, then
 // notes from the last one up. `beat` takes a note's place only with better
 // evidence than that note's.
-function placeSurvivors(results, survivors, { limit, merge, byRank, evidence }) {
+// With recency on (`replacers`), a superseded survivor is placed only below a
+// note that replaces it, which then cannot give way. The reverse case, a newer
+// survivor below an old note in results 1-PROTECTED, is left: those never move.
+function placeSurvivors(results, survivors, { limit, merge, byRank, evidence, replacers }) {
   const isNode = (entry) => Number(entry.item.row.kind === 'node');
   const open = results.map((item, index) => ({ item, index }))
     .filter(({ item, index }) => index >= PROTECTED && !item.promotion)
@@ -358,12 +381,19 @@ function placeSurvivors(results, survivors, { limit, merge, byRank, evidence }) 
   const placed = [];
   const evicted = new Set();
   for (const survivor of survivors) {
+    const newer = replacers?.get(survivor.id);
+    const above = newer && [...results.filter((item) => !evicted.has(item)), ...placed.map((entry) => entry.item)]
+      .find((item) => newer.has(noteIdOf(item.row)));
+    if (newer && !above) continue;
     if (results.length - evicted.size + placed.length >= limit) {
-      const victim = open[0];
+      const at = open.findIndex(({ item }) => item !== above);
+      const victim = open[at];
       if (!victim || (merge === 'beat' && !isNode(victim) && !outranks(survivor, victim.item))) continue;
-      open.shift();
+      open.splice(at, 1);
       evicted.add(victim.item);
     }
+    const pinned = open.findIndex(({ item }) => item === above);
+    if (pinned >= 0) open.splice(pinned, 1);
     placed.push(survivor);
   }
   return {
@@ -386,6 +416,7 @@ export {
   noteIdOf,
   placeSurvivors,
   readGraph,
+  replacersOf,
   rerankSurvivors,
   seedNodes,
   spread,
