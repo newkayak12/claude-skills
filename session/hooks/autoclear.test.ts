@@ -61,10 +61,13 @@ const world = (w: World = {}) => {
     sets: [] as { key: string; value: unknown }[], deny: undefined as string | undefined, keep: false,
     // store writes and config writes in the order they happened
     order: [] as string[],
+    // TaskStop calls, and how it answers: ok, deny, isError or throw
+    stops: [] as any[], stopMode: 'ok' as 'ok' | 'deny' | 'isError' | 'throw',
     $: undefined as any,
     handlers: new Map<string, (...a: any[]) => Promise<any>>(),
     register: () => {},
     stop: (tasks: Task[] = []) => s.handlers.get('classic.Stop')!(s.$, { background_tasks: tasks }, async () => ({})),
+    call: (e: any, result: any = {}) => s.handlers.get('tool.call')!(s.$, e, async () => result),
     // the engine raises classic.Stop before turn.complete on a main turn; null = it raised none
     turn: async (e: any = TURN, tasks: Task[] | null = []) => {
       if (tasks && e.agentId === undefined) await s.stop(tasks)
@@ -110,6 +113,15 @@ const world = (w: World = {}) => {
         const ids = argv[argv.indexOf('--sessions') + 1]!.split(',')
         const open = s.tasks.filter(t => ids.includes(t.session)).map(({ id, name }) => ({ id, name }))
         return { exitCode: 0, stdout: JSON.stringify(open), stderr: '' }
+      },
+    },
+    tool: {
+      call: async (a: any) => {
+        s.stops.push(a)
+        if (s.stopMode === 'throw') throw new Error('stop blew up')
+        if (s.stopMode === 'deny') return { deny: 'nope' }
+        if (s.stopMode === 'isError') return { isError: true, text: 'cannot stop' }
+        return { result: {}, text: 'stopped' }
       },
     },
     ui: { toast: (t: string) => void s.toasts.push(t), open: async (o: unknown) => void s.opened.push(o) },
@@ -407,13 +419,88 @@ test('work is asked only when the decision would be clear', async () => {
   expect(log(s)[0].decision).toBe('below')
 })
 
-test('no Stop snapshot → deferred:unknown background tasks, no fork, no load', async () => {
+test('AC-2 no Stop ever and nothing recorded → clear, one load, no TaskStop', async () => {
   const s = world()
   await s.turn(TURN, null)
   await settle()
-  expect(log(s)[0].outcome).toBe('deferred:unknown background tasks')
-  expect(s.forks).toBe(0)
+  expect(log(s)[0].outcome).toBe('cleared')
+  expect(s.loads).toHaveLength(1)
+  expect(s.stops).toHaveLength(0)
+})
+
+const LAUNCH = { tool: 'Bash', command: 'npm test' }
+const LAUNCHED = { result: { backgroundTaskId: 'b1', stdout: '', stderr: '', interrupted: false }, text: '' }
+const bg = (s: { store: Map<string, unknown> }) => (s.store.get('running.bg:s1') as any)?.tasks ?? []
+
+test('AC-3 no Stop ever and a recorded Bash b1 → TaskStop before the load, logged, named in the handoff', async () => {
+  const s = world()
+  await s.call(LAUNCH, LAUNCHED)
+  expect(bg(s)).toHaveLength(1)
+  const order: string[] = []
+  const stop = s.$.tool.call
+  s.$.tool.call = async (a: any) => (order.push('stop'), stop(a))
+  const load = s.$.session.load
+  s.$.session.load = async (a: any) => (order.push('load'), load(a))
+  await s.turn(TURN, null)
+  await settle()
+  expect(s.stops).toEqual([{ tool: 'TaskStop', task_id: 'b1' }])
+  expect(order).toEqual(['stop', 'load'])
+  expect(log(s)[0].outcome).toBe('cleared')
+  expect(log(s)[0].stopped).toContain('b1')
+  const text = s.loads[0].messages[0].text as string
+  expect(text).toContain('Stopped before this clear')
+  expect(text).toContain('npm test')
+  expect(text).toContain('HANDOFF TEXT')
+  expect(bg(s)).toHaveLength(0)
+})
+
+test('AC-3c status not idle at the stale check → no TaskStop, no load, outcome stale, b1 still recorded', async () => {
+  const s = world()
+  await s.call(LAUNCH, LAUNCHED)
+  s.duringFork = () => void (s.status = 'running')
+  await s.turn(TURN, null)
+  await settle()
+  expect(s.stops).toHaveLength(0)
   expect(s.loads).toHaveLength(0)
+  expect(log(s)[0].outcome).toBe('stale')
+  expect(bg(s)).toHaveLength(1)
+})
+
+for (const mode of ['deny', 'isError', 'throw'] as const) {
+  test(`AC-4 TaskStop ${mode} → deferred:stop-failed, no load, no hold, claim released, next quiet turn clears`, async () => {
+    const s = world()
+    await s.call(LAUNCH, LAUNCHED)
+    s.stopMode = mode
+    await s.turn(TURN, null)
+    await settle()
+    expect(s.loads).toHaveLength(0)
+    expect(log(s)[0].outcome).toBe('deferred:stop-failed:shell b1')
+    expect(hold(s)).toBeUndefined()
+    expect(s.store.has(claimKey('s1'))).toBe(false)
+    s.stopMode = 'ok'
+    s.now += 60_000
+    await s.turn(TURN, null)
+    await settle()
+    expect(log(s)[1].outcome).toBe('cleared')
+    expect(s.stops.at(-1)).toEqual({ tool: 'TaskStop', task_id: 'b1' })
+    expect(s.loads).toHaveLength(1)
+  })
+}
+
+test('AC-1 a Stop snapshot present and a recorded b1 → no TaskStop, load text unchanged', async () => {
+  const s = world()
+  await s.call(LAUNCH, LAUNCHED)
+  await s.turn(TURN, [])
+  await settle()
+  expect(s.stops).toHaveLength(0)
+  expect(s.loads).toHaveLength(1)
+  expect(s.loads[0].messages[0].text).toBe(HANDOFF_HEADER + 'HANDOFF TEXT')
+})
+
+test('a subagent background Bash (agentId set) is not recorded', async () => {
+  const s = world()
+  await s.call({ ...LAUNCH, agentId: 'a1' }, LAUNCHED)
+  expect(bg(s)).toHaveLength(0)
 })
 
 test('a failing agent list → deferred:unknown agent list, no fork, no load', async () => {

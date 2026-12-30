@@ -7,7 +7,8 @@ import { recapKey } from './recap.ts'
 import type { Recap } from './recap.ts'
 import { BOARD_OPEN } from './board.ts'
 import type { BoardTab } from './board.ts'
-import { discardStop, noteSession, noteSessionEnd, noteStop, runningWork } from './running.ts'
+import { discardStop, forgetStop, noteBackground, noteSession, noteSessionEnd, noteStop, runningWork, stopBackground } from './running.ts'
+import type { Work } from './running.ts'
 import {
   appendLog, asLog, CLAIM_PREFIX, claimKey, claimLive, contextPercent, decide, deferReason, effectiveSettings, ENABLED_FIELD, fmtLog, fmtStatus,
   HANDOFF_HEADER, HOLD_PREFIX, holdKey, HOLDS_MAX, HOLDS_MAX_AGE_MS, LOG_KEY, parseAutoClearArgs, patchLog, releaseHold,
@@ -164,23 +165,46 @@ async function runClear($: any, r: Reading, entryId: string, owner: string, over
     // Background shells are known only from a turn's Stop list, so read the newest one: this turn's, which the
     // check before the fork passed, or a later turn's. The row count alone would miss a replaced conversation
     // that has the same number of rows.
-    const why = deferReason(await runningWork($, { stop: 'last' }))
+    const work = await runningWork($, { stop: 'last' })
+    const why = deferReason(work)
     if (why) return await kept(`deferred:${why}`)
     if (!(await rowSettings($)).enabled) return await kept('off-during-run')
     if (!(await ownsClaim($, r.session, owner))) return await kept('interrupted')
-    const status = (await $.session.info())?.state?.status
-    const moved = String(await $.session.id()) !== r.session || (await rowCount($)) !== rows
-    // A rewind and a new turn can end on the same row count; a main turn that ended meanwhile says so.
-    if (moved || overtaken() || status !== 'idle') return await kept('stale')
+    const stale = async () => {
+      const status = (await $.session.info())?.state?.status
+      const moved = String(await $.session.id()) !== r.session || (await rowCount($)) !== rows
+      // A rewind and a new turn can end on the same row count; a main turn that ended meanwhile says so.
+      return moved || overtaken() || status !== 'idle'
+    }
+    if (await stale()) return await kept('stale')
+    // No Stop was ever raised: the background tasks the recorder noted are stopped before the swap.
+    const stopped: string[] = []
+    let stoppedWork: Work[] = []
+    if (work.stoppable?.length) {
+      const s = await stopBackground($, work.stoppable)
+      stoppedWork = s.stopped
+      stopped.push(...stoppedWork.map(w => w.id))
+      if (s.failed) {
+        await logPatch($, entryId, { stopped })
+        return await kept(`deferred:stop-failed:${s.failed.work.kind} ${s.failed.work.id}`)
+      }
+      if (await stale()) {
+        await logPatch($, entryId, { stopped })
+        return await kept('stale')
+      }
+    }
+    const list = stoppedWork.length
+      ? `Stopped before this clear:\n${stoppedWork.map(w => `- ${w.kind} ${w.id}: ${w.label}`).join('\n')}\n\n`
+      : ''
     let swapped: { id?: string; skip?: string }
     try {
-      swapped = await $.session.load({ messages: [{ role: 'user', text: HANDOFF_HEADER + h.text, toolUses: [] }] })
+      swapped = await $.session.load({ messages: [{ role: 'user', text: HANDOFF_HEADER + list + h.text, toolUses: [] }] })
     } catch (err) {
       return await failed(`clear-failed:${firstLine(err)}`)
     }
     if (swapped.skip !== undefined) return await failed(`clear-skipped:${firstLine(swapped.skip)}`)
     const id = String(swapped.id)
-    await logPatch($, entryId, { outcome: 'cleared', newSession: id, handoffChars: h.text.length })
+    await logPatch($, entryId, { outcome: 'cleared', newSession: id, handoffChars: h.text.length, ...(stopped.length ? { stopped } : {}) })
     await noteSession($, id, r.session)
     // the swap empties plugin state; a denials pane left open reads the store again
     await loadDenials($)
@@ -195,6 +219,8 @@ async function runClear($: any, r: Reading, entryId: string, owner: string, over
 }
 
 export const register = (on: On, options: PluginOptions) => {
+  // A new copy of the module has seen no Stop yet.
+  forgetStop()
   // Two turn ends in this copy of the module; the stored claim covers the copy a reload left behind.
   let running = false
   // While one turn end reads the Stop snapshot, another must not discard it.
@@ -206,6 +232,13 @@ export const register = (on: On, options: PluginOptions) => {
   on('classic.Stop', async ($, e, next) => {
     noteStop(e as never)
     return next(e)
+  }).catch(($, e, next) => next(e))
+
+  // Background launches, noted from the call's result: what a host that raises no Stop leaves to stop before a clear.
+  on('tool.call', { tool: ['Bash', 'Agent', 'Monitor', 'Workflow'] }, async ($, e, next) => {
+    const result = await next(e)
+    await noteBackground($, e, result)
+    return result
   }).catch(($, e, next) => next(e))
 
   // every reason; the matcher is here because mod.tsx holds the one unmatched session.end

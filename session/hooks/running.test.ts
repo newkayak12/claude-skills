@@ -1,6 +1,6 @@
 import { test, expect } from 'claude-code/testing'
 
-import { discardStop, noteSession, noteSessionEnd, noteStop, runningWork, SESSION_IDS_MAX, SESSIONS_MAX, SESSIONS_MAX_AGE_MS } from './running.ts'
+import { backgroundOf, discardStop, forgetStop, noteBackground, noteSession, noteSessionEnd, noteStop, runningWork, SESSION_IDS_MAX, SESSIONS_MAX, SESSIONS_MAX_AGE_MS, stopBackground } from './running.ts'
 
 // running.ts takes `$` from its callers, so these tests hand it one and record the script's argv.
 const NOW = Date.parse('2026-12-23T09:00:00Z')
@@ -256,4 +256,194 @@ test('old chains go by age, then the oldest past the count', async () => {
   expect(s.store.has('running.session:k1')).toBe(true)
   expect(s.store.has('session.denials')).toBe(true)
   expect([...s.store.keys()].filter(k => k.startsWith('running.session:'))).toHaveLength(SESSIONS_MAX)
+})
+
+// fallback: no Stop seen since load
+const launch = (id: string, command = 'npm test') => [{ tool: 'Bash', command }, { result: { backgroundTaskId: id, stdout: '', stderr: '' }, text: '' }] as const
+const note = (s: { $: any }, ...a: readonly [any, any]) => noteBackground(s.$, a[0], a[1])
+const stopper = (s: { $: any }, answer: (id: string) => unknown) => {
+  const calls: unknown[] = []
+  s.$.tool = {
+    call: async (c: { task_id: string }) => {
+      calls.push(c)
+      return answer(c.task_id)
+    },
+  }
+  return calls
+}
+
+test('no Stop ever: no unknown background tasks, nothing stoppable', async () => {
+  const s = await world()
+  forgetStop()
+  expect(await runningWork(s.$)).toEqual({ items: [], idle: [], unknown: [], stoppable: [] })
+})
+
+test('no Stop ever: a recorded shell is stoppable and not an item', async () => {
+  const s = await world()
+  forgetStop()
+  await note(s, ...launch('b1'))
+  expect(await runningWork(s.$)).toEqual({ items: [], idle: [], unknown: [], stoppable: [{ kind: 'shell', id: 'b1', label: 'npm test' }] })
+})
+
+test('no Stop ever: a recorded agent the list knows is judged by the list', async () => {
+  const s = await world({ agents: [agent('a1', 'running')] })
+  forgetStop()
+  await note(s, { tool: 'Agent', description: 'dig' }, { result: { status: 'async_launched', agentId: 'a1', description: 'dig' }, text: '' })
+  const work = await runningWork(s.$)
+  expect(work.items).toEqual([{ kind: 'subagent', id: 'a1', label: 'job a1' }])
+  expect(work.stoppable).toEqual([])
+})
+
+test('a Stop seen then discarded keeps unknown background tasks and has no stoppable key', async () => {
+  const s = await world()
+  await note(s, ...launch('b1'))
+  noteStop({})
+  discardStop()
+  const work = await runningWork(s.$)
+  expect(work).toEqual({ items: [], idle: [], unknown: ['background tasks'] })
+  expect('stoppable' in work).toBe(false)
+})
+
+test('no Stop ever, a skip re-check: no stoppable key, no unknown', async () => {
+  const s = await world()
+  forgetStop()
+  await note(s, ...launch('b1'))
+  expect(await runningWork(s.$, { stop: 'skip' })).toEqual({ items: [], idle: [], unknown: [] })
+})
+
+test('no Stop ever: a shell recorded under an earlier id of the chain is stoppable', async () => {
+  const s = await world()
+  forgetStop()
+  s.id = 's0'
+  await noteSession(s.$, 's0')
+  await note(s, ...launch('b0'))
+  await noteSessionEnd(s.$, 's0', 'clear')
+  s.id = 's1'
+  expect((await runningWork(s.$)).stoppable?.map(t => t.id)).toEqual(['b0'])
+})
+
+test('no Stop ever: an unreadable chain or record is unknown, never nothing running', async () => {
+  const s = await world()
+  forgetStop()
+  await note(s, ...launch('b1'))
+  s.broken = true
+  expect((await runningWork(s.$)).unknown).toContain('background tasks')
+  s.broken = false
+  const get = s.$.store.get
+  s.$.store.get = async (k: string) => {
+    if (k.startsWith('running.bg:')) throw new Error('bad record')
+    return get(k)
+  }
+  expect((await runningWork(s.$)).unknown).toEqual(['background tasks'])
+})
+
+test('backgroundOf: one id per tool, nothing on deny, error, no id or a remote launch', () => {
+  const ok = (result: unknown) => ({ result, text: '' })
+  expect(backgroundOf({ tool: 'Bash', command: 'npm test\nmore' }, ok({ backgroundTaskId: 'b1' }))).toEqual({ kind: 'shell', id: 'b1', label: 'npm test' })
+  expect(backgroundOf({ tool: 'Agent' }, ok({ status: 'async_launched', agentId: 'a1', description: 'dig' }))).toEqual({ kind: 'subagent', id: 'a1', label: 'dig' })
+  expect(backgroundOf({ tool: 'Monitor', description: 'watch' }, ok({ taskId: 'm1' }))).toEqual({ kind: 'monitor', id: 'm1', label: 'watch' })
+  expect(backgroundOf({ tool: 'Workflow', description: 'wf' }, ok({ status: 'async_launched', taskId: 'w1' }))).toEqual({ kind: 'workflow', id: 'w1', label: 'wf' })
+  expect(backgroundOf({ tool: 'Workflow' }, ok({ status: 'remote_launched', taskId: 'w1' }))).toBeUndefined()
+  expect(backgroundOf({ tool: 'Agent' }, ok({ status: 'completed', agentId: 'a1' }))).toBeUndefined()
+  expect(backgroundOf({ tool: 'Bash', command: 'ls' }, ok({ stdout: '' }))).toBeUndefined()
+  expect(backgroundOf({ tool: 'Bash', command: 'ls' }, ok({ backgroundTaskId: 7 }))).toBeUndefined()
+  expect(backgroundOf({ tool: 'Bash', command: 'ls' }, { deny: 'no' })).toBeUndefined()
+  expect(backgroundOf({ tool: 'Bash', command: 'ls' }, { ...ok({ backgroundTaskId: 'b1' }), isError: true })).toBeUndefined()
+  expect(backgroundOf({ tool: 'Read' }, ok({ backgroundTaskId: 'b1' }))).toBeUndefined()
+})
+
+test('noteBackground: ignores a subagent call, dedupes, caps, and never throws', async () => {
+  const s = await world()
+  await note(s, { ...launch('b1')[0], agentId: 'a1' }, launch('b1')[1])
+  expect(s.store.has('running.bg:A')).toBe(false)
+  await note(s, ...launch('b1'))
+  await note(s, ...launch('b1', 'again'))
+  expect((s.store.get('running.bg:A') as { tasks: unknown[] }).tasks).toEqual([{ kind: 'shell', id: 'b1', label: 'again' }])
+  for (let i = 0; i < 60; i++) await note(s, ...launch(`c${i}`))
+  const tasks = (s.store.get('running.bg:A') as { tasks: { id: string }[] }).tasks
+  expect(tasks).toHaveLength(50)
+  expect(tasks.at(-1)!.id).toBe('c59')
+  s.broken = true
+  await note(s, ...launch('b2'))
+})
+
+test('noteBackground prunes old running.bg: keys by age and count, and leaves other keys', async () => {
+  const s = await world({
+    store: {
+      'running.bg:old': { ts: NOW - SESSIONS_MAX_AGE_MS - 1, tasks: [] },
+      ...Object.fromEntries(Array.from({ length: SESSIONS_MAX }, (_, i) => [`running.bg:k${i}`, { ts: NOW - 1000 + i, tasks: [] }])),
+      'session.denials': [],
+    },
+  })
+  await note(s, ...launch('b1'))
+  expect(s.store.has('running.bg:old')).toBe(false)
+  expect(s.store.has('running.bg:k0')).toBe(false)
+  expect(s.store.has('running.bg:k1')).toBe(true)
+  expect(s.store.has('session.denials')).toBe(true)
+  expect([...s.store.keys()].filter(k => k.startsWith('running.bg:'))).toHaveLength(SESSIONS_MAX)
+})
+
+const w1 = { kind: 'shell', id: 'b1', label: 'npm test' }
+const w2 = { kind: 'shell', id: 'b2', label: 'dev' }
+
+test('stopBackground: a stopped task is called with TaskStop and leaves the record', async () => {
+  const s = await world()
+  await note(s, ...launch('b1'))
+  await note(s, ...launch('b2', 'dev'))
+  const calls = stopper(s, () => ({ result: {}, text: 'Successfully stopped task: b1' }))
+  expect(await stopBackground(s.$, [w1])).toEqual({ stopped: [w1] })
+  expect(calls).toEqual([{ tool: 'TaskStop', task_id: 'b1' }])
+  expect((s.store.get('running.bg:A') as { tasks: { id: string }[] }).tasks.map(t => t.id)).toEqual(['b2'])
+  await stopBackground(s.$, [w2])
+  expect(s.store.has('running.bg:A')).toBe(false)
+})
+
+test('stopBackground removes an id from the earlier chain record that holds it', async () => {
+  const s = await world()
+  s.id = 's0'
+  await noteSession(s.$, 's0')
+  await note(s, ...launch('b1'))
+  await noteSessionEnd(s.$, 's0', 'clear')
+  s.id = 's1'
+  stopper(s, () => ({ result: {}, text: 'ok' }))
+  expect((await stopBackground(s.$, [w1])).stopped).toEqual([w1])
+  expect(s.store.has('running.bg:s0')).toBe(false)
+})
+
+const gone = 'Task b1 is not running (status: killed)'
+for (const [name, answer, ended] of [
+  ['a thrown "not running"', () => { throw new Error(gone) }, true],
+  ['a deny "No task found"', () => ({ deny: 'No task found with ID: b1' }), true],
+  ['an isError text "not running"', () => ({ isError: true, text: gone, result: undefined }), true],
+  ['an isError result "not running"', () => ({ isError: true, text: '', result: gone }), true],
+  ['a thrown generic error', () => { throw new Error('boom') }, false],
+  ['a generic deny', () => ({ deny: 'nope' }), false],
+  ['a generic isError', () => ({ isError: true, text: 'broke', result: undefined }), false],
+] as const) {
+  test(`stopBackground: ${name} is ${ended ? 'already ended' : 'a failure that keeps the id'}`, async () => {
+    const s = await world()
+    await note(s, ...launch('b1'))
+    stopper(s, answer as never)
+    const r = await stopBackground(s.$, [w1])
+    if (ended) {
+      expect(r).toEqual({ stopped: [] })
+      expect(s.store.has('running.bg:A')).toBe(false)
+    } else {
+      expect(r.stopped).toEqual([])
+      expect(r.failed?.work).toEqual(w1)
+      expect((s.store.get('running.bg:A') as { tasks: unknown[] }).tasks).toHaveLength(1)
+    }
+  })
+}
+
+test('stopBackground stops at the first failure and keeps the rest', async () => {
+  const s = await world()
+  await note(s, ...launch('b1'))
+  await note(s, ...launch('b2', 'dev'))
+  const calls = stopper(s, id => (id === 'b1' ? { result: {}, text: 'ok' } : { deny: 'nope' }))
+  const r = await stopBackground(s.$, [w1, w2, { kind: 'shell', id: 'b3', label: 'x' }])
+  expect(r.stopped).toEqual([w1])
+  expect(r.failed?.work).toEqual(w2)
+  expect(calls).toHaveLength(2)
+  expect((s.store.get('running.bg:A') as { tasks: { id: string }[] }).tasks.map(t => t.id)).toEqual(['b2'])
 })
