@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { backendFor, registerBackend, sizeAdvice } from './knowledge-backend.mjs';
 import { redkaCache } from './knowledge-cache.mjs';
+import { graphExpandSetting } from './knowledge-config.mjs';
 import { CONFIG_PATH, findKnowledgeRoot, hasArtifacts, readStoreConfig } from './knowledge-paths.mjs';
 import { heldIndex, openIndex, openSqlite, readMetadata, resolveDbPath } from './sqlite-db.mjs';
 import { dedupFolded, dedupStale } from './sqlite-dedup.mjs';
@@ -13,6 +14,7 @@ import { activeFilters, hasFilterColumns, requireFilterColumns } from './sqlite-
 import { collectKnowledge, sqliteBuildIndex } from './sqlite-index.mjs';
 import { FILTERABLE_METADATA, documentFilter } from './sqlite-lexical.mjs';
 import { embeddingKey } from './sqlite-embed.mjs';
+import { expandFrom, noteIdOf } from './sqlite-graph-expand.mjs';
 import { sqliteSearch } from './sqlite-search.mjs';
 import { probeVector, vectorSummary } from './sqlite-vector.mjs';
 
@@ -37,7 +39,47 @@ function sqliteGet(inputRoot, id, options = {}) {
   }
 }
 
+// The edge listing of one node. With `question` it also returns `notes` (and is
+// then a promise): what the graph walk from that node reaches and the judge keeps.
 function sqliteNeighbors(inputRoot, query, options = {}) {
+  const listing = neighbourEdges(inputRoot, query, options);
+  const question = String(options.question ?? '').trim();
+  return question ? judgedNeighbors(inputRoot, listing, question, options) : listing;
+}
+
+async function judgedNeighbors(inputRoot, listing, question, options) {
+  if (!listing.node) return { ...listing, notes: [] };
+  // The question's plain search embeds it once and gives the judge's floor.
+  const embeddingCache = new Map();
+  const first = await sqliteSearch(inputRoot, question, {
+    db: options.db, ollamaUrl: options.ollamaUrl, graphExpand: 'off', embeddingCache,
+  });
+  const { root, db } = openIndex(inputRoot, options.db);
+  try {
+    const { survivors, diagnostics } = expandFrom({
+      db,
+      nodeId: listing.node.id,
+      setting: graphExpandSetting(root, readMetadata(db), { graphExpand: 'on' }),
+      queryVector: [...embeddingCache.values()].at(-1),
+      windowNotes: [...new Set(first.results
+        .map((item) => noteIdOf({ kind: item.kind, note_id: item.note_id, document_id: item.id }))
+        .filter(Boolean))],
+    });
+    const described = db.prepare("SELECT title, path FROM documents WHERE kind = 'note' AND document_id = ?");
+    return {
+      ...listing,
+      notes: survivors.map(({ id, cos, hop, item }) => {
+        const { title, path } = described.get(id) ?? db.prepare('SELECT title, path FROM documents WHERE rowid = ?').get(item.rowid);
+        return { id, title, path, hop, semantic_score: Number(cos.toFixed(6)) };
+      }),
+      graph_expand: diagnostics,
+    };
+  } finally {
+    db.close();
+  }
+}
+
+function neighbourEdges(inputRoot, query, options) {
   if (!String(query || '').trim()) throw new Error('node query is required');
   const limit = Math.min(100, Math.max(1, Number(options.limit) || 25));
   const direction = options.direction || 'both';

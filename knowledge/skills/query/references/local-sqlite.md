@@ -24,7 +24,7 @@ Use the fully qualified tools from the `knowledge-local` MCP server when availab
 2. If the index is absent or `stale: true`, call `mcp__knowledge-local__knowledge_index`.
 3. Call `mcp__knowledge-local__knowledge_search` for lookup and synthesis questions.
 4. Call `mcp__knowledge-local__knowledge_get` when a top result needs its complete text or metadata.
-5. Call `mcp__knowledge-local__knowledge_neighbors` for dependency, ownership, lineage, or impact questions.
+5. Call `mcp__knowledge-local__knowledge_neighbors` for dependency, ownership, lineage, or impact questions; pass `question` for questions with sides ([graph expansion](#graph-expansion-optional-off-until-set-or-calibrated)).
 6. Answer from returned `source_ref`, `path`, IDs, and evidence. Do not cite the SQLite file itself as the original source.
 
 Some hosts add a plugin namespace to MCP tool names. If the exact prefix differs, select the connected `knowledge-local` tool whose final tool name is `knowledge_status`, `knowledge_index`, `knowledge_search`, `knowledge_get`, or `knowledge_neighbors`.
@@ -187,24 +187,69 @@ node --no-warnings knowledge/scripts/sqlite-knowledge.mjs search "출고 취소 
 
 **Before attaching one, measure its ceiling.** A reranker can only reorder what retrieval already returned, so its maximum possible gain is `recall@50 − recall@10` — except for relation participants, which a reranker can pull in from any depth by lifting their relation note into the top eight. Run `eval --k 10` and `eval --k 50` on the same index: if the required notes missing at k=10 are also missing at k=50, a reranker cannot recover them and the gap is a retrieval or catalog problem, not a ranking one.
 
-## Graph expansion (optional, experimental, off by default)
+## Graph expansion (optional, off until set or calibrated)
 
-Search can add the graph neighbours of its top notes to the ranking: the top 5 notes seed it, each
-contributes up to 8 neighbours over `_graph/edges.jsonl` edges in both directions, and a neighbour
-gets `weight × rrf(rank)` added. It is off unless asked for; nothing in the default path changes.
-Value, first one set wins: CLI `--graph-expand`, env `KNOWLEDGE_GRAPH_EXPAND`, `_knowledge/config.json`
-`search.graph_expand`, a calibrate entry, then off. Forms: `off`, `on`, a weight in (0, 1],
-`<weight>:<hops>` (hops 1 or 2) or `<weight>:<hops>:pagerank`. A search with it on reports a
-top-level `graph_expand` object and a `graph_expanded` field on the results it touched.
+A search can add up to two notes linked to its best results, over the `_graph/edges.jsonl` edges, at
+the end of the result window. Results 1-5 never move, so a limit of 5 or less adds nothing. It runs
+when a setting or a saved calibration says so; otherwise the search is unchanged.
 
-- **Optional GraphQLite.** Hop 2 and `pagerank` ordering can use the GraphQLite SQLite extension.
-  `KNOWLEDGE_GRAPHQLITE` is a library path or `off`; unset means the user cache
-  (`node knowledge/scripts/knowledge-graphqlite.mjs install` downloads a pinned, checksummed build).
-  Without it, or if it fails to load, the SQL path runs (recursive CTE, degree order) and the output
-  says `engine: sql` with a `fallback` reason.
+**Setting.** First one set wins: CLI `--graph-expand` / MCP `graph_expand`, env
+`KNOWLEDGE_GRAPH_EXPAND`, `_knowledge/config.json` `search.graph_expand`, the model's calibration
+entry, then off. An `off` at a higher level beats a lower one. Forms:
+
+| Value | Means |
+|---|---|
+| `off` | never |
+| `auto` | run only when the gate opens |
+| `on` | always; for a decomposed sub-query |
+| `{mode, gap, min_cos, merge, hops}` | object (MCP or config): `mode` off/auto/on (default auto), `gap` 0-2, `min_cos` -1 to 1, `merge` `slots`/`beat`, `hops` 1/2 |
+
+What a value leaves unsaid comes from the calibration entry, then the defaults: `gap` 0.05, `hops` 1,
+`merge` `slots` under `hash` and `beat` otherwise, `min_cos` the lowest cosine among the window's
+notes. The replaced `weight[:hops[:pagerank]]` form is an error from an option, env or
+`search.graph_expand`, and is ignored inside a calibration entry.
+
+- **Stored at index time.** Edge kind (`parent`, `child`, `moc`, `index`, `tag` are structure and are
+  never walked), node degree and specificity (1 / degree).
+- **Gate.** `auto` opens when the cosine gap between the two best notes of the window is below `gap`.
+  No query vector, or an index without the graph columns, keeps it closed.
+- **Walk.** Seeds are the first 5 notes of the window and up to 5 non-note graph nodes whose name or
+  alias occurs in the query, weighted by specificity. Personalized PageRank, 1 or 2 hops, edges in
+  both directions; a hub passes and receives less. A node without a note is only a bridge.
+- **Judge.** A reached note not already in the window is scored by its stored vectors inside the
+  active filter, dropped below `min_cos`, and at most 2 are kept (ordered by cosine; by first-pass
+  rank under `hash`). Hop 2 starts from the hop 1 survivors and does not run without any. An attached
+  reranker can only remove survivors.
+- **Merge.** A short window is filled first. Otherwise a survivor replaces a result from position 6
+  down (graph-node results first, then notes from the bottom; relation-promoted ones stay).
+  `slots` always takes the place; `beat` only with better evidence than the note it replaces.
+  With recency on, a superseded note is placed only below the note that replaces it.
+- **Reply.** `graph_expand` (absent when off): `mode`, `gate {open, gap, reason}`, `engine`, `seeds`,
+  `hops`, `min_cos`, `merge`, `kept_ids`, `dropped [{id, reason}]`, `placed_ids`, `evicted_ids`.
+  A placed result carries `graph_expanded {hop}`.
+- **From one node.** `knowledge_neighbors` (CLI `neighbors <node> --question "..."`) with `question`
+  runs the same walk and judge from that node, with no gate, and returns the kept notes in `notes`
+  (the edge listing is unchanged). `min_cos` and `hops` come from the calibration entry; without a
+  `min_cos` the floor is the lowest cosine among the notes of the question's plain search.
+  `direction`, `relationship` and `limit` apply to the edge listing only.
+- **Calibration.** The `graph_expand` stage of `calibrate` builds two-answer queries from linked note
+  pairs (at least 20, at most 400), and saves a setting for the model only when it finds more of both
+  answers (cross-fitted t of 1.645) and no single-answer query loses MRR@8, found@5, found@8 or title
+  found@8. Otherwise nothing is saved and expansion stays off. `calibrate --stages graph_expand` runs
+  this stage alone. On the repo's synthetic associative fixture it saves nothing for `hash`.
+- **Older indexes** have no graph columns: run `knowledge_index` once (stored embeddings are reused).
+  Search works without it, and `graph_expand.gate.reason` says so.
+- **Optional GraphQLite.** The walk runs in JavaScript. With `KNOWLEDGE_GRAPHQLITE` set to a library
+  path, GraphQLite reads the neighbours from the same stored edges; if it fails, JavaScript runs and
+  the reply carries `fallback`. `index` does not download it
+  (`node knowledge/scripts/knowledge-graphqlite.mjs install` does).
 - **Optional Redka cache.** `KNOWLEDGE_CACHE=redka` keeps the query-embedding and search-result
   cache in a local Redka server instead of the sqlite cache; `KNOWLEDGE_REDKA` is the binary path or
   `off`. Unset and `off` behave as before.
+
+History, the replaced path (every query added `weight × rrf` to the neighbours of the top 5 notes;
+none of these numbers describe the gated step, which has not been measured on a real vault):
+
 - **Measured (own-baseline deltas, `query-eval`).** Real vault copy, 212 questions, embeddinggemma,
   hub-heavy graph (4392 nodes, 14388 edges): baseline found@5 .953, recall@8 .861, MRR@8 .815. Every
   arm lost or tied: `0.1:1` MRR -.019; `0.2:1` found@5 -.033, MRR -.224; `0.35:1` found@5 -.292,
@@ -221,9 +266,8 @@ top-level `graph_expand` object and a `graph_expanded` field on the results it t
   persistent-index probe a second process made 0 embed calls under sqlite and under redka versus 100
   with the cache off. The real-vault Redka run used `--limit 50` questions.
 
-Nothing is adopted. Try it only for multi-note or relation questions, with `eval` or `query-eval`
-before and after on your own vault; a vault whose notes link to README, MOC or parent hubs loses,
-because those hubs fill the top slots.
+Before relying on the gated step, compare `query-eval --weights store --graph-expand off` and `auto`
+on your own vault.
 
 ## CLI
 

@@ -102,7 +102,7 @@ const MCP_TOOLS = [
   },
   {
     name: 'knowledge_neighbors',
-    description: 'Traverse direct incoming or outgoing relationships for a graph node stored in SQLite.',
+    description: 'Traverse direct incoming or outgoing relationships for a graph node stored in SQLite. With question it also returns notes: up to two linked notes that fit the question.',
     inputSchema: {
       type: 'object',
       required: ['query'],
@@ -111,6 +111,7 @@ const MCP_TOOLS = [
         direction: { type: 'string', enum: ['in', 'out', 'both'], default: 'both' },
         relationship: { type: 'string' },
         limit: { type: 'integer', minimum: 1, maximum: 100, default: 25 },
+        question: { type: 'string', description: 'The question being answered. Walks the graph from this node (parent links excluded; direction, relationship and limit do not apply to the walk), judges what it reaches against the question and returns the kept notes in notes, with graph_expand diagnostics.' },
       },
       additionalProperties: false,
     },

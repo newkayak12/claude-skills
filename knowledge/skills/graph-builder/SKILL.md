@@ -114,10 +114,12 @@ For exploratory work, Markdown tables are acceptable. For implementation work, p
 
 ## Edges and Search Expansion
 
-The edges also feed the optional, experimental, off-by-default `--graph-expand` / `graph_expand` search
-option (see `query/references/local-sqlite.md`). Measured on a real vault it lost or tied: hub nodes
-(README/MOC links, parent edges) fill the top slots. Edges to a generic hub hurt it; specific, typed,
-note-to-note edges are what it can use, and it helps at most multi-note questions.
+The edges also feed the gated `graph_expand` search step and `knowledge_neighbors` with `question`
+(see `query/references/local-sqlite.md`); it is off until set or calibrated. `parent`, `child`, `moc`,
+`index` and `tag` edges are treated as structure and never walked, and a node with many links passes
+less through each one. Specific, typed, note-to-note edges are what it can use. After editing edges,
+run `knowledge_index` again. The earlier add-neighbours-to-every-query path, now replaced, lost or
+tied on a real vault.
 
 ## Question Reachability
 

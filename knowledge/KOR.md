@@ -373,7 +373,7 @@ Missing knowledge:
 | `knowledge_calibrate` | 저장소의 노트로 임베딩 모델별 검색 설정을 골라 저장 ([아래](#임베딩-모델별-검색-보정)) |
 | `knowledge_search` | 소스 참조·진단 필드가 붙은 하이브리드 검색 |
 | `knowledge_get` | 안정 id(`id`)로 전체 레코드 조회, 또는 저장소의 index·rules 파일(`file`: `index` 또는 `rules`) 조회. `offset`·`max_chars`로 긴 텍스트를 나눠 읽음 |
-| `knowledge_neighbors` | 노드의 직접 관계 조회 |
+| `knowledge_neighbors` | 노드의 직접 관계 조회. `question`을 주면 그 질문으로 판별한 링크 노트를 최대 2개 함께 반환([그래프 확장](#그래프-확장)) |
 | `knowledge_source_list` | 저장소 `sources/` 아래 파일 목록(`prefix`, `limit`), 읽기 전용 |
 | `knowledge_source` | `sources/` 아래 파일 하나를 경로로 읽기, `offset`·`max_chars`로 나눠 읽음, 읽기 전용 |
 | `knowledge_capture` | 받은 내용을 링크된 Markdown 노트로 저장소에 저장 |
@@ -544,25 +544,42 @@ vLLM이 해당합니다. `KNOWLEDGE_EMBED_URL` / `embed.url`, `KNOWLEDGE_EMBED_M
 볼트에 해가 없다는 뜻일 뿐 이득의 근거가 아닙니다. 가짜 공유 이름과 무작위 날짜를 넣은 사본에서는 세
 지표가 모두 떨어졌으므로 기본 off를 유지합니다.
 
-**그래프 확장(선택, 실험적, 기본 off).** 켜면 상위 5개 노트의 그래프 이웃(`_graph/edges.jsonl`, 양방향,
-노트당 최대 8개)이 `weight × rrf(rank)`로 순위에 더해집니다. 스위치는 먼저 지정된 것이 이깁니다: CLI
-`--graph-expand`, 환경변수 `KNOWLEDGE_GRAPH_EXPAND`, `_knowledge/config.json`의 `search.graph_expand`,
-calibrate 항목, 그다음 off. 형식: `off`, `on`, (0, 1] 가중치, `<weight>:<hops>`(1 또는 2),
-`<weight>:<hops>:pagerank`. 선택 요소: 2홉과 `pagerank`용 GraphQLite 확장(`KNOWLEDGE_GRAPHQLITE`:
-라이브러리 경로 또는 `off`, 없으면 SQL 경로로 `engine: sql`과 `fallback`이 보고됨), 질의 임베딩·검색
-결과 캐시용 Redka 서버(`KNOWLEDGE_CACHE=redka`, 바이너리 `KNOWLEDGE_REDKA`, 캐시 off·sqlite·redka에서
-순위는 동일). 허브가 많은 실제 볼트 사본 212문항(embeddinggemma, 기준선 found@5 .953, MRR@8 .815)에서
-모든 arm이 지거나 비겼습니다: `0.1:1` MRR -.019, `0.2:1` found@5 -.033·MRR -.224, `0.35:1` found@5
+모든 검색 결과에 진단 필드가 붙습니다 — `lexical_candidates`, `lexical_word_matches`,
+`lexical_trigram_matches`, `lexical_matches_returned`, `relation_promotions`, `relation_participant_promotions`, `distinct_notes` — 그래서 랭킹
+실패가 빈 볼트처럼 보이지 않고 눈에 띕니다.
+
+#### 그래프 확장
+
+선택 기능이며, 설정하거나 보정이 저장하기 전에는 꺼져 있습니다. 검색이 상위 결과에 `_graph/edges.jsonl`로
+연결된 노트를 최대 2개, 결과 창 끝에 더할 수 있습니다. 1-5위는 움직이지 않으므로 limit 5 이하에서는
+아무것도 더하지 않습니다.
+
+- **설정**은 먼저 지정된 것이 이깁니다: CLI `--graph-expand` / MCP `graph_expand`, 환경변수
+  `KNOWLEDGE_GRAPH_EXPAND`, `_knowledge/config.json`의 `search.graph_expand`, 모델의 보정 항목, 그다음
+  off. 형식: `off`, `auto`(상위 두 노트의 코사인이 가까울 때만), `on`(항상, 분해한 하위 질의용),
+  `{mode, gap, min_cos, merge, hops}`. 예전의 weight/hops/pagerank 형식은 이제 오류입니다.
+- **하는 일:** 상위 5개 노트와 질의에 이름이 나온 그래프 개념에서 Personalized PageRank로 1-2홉을
+  걷습니다. `parent`, `child`, `moc`, `index`, `tag` 간선은 걷지 않고 허브는 약화합니다. 닿은 노트는
+  저장된 벡터가 질의에 대해 `min_cos`를 넘을 때만 남습니다. 응답의 `graph_expand`가 게이트가 열렸는지와
+  남긴 것, 버린 것, 밀려난 것을 알려 줍니다.
+- **명시 요청:** `knowledge_neighbors`(CLI `neighbors <node> --question`)에 `question`을 주면 한 노드에서
+  같은 탐색과 판별을 돌려 `notes`를 반환합니다.
+- **보정:** `calibrate`는 정답이 둘인 질의가 좋아지고 정답 하나인 질의가 잃는 것이 없을 때만 모델별
+  설정을 저장합니다. `--stages graph_expand`는 그 단계만 돌립니다. 저장소의 합성 연상 fixture에서
+  `hash`는 아무것도 저장하지 않습니다. 이 게이트 방식은 실제 볼트에서 측정하지 않았습니다.
+- **기존 색인:** 그래프 컬럼을 저장하려면 `knowledge_index`를 한 번 돌립니다(임베딩은 재사용).
+- **선택 요소:** 탐색은 JavaScript로 돕니다. `KNOWLEDGE_GRAPHQLITE`로 지정한 GraphQLite 라이브러리는
+  같은 간선에서 이웃을 읽을 수 있습니다(`index`는 내려받지 않습니다). `KNOWLEDGE_CACHE=redka`(바이너리
+  `KNOWLEDGE_REDKA`)는 질의 임베딩·검색 결과 캐시를 Redka 서버에 둡니다. 캐시 off·sqlite·redka에서
+  순위는 동일했습니다.
+
+이력(교체된 경로, 모든 질의에 이웃을 가산): 허브가 많은 실제 볼트 사본 212문항(embeddinggemma, 기준선
+found@5 .953, MRR@8 .815)에서 모든 arm이 지거나 비겼습니다: `0.1:1` MRR -.019, `0.2:1` found@5 -.033·MRR -.224, `0.35:1` found@5
 -.292, `0.2:2` found@5 -.033, `query-eval`의 `neighbors` arm(`--neighbors-gate always|sides`)은
 found@5 -.033 / -.005. 여러 노트가 필요한 질문에서만 조금 올랐습니다(`0.1:1` recall@8 .712 → .735).
 `pagerank`는 검색마다 그래프를 다시 만들어, 212문항 실행은 62분, 5문항 탐침은 15분 뒤 끝나지 않은 채
 중단했습니다. 실제 볼트의 Redka 실행은 `--limit 50`이었습니다. `calibrate`는 모든 곳에서 off를
-골랐습니다. 여러 노트가 필요한 질문에, 자기 볼트에서 측정한 뒤에만 써보세요. README·MOC·parent 같은
-허브 노트가 있으면 집니다.
-
-모든 검색 결과에 진단 필드가 붙습니다 — `lexical_candidates`, `lexical_word_matches`,
-`lexical_trigram_matches`, `lexical_matches_returned`, `relation_promotions`, `relation_participant_promotions`, `distinct_notes` — 그래서 랭킹
-실패가 빈 볼트처럼 보이지 않고 눈에 띕니다.
+골랐습니다.
 
 ### 온톨로지 동의어 (기본 꺼짐)
 
@@ -631,7 +648,9 @@ MCP 도구는 `knowledge_calibrate {provider?, model?}`입니다. 몇 분이 걸
 임시 복사본에서 측정하며, 쓰는 파일은 `_knowledge/config.json` 하나입니다.
 
 임베딩 창, lexical 가중치, lexical 순위 안의 trigram 비중, span 가산(조각 크기 × 이웃 × 가중치:
-질의 시점에 자른 구절 중 가장 잘 맞는 것을 가진 문서를 올림)을 단계별로 시험합니다. 모든 단계에
+질의 시점에 자른 구절 중 가장 잘 맞는 것을 가진 문서를 올림), [그래프 확장](#그래프-확장)(정답이 둘인
+질의를 따로 쓰고, 이길 때만 `graph_expand: {mode, gap, min_cos, merge, hops}`를 저장)을 단계별로
+시험합니다. 모든 단계에
 기본값이 후보로 들어가며, 다른 후보가 질의 노트 단위(한 노트의 질의들은 먼저 평균)의 교차 검증 t가 1.645 이상이고, 질의를 나눈 두 절반
 어느 쪽에서도 MRR이 떨어지지 않으며(한쪽은 같아도 됨), found@5, found@8, 제목 found@8을 잃지 않을
 때만 바뀝니다. trigram 크기 자체는 고정입니다. SQLite FTS5의 `trigram`

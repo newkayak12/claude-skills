@@ -3,6 +3,7 @@
 // window. Opt-in (see graphExpandSetting); nothing here runs when off.
 
 import { openGraph } from './knowledge-graphqlite.mjs';
+import { hasGraphColumns } from './sqlite-db.mjs';
 import { occursIn, words } from './sqlite-ontology.mjs';
 import { bufferVector, cosine } from './sqlite-vector.mjs';
 
@@ -319,6 +320,45 @@ function expandGraph({
   return { survivors, diagnostics };
 }
 
+// The same walk and judge started at one node, for an explicit neighbour request,
+// so there is no gate and no window to merge into. The node's own note is never a
+// result. `windowNotes` are the notes of the question's plain search: when the
+// setting names no min_cos, their lowest cosine is the floor, as in a search.
+function expandFrom({ db, nodeId, setting, queryVector, windowNotes, env = process.env }) {
+  const diagnostics = {
+    gate: { open: false, reason: null }, engine: 'js', hops: [], min_cos: setting.min_cos, kept_ids: [], dropped: [],
+  };
+  const closed = (reason) => {
+    diagnostics.gate.reason = reason;
+    return { survivors: [], diagnostics };
+  };
+  if (!queryVector) return closed('no query vector');
+  if (!hasGraphColumns(db)) return closed(NO_COLUMNS);
+
+  const rowsById = new Map(db.prepare('SELECT rowid, kind, document_id, note_id FROM documents').all()
+    .map((row) => [Number(row.rowid), row]));
+  const evidence = noteEvidence({ db, rowsById, ranked: [], queryVector });
+  const cosines = windowNotes.map((id) => evidence(id).cos).filter(Number.isFinite);
+  const minCos = setting.min_cos ?? (cosines.length ? Math.min(...cosines) : -1);
+  const graph = readGraph(db);
+  const { survivors, ...walked } = walkAndJudge({
+    graph,
+    from: new Map([[nodeId, 1]]),
+    present: new Set([noteOf(graph, nodeId)].filter(Boolean)),
+    hops: setting.hops,
+    minCos,
+    evidence,
+    byRank: false,
+    env,
+  });
+  Object.assign(diagnostics, walked, {
+    gate: { open: true, reason: 'explicit request' },
+    min_cos: Number(minCos.toFixed(6)),
+    kept_ids: survivors.map((item) => item.id),
+  });
+  return { survivors, diagnostics };
+}
+
 // A reranker can only make the judge stricter: a survivor stays when it scores
 // at least as high as `anchor`, the last result of the window. On failure the
 // vector verdict stands.
@@ -411,6 +451,7 @@ export {
   GRAPH_KEEP,
   GRAPH_SEEDS,
   buildGraph,
+  expandFrom,
   expandGraph,
   noteEvidence,
   noteIdOf,

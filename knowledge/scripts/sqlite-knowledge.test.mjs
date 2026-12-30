@@ -7,6 +7,21 @@ import { fileURLToPath } from 'node:url';
 import { fixture, vectorSeed, withLibrary } from './fixtures/engine-kit.mjs';
 import { buildIndex, parseArgs } from './sqlite-knowledge.mjs';
 
+test('neighbors --question returns what knowledge_neighbors with a question returns', () => fixture(async (root) => {
+  vectorSeed(root);
+  const env = { KNOWLEDGE_SQLITE_VECTOR: 'off' };
+  await withLibrary('off', () => buildIndex(root, { provider: 'hash' }));
+  assert.equal(parseArgs(['neighbors', 'x', '--question', 'why']).question, 'why');
+  const run = await cli(['neighbors', 'checkout', '--question', '결제 승인', '--root', root], env);
+  assert.equal(run.code, 0, run.stderr);
+  const found = JSON.parse(run.stdout);
+  assert.ok(Array.isArray(found.notes) && found.graph_expand);
+  const { stdout } = await mcpCall(root, env, {
+    name: 'knowledge_neighbors', arguments: { query: 'checkout', question: '결제 승인' },
+  });
+  assert.deepEqual(JSON.parse(stdout.trim()).result.structuredContent, found);
+}));
+
 test('parses commands and validates bounded options', () => {
   assert.deepEqual(
     parseArgs(['search', 'payments', '--limit', '3', '--kind', 'chunk']).command,
