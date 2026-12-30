@@ -50,6 +50,7 @@ export type LogEntry = {
   tokensAfter?: number
   newSession?: string
   handoffChars?: number
+  stopped?: string[]
 }
 
 export type Parsed =

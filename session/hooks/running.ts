@@ -2,7 +2,7 @@
 // A source that fails or is missing goes in `unknown`; it is never read as "nothing running".
 
 export type Work = { kind: string; id: string; label: string }
-export type RunningWork = { items: Work[]; idle: Work[]; unknown: string[] }
+export type RunningWork = { items: Work[]; idle: Work[]; unknown: string[]; stoppable?: Work[] }
 // fresh: the gate's view, a snapshot not yet discarded. last: whatever was seen (a recap). skip: a re-check mid-turn.
 export type StopUse = 'fresh' | 'last' | 'skip'
 
@@ -21,6 +21,10 @@ let ended: string | undefined
 
 export function noteStop(e: { agent_id?: string; background_tasks?: StopTask[] }) {
   if (e.agent_id === undefined) stop = { tasks: e.background_tasks, fresh: true }
+}
+
+export function forgetStop() {
+  stop = undefined
 }
 
 export function discardStop() {
@@ -123,8 +127,29 @@ export async function runningWork($: any, opts: { stop?: StopUse } = {}): Promis
   } catch {
     unknown.push('agent list')
   }
+  let ids: string[] | undefined
+  let current: string | undefined
+  try {
+    current = String(await $.session.id())
+    ids = await noteSession($, current)
+  } catch {}
+  let stoppable: Work[] | undefined
   if (use !== 'skip') {
-    if (Array.isArray(stop?.tasks) && (stop.fresh || use === 'last')) {
+    if (stop === undefined) {
+      // no Stop ever seen (a host that skips it): the recorded launches stand in for the snapshot
+      stoppable = []
+      try {
+        if (!ids) throw new Error('no session ids')
+        const seen = new Set<string>()
+        for (const t of await recordedBackground($, ids)) {
+          if (seen.has(t.id)) continue
+          seen.add(t.id)
+          if (!listed.has(t.id)) stoppable.push(t)
+        }
+      } catch {
+        unknown.push('background tasks')
+      }
+    } else if (Array.isArray(stop.tasks) && (stop.fresh || use === 'last')) {
       let unreadable = false
       for (const t of stop.tasks) {
         try {
@@ -139,12 +164,6 @@ export async function runningWork($: any, opts: { stop?: StopUse } = {}): Promis
       if (unreadable) unknown.push('background tasks')
     } else unknown.push('background tasks')
   }
-  let ids: string[] | undefined
-  let current: string | undefined
-  try {
-    current = String(await $.session.id())
-    ids = await noteSession($, current)
-  } catch {}
   if (!ids) unknown.push('session ids')
   try {
     if (current === undefined) throw new Error('no session id')
@@ -152,5 +171,125 @@ export async function runningWork($: any, opts: { stop?: StopUse } = {}): Promis
   } catch {
     unknown.push('teams tasks')
   }
-  return { items, idle, unknown }
+  return stoppable ? { items, idle, unknown, stoppable } : { items, idle, unknown }
+}
+
+// Fallback for a host that never raises Stop: background launches are noted from tool results.
+const BG = 'running.bg:'
+const BG_MAX = 50
+type Bg = { ts: number; tasks: Work[] }
+
+export function backgroundOf(e: any, r: any): Work | undefined {
+  try {
+    if (!r || r.deny !== undefined || r.isError) return undefined
+    const res = r.result
+    const str = (v: unknown) => (typeof v === 'string' && v !== '' ? v : undefined)
+    const named = (...v: unknown[]) => oneLine(v.find(x => typeof x === 'string' && x !== '') ?? '')
+    let kind: string
+    let id: string | undefined
+    let label: string
+    if (e?.tool === 'Bash') {
+      kind = 'shell'
+      id = str(res?.backgroundTaskId)
+      label = named(e.command, id)
+    } else if (e?.tool === 'Agent' && res?.status === 'async_launched') {
+      kind = 'subagent'
+      id = str(res.agentId)
+      label = named(res.description, e.description, id)
+    } else if (e?.tool === 'Monitor') {
+      kind = 'monitor'
+      id = str(res?.taskId)
+      label = named(res?.description, e.description, e.command, id)
+    } else if (e?.tool === 'Workflow' && res?.status === 'async_launched') {
+      kind = 'workflow'
+      id = str(res.taskId)
+      label = named(res.description, e.description, id)
+    } else return undefined
+    return id === undefined ? undefined : { kind, id, label }
+  } catch {
+    return undefined
+  }
+}
+
+async function recordedBackground($: any, ids: string[]): Promise<Work[]> {
+  const out: Work[] = []
+  for (const id of ids) out.push(...(((await $.store.get(BG + id)) as Bg | undefined)?.tasks ?? []))
+  return out
+}
+
+export async function noteBackground($: any, e: any, r: any) {
+  try {
+    if (e?.agentId !== undefined) return
+    const w = backgroundOf(e, r)
+    if (!w) return
+    const id = String(await $.session.id())
+    const now = (await $.clock.now()) as number
+    const rec = (await $.store.get(BG + id)) as Bg | undefined
+    await $.store.set(BG + id, { ts: now, tasks: [...(rec?.tasks ?? []).filter(t => t.id !== w.id), w].slice(-BG_MAX) } satisfies Bg)
+    const live: { key: string; ts: number }[] = []
+    for (const key of (await $.store.keys()) as string[]) {
+      if (!key.startsWith(BG) || key === BG + id) continue
+      const ts = ((await $.store.get(key)) as Bg | undefined)?.ts ?? 0
+      if (now - ts > SESSIONS_MAX_AGE_MS) await $.store.delete(key)
+      else live.push({ key, ts })
+    }
+    live.sort((a, b) => b.ts - a.ts)
+    for (const { key } of live.slice(SESSIONS_MAX - 1)) await $.store.delete(key)
+  } catch {}
+}
+
+// TaskStop answers a finished task with "Task <id> is not running (status: …)" or "No task found with ID: <id>".
+const GONE = /no task found|not running/i
+const text = (v: unknown) => {
+  if (typeof v === 'string') return v
+  try {
+    return JSON.stringify(v) ?? String(v)
+  } catch {
+    return String(v)
+  }
+}
+
+async function forgetBackground($: any, gone: Set<string>) {
+  if (gone.size === 0) return
+  try {
+    const current = String(await $.session.id())
+    const ids = (await noteSession($, current)) ?? [current]
+    for (const id of ids) {
+      const rec = (await $.store.get(BG + id)) as Bg | undefined
+      if (!rec || !rec.tasks.some(t => gone.has(t.id))) continue
+      const tasks = rec.tasks.filter(t => !gone.has(t.id))
+      if (tasks.length) await $.store.set(BG + id, { ...rec, tasks })
+      else await $.store.delete(BG + id)
+    }
+  } catch {}
+}
+
+export async function stopBackground(
+  $: any,
+  tasks: Work[],
+): Promise<{ stopped: Work[]; failed?: { work: Work; why: string } }> {
+  const stopped: Work[] = []
+  const gone = new Set<string>()
+  let failed: { work: Work; why: string } | undefined
+  for (const work of tasks) {
+    let why: string | undefined
+    try {
+      const res = await $.tool.call({ tool: 'TaskStop', task_id: work.id })
+      if (!res) why = 'no result'
+      else if (res.deny !== undefined) why = text(res.deny)
+      else if (res.isError) why = text(res.text || res.result)
+    } catch (err) {
+      why = String((err as Error)?.message ?? err)
+    }
+    if (why === undefined) {
+      stopped.push(work)
+      gone.add(work.id)
+    } else if (GONE.test(why)) gone.add(work.id)
+    else {
+      failed = { work, why: oneLine(why) }
+      break
+    }
+  }
+  await forgetBackground($, gone)
+  return failed ? { stopped, failed } : { stopped }
 }
