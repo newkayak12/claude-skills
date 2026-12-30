@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync,mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -7,6 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { embeddingsStub, rerankerStub } from './fixtures/engine-kit.mjs';
+import { graphqliteLibraryPath } from './knowledge-graphqlite.mjs';
 import {
   buildGraph, expandGraph, noteEvidence, placeSurvivors, seedNodes, spread, walkAndJudge,
 } from './sqlite-graph-expand.mjs';
@@ -15,6 +16,7 @@ import { buildIndex, searchIndex } from './sqlite-knowledge.mjs';
 // Graph expansion off (option unset) must stay byte-identical to the engine
 // before the feature. The golden was generated on the unmodified engine; regenerate
 // it only by deliberate decision: GRAPH_EXPAND_GOLDEN_WRITE=1 node this-file.
+const GRAPHQLITE = graphqliteLibraryPath();
 process.env.npm_config_registry = 'http://127.0.0.1:9';
 process.env.KNOWLEDGE_GRAPHQLITE = 'off';
 process.env.KNOWLEDGE_CACHE = 'off';
@@ -544,6 +546,16 @@ test('recency: a linked superseded note is kept but not placed while its replace
   });
 });
 
+test('an index without edges, expansion on, returns the off ids', async () => {
+  await withVault(makeVault(baseNotes(), []), async (root, db) => {
+    const off = await searchIndex(root, QUERY, { db, ...NOTES });
+    const on = await searchIndex(root, QUERY, { db, ...NOTES, graphExpand: 'on' });
+    assert.deepEqual(ids(on), ids(off));
+    assert.equal(on.graph_expand.gate.open, true);
+    assert.deepEqual(on.graph_expand.kept_ids, []);
+  });
+});
+
 async function withGraphqlite(value, run) {
   const before = process.env.KNOWLEDGE_GRAPHQLITE;
   process.env.KNOWLEDGE_GRAPHQLITE = value;
@@ -566,5 +578,19 @@ test('graphqlite off or missing gives the JS results, and is not opened behind a
     assert.ok(!('fallback' in js.graph_expand));
     const closed = await run(missing, { mode: 'auto', gap: 0 });
     assert.ok(!('fallback' in closed.graph_expand));
+  });
+});
+
+const skipGraphqlite = GRAPHQLITE && existsSync(GRAPHQLITE) ? false : 'graphqlite library absent: set KNOWLEDGE_GRAPHQLITE to it';
+
+test('graphqlite engine: results equal the JS results', { skip: skipGraphqlite }, async () => {
+  await withVault(makeVault(baseNotes(), [['alpha', 'beta'], ['beta', 'outsider']]), async (root, db) => {
+    const run = (value) => withGraphqlite(value, () => searchIndex(root, QUERY, { db, ...NOTES, graphExpand: { ...ON, hops: 2 } }));
+    const js = await run('off');
+    const engine = await run(GRAPHQLITE);
+    assert.equal(engine.graph_expand.engine, 'graphqlite');
+    assert.ok(!('fallback' in engine.graph_expand));
+    assert.deepEqual(engine.results, js.results);
+    assert.deepEqual(engine.graph_expand.kept_ids, js.graph_expand.kept_ids);
   });
 });

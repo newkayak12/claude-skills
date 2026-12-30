@@ -539,7 +539,7 @@ test('a partial run that changes the first pass drops the graph_expand measured 
   }
 }));
 
-test('an unknown stage name is refused before anything runs',() => fixture(async (root) => {
+test('an unknown stage name is refused before anything runs', () =>fixture(async (root) => {
   seed(root);
   await assert.rejects(calibrate(root, { provider: 'hash', stages: 'graph_expand,spam' }), /unknown calibrate stage "spam".*graph_expand/);
   await assert.rejects(calibrate(root, { provider: 'hash', stages: '' }), /stage/);
