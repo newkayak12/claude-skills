@@ -111,7 +111,7 @@ const MCP_TOOLS = [
         direction: { type: 'string', enum: ['in', 'out', 'both'], default: 'both' },
         relationship: { type: 'string' },
         limit: { type: 'integer', minimum: 1, maximum: 100, default: 25 },
-        question: { type: 'string', description: 'The question being answered. Walks the graph from this node (parent links excluded; direction, relationship and limit do not apply to the walk), judges what it reaches against the question and returns the kept notes in notes, with graph_expand diagnostics.' },
+        question: { type: 'string', description: 'The question being answered. Walks the graph from this node (parent, child, moc, index and tag links excluded;direction, relationship and limit do not apply to the walk), judges what it reaches against the question and returns the kept notes in notes, with graph_expand diagnostics.' },
       },
       additionalProperties: false,
     },

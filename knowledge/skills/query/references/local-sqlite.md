@@ -228,15 +228,18 @@ notes. The replaced `weight[:hops[:pagerank]]` form is an error from an option, 
   `hops`, `min_cos`, `merge`, `kept_ids`, `dropped [{id, reason}]`, `placed_ids`, `evicted_ids`.
   A placed result carries `graph_expanded {hop}`.
 - **From one node.** `knowledge_neighbors` (CLI `neighbors <node> --question "..."`) with `question`
-  runs the same walk and judge from that node, with no gate, and returns the kept notes in `notes`
-  (the edge listing is unchanged). `min_cos` and `hops` come from the calibration entry; without a
-  `min_cos` the floor is the lowest cosine among the notes of the question's plain search.
+  walks from that node with no gate and returns the kept notes in `notes` (the edge listing is
+  unchanged). The walk and the `min_cos` cut are those of search, but the notes are ordered by cosine
+  and no reranker runs. `min_cos` and `hops` come from the calibration entry; without a `min_cos`
+  the floor is the lowest cosine among the notes of the question's plain search.
   `direction`, `relationship` and `limit` apply to the edge listing only.
 - **Calibration.** The `graph_expand` stage of `calibrate` builds two-answer queries from linked note
   pairs (at least 20, at most 400), and saves a setting for the model only when it finds more of both
   answers (cross-fitted t of 1.645) and no single-answer query loses MRR@8, found@5, found@8 or title
   found@8. Otherwise nothing is saved and expansion stays off. `calibrate --stages graph_expand` runs
-  this stage alone. On the repo's synthetic associative fixture it saves nothing for `hash`.
+  this stage alone. A `--stages` run of other stages that changes their values removes the stored
+  `graph_expand`, which was measured on the old first pass. On the repo's synthetic associative
+  fixture it saves nothing for `hash`.
 - **Older indexes** have no graph columns: run `knowledge_index` once (stored embeddings are reused).
   Search works without it, and `graph_expand.gate.reason` says so.
 - **Optional GraphQLite.** The walk runs in JavaScript. With `KNOWLEDGE_GRAPHQLITE` set to a library

@@ -667,10 +667,15 @@ async function calibrate(inputRoot, options = {}) {
       default: before,
       chosen: metrics(incumbent).combined,
     };
+    // A stored graph_expand was measured on the first pass it was saved beside.
+    const moved = only && !runs('graph_expand') && only.some((name) => settings[name] !== first[name]);
     saveEntry(configPath, key, (previous) => {
       if (!only) return { ...chosen, measured };
       // A run stage replaces its key or drops it; `measured` stays the full run's.
-      const kept = Object.fromEntries(Object.entries(previous ?? {}).filter(([name]) => !only.includes(name)));
+      const stale = moved && previous?.graph_expand !== undefined;
+      if (stale) graph = { reason: 'the first pass changed, so the stored setting was removed; run --stages graph_expand' };
+      const kept = Object.fromEntries(Object.entries(previous ?? {})
+        .filter(([name]) => !only.includes(name) && !(stale && name === 'graph_expand')));
       return { ...kept, ...chosen, partial: { ...measured, stages: only, uncalibrated: needsCalibration(previous) } };
     });
 

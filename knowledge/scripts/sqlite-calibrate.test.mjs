@@ -515,7 +515,31 @@ test('a partial run keeps the full calibration, its measured block and its other
     assert.equal((await indexing(root, options)).auto_calibration, undefined);
   }))));
 
-test('an unknown stage name is refused before anything runs', () => fixture(async (root) => {
+test('a partial run that changes the first pass drops the graph_expand measured on the old one', () => fixture(async (root) => {
+  const state = { mode: 'near', show: null };
+  const server = await fakeOllama(state);
+  const options = { provider: 'ollama', model: 'e5:fake', ollamaUrl: server.url };
+  const stored = { mode: 'auto', min_cos: 0.5 };
+  try {
+    seed(root);
+    write(join(root, '_knowledge', 'config.json'), JSON.stringify({ calibration: {
+      'ollama/e5:fake': { lexical_weight: 0.1, graph_expand: stored },
+    } }));
+    const same = await calibrate(root, { ...options, stages: 'lexical_weight' });
+    assert.deepEqual(entryOf(root, 'ollama/e5:fake').graph_expand, stored, 'the first pass did not change');
+    assert.equal(same.graph_expand, undefined);
+
+    state.mode = 'far';
+    const moved = await calibrate(root, { ...options, stages: 'lexical_weight' });
+    assert.notEqual(entryOf(root, 'ollama/e5:fake').lexical_weight, 0.1);
+    assert.equal(entryOf(root, 'ollama/e5:fake').graph_expand, undefined);
+    assert.match(moved.graph_expand.reason, /--stages graph_expand/);
+  } finally {
+    await server.close();
+  }
+}));
+
+test('an unknown stage name is refused before anything runs',() => fixture(async (root) => {
   seed(root);
   await assert.rejects(calibrate(root, { provider: 'hash', stages: 'graph_expand,spam' }), /unknown calibrate stage "spam".*graph_expand/);
   await assert.rejects(calibrate(root, { provider: 'hash', stages: '' }), /stage/);
