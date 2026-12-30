@@ -5,6 +5,7 @@
 `teams` 플러그인의 모든 릴리스를 최신순으로 적었습니다. 예전 KOR.md의 `## 상태` 절을 그대로 옮겨 온 것입니다. 새 릴리스 줄은 `teams:patch`가 아래 `## 상태` 맨 위에 추가합니다.
 
 ## 상태
+- v0.73.1 — /clear나 다시 불러오기 뒤에 지난 실행 이벤트가 토스트로 한꺼번에 뜨지 않습니다. 이번 로드 이후 이벤트만 토스트·푸시합니다
 - v0.73.0 — 보기 하나로: `/teams-status`의 모든 페이지(HOME, FLOOR, PHASE, ENTRY, STORY, LOG, STORY_REPORT, EPIC_REPORT, ANSWER)를 키뿐 아니라 마우스 클릭으로도 엽니다. 뒤로 / 다음 ⚑ / 닫기와 ▲ ▼ 버튼, 누를 수 있는 답 선택지가 생겼습니다. mod가 없는 환경용 `teams:status` 스킬 하나가 `teams:board`, `teams:ticket`, `teams:log`, `teams:inbox`를 대신합니다(복원 방법은 `_repo/deprecated/README.md`)(카드 125, E-ce378039)
 - v0.72.1 — TMPDIR가 git 체크아웃 안에 있어도 테스트가 통과합니다(view-repo, taskmanager, task-hold 픽스처). 상태 서버 테스트 요청은 멈추지 않고 30초에 끊습니다(카드 178)
 - v0.72.0 — `tm_open({requests})`에 항목이 둘 이상이고 `size`가 없으면 항목마다 size-S 작업을 하나씩 열어 한 부모(`fanout.json`) 아래에서 병렬로 돌립니다. `tm_status`/`tm_board`에 부모 합계, 부모 예산은 균등 분배, 형제끼리 병합 충돌은 보고합니다(카드 218). `size: "L"`은 지금처럼 EPIC 하나입니다. codex 어댑터가 `approval_policy="never"`를 넘겨, Codex에 닿지 못할 때 진짜 원인(bwrap 줄)을 이름으로 보여주고 read-only 점검이 대체 샌드박스로 넘어갈 수 있습니다(카드 169).

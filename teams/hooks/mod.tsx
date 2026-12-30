@@ -715,6 +715,8 @@ async function toggleLang($: EngineInterface): Promise<void> {
 
 export const register: Register = on => {
   let isRunning = false
+  // this load's start: events before it were already shown (or belong to a session before a /clear)
+  let startedAt = Number.POSITIVE_INFINITY
   const pushed = new Set<string>()
   // What the band and the blocked sentence read of the notable events, caches a reload may lose: the failure kinds seen per
   // task, the reason and kind of a task that ended blocked (the card's line), the runs parked on a provider limit.
@@ -824,9 +826,11 @@ export const register: Register = on => {
               if (one.kind === 'task_blocked' && typeof one.reason === 'string') blockedWhy.set(one.task_id, { reason: one.reason, kind: kindOf(one) })
               if (one.kind === 'failure_classified') {
                 // words for the blocked line, no toast and no push of its own
+              } else if (one.ts < startedAt) {
+                // older than this load (a /clear or reload replays them): no toast, no push
               } else if (failure === null) $.ui.toast(eventSentence(words, one, kindOf(one)))
               else toastFailure($, failure, words)
-              await pushEvent($, one, pushed, ctx)
+              if (one.ts >= startedAt) await pushEvent($, one, pushed, ctx)
             }
             // a run that ended after this session began gets a card and one report call
             for (const one of fresh.filter(f => f.kind === 'daemon_done')) {
@@ -926,6 +930,7 @@ export const register: Register = on => {
     await $.command.register({ name: 'teams-status', description: STRINGS[await read($, lang)].cmdDesc })
     // events older than this session's start are not toasted
     const now = await $.clock.now()
+    startedAt = now
     await update($, cursor, since => (since === 0 ? now : since))
     refresh = tick
     $.clock.every(TICK_MS, tick)
