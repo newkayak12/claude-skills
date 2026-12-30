@@ -3,8 +3,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
-import { calibrationEntry, graphExpandSetting, loadEmbedConfig, resolveSettings } from './knowledge-config.mjs';
-import { ensureGraphqlite } from './knowledge-graphqlite.mjs';
+import { calibrationEntry, loadEmbedConfig, resolveSettings } from './knowledge-config.mjs';
 import { ARTIFACT_PATHS, INDEXED_ARTIFACT_KINDS, findKnowledgeRoot, inside } from './knowledge-paths.mjs';
 import { ensureVector } from './knowledge-vector.mjs';
 import { SCHEMA_VERSION, createSchema, openSqlite, resolveDbPath } from './sqlite-db.mjs';
@@ -252,6 +251,30 @@ function edgeIdentity(record) {
   })).digest('hex');
 }
 
+// Edges that describe how a vault is filed, not what a note means: never walked.
+const STRUCTURAL_EDGES = new Set(['parent', 'child', 'moc', 'index', 'tag']);
+const LINK_EDGES = new Set(['link', 'links']);
+
+function edgeKind(type) {
+  const name = String(type).trim().toLowerCase();
+  if (STRUCTURAL_EDGES.has(name)) return 'structural';
+  return LINK_EDGES.has(name) ? 'link' : 'semantic';
+}
+
+// Per node over walked edges: degree = distinct other nodes, specificity = its
+// inverse (the fan effect). A node with no walked edge is not in the map.
+function graphStats(edges) {
+  const beside = new Map();
+  for (const { source, target, kind } of edges) {
+    if (kind === 'structural' || source === target) continue;
+    for (const [node, other] of [[source, target], [target, source]]) {
+      if (!beside.has(node)) beside.set(node, new Set());
+      beside.get(node).add(other);
+    }
+  }
+  return new Map([...beside].map(([node, others]) => [node, { degree: others.size, specificity: 1 / others.size }]));
+}
+
 // Re-embedding a corpus that barely changed is the whole cost of a rebuild: with
 // a real provider the SQL is seconds and the embeddings are minutes. Reusing a
 // vector keyed by the exact text that produced it gives incremental cost with
@@ -362,19 +385,6 @@ async function sqliteBuildIndex(inputRoot, options = {}) {
     process.stderr.write(`knowledge: sqlite-vector auto-install failed (${reason}); searching on the JavaScript path. Retry: ${ensured.install || `node "${INSTALLER}" install`}\n`);
   }
 
-  // GraphQLite only for a setting that asks for PageRank: nobody else pays the download.
-  let graphSetting = null;
-  try {
-    graphSetting = graphExpandSetting(root, { embedding_provider: provider, embedding_model: model });
-  } catch { /* a bad setting is reported by search, not by index */ }
-  if (graphSetting?.rank === 'pagerank') {
-    const graphql = await ensureGraphqlite();
-    if (graphql.action === 'failed') {
-      const reason = String(graphql.error).replace(/\s+/g, ' ');
-      process.stderr.write(`knowledge: graphqlite auto-install failed (${reason}); graph expansion stays on SQL. Retry: ${graphql.install || 'node knowledge-graphqlite.mjs install'}\n`);
-    }
-  }
-
   mkdirSync(dirname(dbPath), { recursive: true });
   // Asks the model, so it runs before the write transaction opens.
   const evidenceFloor = await calibrateEvidence(dbPath, embeddings.filter((_, index) => data.documents[index].text), {
@@ -457,30 +467,13 @@ async function sqliteBuildIndex(inputRoot, options = {}) {
     dedup = dedupBuild(dedupConfig, data.documents, embeddings, rowids);
     for (const [key, value] of Object.entries(dedup.metadata)) insertMeta.run(key, value);
 
-    const insertNode = db.prepare(`
-      INSERT INTO graph_nodes(node_id, canonical_name, label, aliases_json, properties_json)
-      VALUES (?, ?, ?, ?, ?)
-    `);
-    data.nodes.forEach((record, index) => {
-      const name = record.canonical_name ?? record.name ?? record.title ?? null;
-      const id = String(record.id || record.node_id || name || '').trim();
-      if (!id) throw new Error(`nodes.jsonl:${index + 1}: missing id or canonical_name`);
-      insertNode.run(
-        id,
-        name,
-        record.label ?? record.type ?? record.class ?? 'Entity',
-        JSON.stringify(asStrings(record.aliases)),
-        JSON.stringify(record),
-      );
-    });
-
     const insertEdge = db.prepare(`
       INSERT INTO graph_edges(
         edge_id, source_node_id, target_node_id, relationship_type,
-        evidence, source_refs_json, properties_json
-      ) VALUES (?, ?, ?, ?, ?, ?, ?)
+        evidence, source_refs_json, properties_json, kind
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `);
-    data.edges.forEach((record, index) => {
+    const walked = data.edges.map((record, index) => {
       const source = String(record.source_node_id ?? record.source_id ?? record.from ?? record.source ?? '').trim();
       const target = String(record.target_node_id ?? record.target_id ?? record.to ?? record.target ?? '').trim();
       const type = String(record.relationship_type ?? record.type ?? record.relation ?? record.label ?? '').trim();
@@ -495,6 +488,34 @@ async function sqliteBuildIndex(inputRoot, options = {}) {
         record.evidence ?? null,
         JSON.stringify(asStrings(record.source_refs ?? record.sources)),
         JSON.stringify(record),
+        edgeKind(type),
+      );
+      return { source, target, kind: edgeKind(type) };
+    });
+
+    // Nodes go in after the edges are read, because their degree comes from them.
+    const stats = graphStats(walked);
+    const notes = data.documents.filter((item) => item.kind === 'note');
+    const noteIds = new Set(notes.map((note) => note.id));
+    const noteByPath = new Map(notes.filter((note) => note.path).map((note) => [note.path, note.id]));
+    const insertNode = db.prepare(`
+      INSERT INTO graph_nodes(node_id, canonical_name, label, aliases_json, properties_json, note_id, degree, specificity)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    data.nodes.forEach((record, index) => {
+      const name = record.canonical_name ?? record.name ?? record.title ?? null;
+      const id = String(record.id || record.node_id || name || '').trim();
+      if (!id) throw new Error(`nodes.jsonl:${index + 1}: missing id or canonical_name`);
+      const { degree, specificity } = stats.get(id) ?? { degree: 0, specificity: 1 };
+      insertNode.run(
+        id,
+        name,
+        record.label ?? record.type ?? record.class ?? 'Entity',
+        JSON.stringify(asStrings(record.aliases)),
+        JSON.stringify(record),
+        noteIds.has(id) ? id : noteByPath.get(record.note_path ?? record.path) ?? null,
+        degree,
+        specificity,
       );
     });
     db.exec('COMMIT');
@@ -560,6 +581,8 @@ export {
   artifactPath,
   asStrings,
   collectKnowledge,
+  edgeKind,
+  graphStats,
   readJsonl,
   sqliteBuildIndex,
 };

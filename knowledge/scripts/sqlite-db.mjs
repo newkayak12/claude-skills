@@ -115,7 +115,11 @@ function createSchemaTables(db) {
       canonical_name TEXT,
       label TEXT,
       aliases_json TEXT NOT NULL,
-      properties_json TEXT NOT NULL
+      properties_json TEXT NOT NULL,
+      -- Derived at index time for graph expansion (sqlite-index.mjs).
+      note_id TEXT,
+      degree INTEGER NOT NULL,
+      specificity REAL NOT NULL
     );
     CREATE TABLE graph_edges (
       edge_id TEXT PRIMARY KEY,
@@ -124,13 +128,20 @@ function createSchemaTables(db) {
       relationship_type TEXT NOT NULL,
       evidence TEXT,
       source_refs_json TEXT NOT NULL,
-      properties_json TEXT NOT NULL
+      properties_json TEXT NOT NULL,
+      kind TEXT NOT NULL
     );
     CREATE INDEX graph_edges_source_idx ON graph_edges(source_node_id);
     CREATE INDEX graph_edges_target_idx ON graph_edges(target_node_id);
     CREATE INDEX documents_kind_idx ON documents(kind);
     CREATE INDEX document_relations_participant_idx ON document_relations(participant_note_id);
   `);
+}
+
+// An index built before graph kind and specificity were stored has the same schema
+// version but not the columns.
+function hasGraphColumns(db) {
+  return db.prepare('PRAGMA table_info(graph_edges)').all().some((column) => column.name === 'kind');
 }
 
 function readMetadata(db) {
@@ -200,6 +211,7 @@ export {
   SCHEMA_VERSION,
   beginRead,
   createSchema,
+  hasGraphColumns,
   heldIndex,
   openIndex,
   openSqlite,
